@@ -6,16 +6,21 @@ started: 2026-10-19
 paused: 2026-10-30 (after lesson 10, to make JanusGraph the active track)
 resumed: 2026-11-27 (JanusGraph track completed; capstone 2026-11-27)
 lessons-total: 35
-lessons-done: 11
-resume-at: 12
+lessons-done: 12
+resume-at: 13
 paused-tracks: none
 source-pin: Ubuntu source package postgresql-16 16.15-0ubuntu0.24.04.1, re-fetched and
-  patch-checked per file on 2026-11-28 by the lesson 11 run. Lessons 07-11 all read this same
-  release. Lessons 01-06 read upstream git trees: 01 @ddd468ca, 02 @3cde90ec, 03 @f2edf5dd,
+  patch-checked per file on 2026-11-29 by the lesson 12 run. Lessons 07-12 all read this same
+  release, which lesson 12 BYTE-VERIFIED equals upstream REL_16_15 =
+  7d3e000c5961a544302072058a1184e9a588837b for the files it quoted (see NOTE BLOCK).
+  Lessons 01-06 read upstream git trees: 01 @ddd468ca, 02 @3cde90ec, 03 @f2edf5dd,
   04 @f52d4051, 05 @126976a8, 06 @0019a1ec. RE-VERIFY THE PATCH SERIES AT EACH PART BOUNDARY:
-  as of 2026-11-28 there are 14 patches in debian/patches/series and the backend C files they
-  touch are bufmgr.c, procsignal.c, postgres.c, pgstat_database.c, extension.c, dfmgr.c,
-  guc_tables.c and llvmjit.c -- extract the +++/--- paths per file, never in bulk
+  as of 2026-11-29 there are STILL 14 patches in debian/patches/series and the backend C files
+  they touch are bufmgr.c, procsignal.c, postgres.c, pgstat_database.c, extension.c, dfmgr.c,
+  guc_tables.c and llvmjit.c -- extract the +++/--- paths per file, never in bulk. THE PART III
+  BOUNDARY VERIFICATION WAS DONE EARLY, BY LESSON 12 ON 2026-11-29, AND THE SERIES IS UNCHANGED
+  FROM 2026-11-28. Lesson 13 opens Part III and need not re-do it, but should re-check at Part IV
+  (lesson 20)
 previous-track: JanusGraph, 28 lessons 2026-10-30 .. 2026-11-26, capstone 2026-11-27; PR-candidate
   registers live on at tracks/janusgraph-registers.md (1-64, FROZEN) and
   tracks/janusgraph-registers-2.md (65-83, next free 84) and are NOT part of this track
@@ -25,8 +30,8 @@ previous-track: JanusGraph, 28 lessons 2026-10-30 .. 2026-11-26, capstone 2026-1
 
 Sequential deep dive. One lesson per day, each building on the last.
 
-**STATUS: active. Lesson 11 shipped 2026-11-28, the first entry after the 29-day pause, and the
-next run takes lesson 12.**
+**STATUS: active. Lesson 12 shipped 2026-11-29 and closed Part II; the next run takes lesson 13,
+which opens Part III.**
 The syllabus was written on 2026-10-19, the day the SQLite track's capstone shipped. The track was
 paused on 2026-10-30 at Aryant's request so that JanusGraph could be the active subject; that track
 ran 28 lessons and closed with its capstone on 2026-11-27, and **this file was restored from commit
@@ -66,65 +71,79 @@ readable as the other answer to a question SQLite already answered.
 
 ## Notes For The Next Run — READ THIS FIRST
 
-**The next item is lesson 12 — tuple locks: the four strengths, the conflict table, and the
-`LockTuple`/`XactLockTableWait` protocol.** It is the first unchecked item and nothing was skipped:
-lessons 01-10 shipped 2026-10-20 to 2026-10-29, the track was paused for 29 days, and lesson 11
-shipped 2026-11-28. All eleven are indexed in the root [`README.md`](README.md).
+**The next item is lesson 13 — transaction identifiers: xid assignment, `pg_xact`, and the two
+status bits per transaction.** It is the first unchecked item and nothing was skipped: lessons
+01-10 shipped 2026-10-20 to 2026-10-29, the track was paused for 29 days, lesson 11 shipped
+2026-11-28 and lesson 12 on 2026-11-29. All twelve are indexed in the root
+[`README.md`](README.md). **Lesson 12 closed Part II. Lesson 13 opens Part III (MVCC and
+transaction management), which is a seven-lesson run to lesson 19.**
 
-**Lesson 11 handed lesson 12 a loaded gun, and the NOTE BLOCK below says so in detail.** Three
+**Lesson 12 handed lesson 13 a loaded field, and the NOTE BLOCK below says so in detail.** Four
 things from it are operational:
 
-- **Lesson 11 measured `Lock | transactionid` and `Lock | tuple` and deliberately did not explain
-  them.** It proved that the `wait_event` string for a heavyweight lock *is* `LockTagTypeNames[]`
-  indexed by the `LOCKTAG` type byte, which means lesson 10's workload A (823 samples on
-  `Lock | transactionid`, 111 on `Lock | tuple`) was reading `locktag_type == 5` and `== 4`.
-  **Lesson 12 owes the mechanism.** Lesson 11's exercise 4 produced a two-edge deadlock whose both
-  edges were `LOCKTAG_TRANSACTION` from a pair of plain `UPDATE`s that never named a tuple lock —
-  that is the thing to open.
-- **`LOCKTAG_TUPLE` is a physical address** `(dboid, reloid, blocknum, offnum)`, so it stops naming
-  the same logical row the instant the tuple moves. Lesson 11 stated this as lesson 12's problem
-  statement and did not resolve it.
-- **Do not re-teach `LOCKTAG`, the conflict table, the 16 partitions, the fast path or
-  `deadlock.c`.** Lesson 11 took all five in full. Lesson 12's conflict table is the *tuple-lock*
-  one (`HEAP_LOCK_*` / `MultiXactStatus`), which is a different table at a different granularity.
-- **Use the `pg12_*` prefix for every throwaway table.** Lesson 11 used `pg11_*` throughout and the
-  convention is back on track after lessons 08, 09 and 10 all lapsed.
+- **`t_xmax` is now known to be a two-namespace field and lesson 13 owns the xid namespace.**
+  Lesson 12 MEASURED `t_xmax = 8` meaning MultiXactId 8 while live xids were 777-779, with
+  `HEAP_XMAX_IS_MULTI` (0x1000) as the sole discriminator. Lesson 13 must not re-teach the
+  infomask bits or the multixact side; it owns xid *assignment* and `pg_xact`'s two status bits.
+- **Lesson 12 did NOT touch `pg_xact`, hint bits, or `TransactionIdDidCommit`.** It used
+  `TransactionIdIsInProgress` and `TransactionIdDidAbort` as black boxes (they appear in
+  `DoesMultiXactIdConflict` at heapam.c:7727/7733) and said so. Those are lesson 13/15's.
+- **Do not re-teach:** the four `LockTupleMode` values, `tupleLockExtraInfo[]`, `HEAP_LOCK_MASK`,
+  `HEAP_KEYS_UPDATED`, `HEAP_XMAX_LOCK_ONLY`, `MultiXactStatus`, `LockTuple`/`XactLockTableWait`,
+  or the `Lock|tuple` vs `Lock|transactionid` distinction. All six taken in full.
+- **`pg_multixact` INTERNALS ARE STILL LESSON 17'S.** Lesson 12 established only *why* multixacts
+  exist and measured what they cost (N(N+1)/2 - 1 member slots). The offsets/members SLRU layout,
+  member flags and freezing are untouched.
+- **Use the `pg13_*` prefix for every throwaway table.** Lessons 11 and 12 both held the
+  convention. Keep it.
 
-**Source provenance.** The commit is now pinned in the front matter (`source-pin`) and was
-re-fetched and patch-checked per file on 2026-11-28. `apt-get source postgresql-16` remains the
-route; the recipe is in the NOTE BLOCK. Re-verify the patch series at each Part boundary — Part III
-begins at lesson 13, so the next verification is due then.
+**Source provenance, and a NEW and BETTER verification method.** `apt-get source postgresql-16`
+remains the route and the recipe is in the NOTE BLOCK. But lesson 12 found a cheaper and stronger
+check than reading the patch series: **compute the git blob SHA of each local file
+(`sha1("blob <len>NUL" + bytes)`) and compare it against upstream's, which
+`mcp__github__get_file_contents` returns for free in a DIRECTORY listing** (`fields:["name","sha"]`
+— no file content enters the context at all). Six files matched upstream `REL_16_15` =
+`7d3e000c5961a544302072058a1184e9a588837b` exactly on 2026-11-29. Do this: it proves byte identity
+rather than inferring it from a patch list, it costs two tool calls for a whole directory, and it
+yields the permalinks the Sources section needs. The patch-series check is still worth running as a
+cross-check. Part III's boundary verification was done early by lesson 12; next due at Part IV
+(lesson 20).
 
-**Entry size.** Lesson 11 shipped at 46 KB with a 14 KB digest. The real constraint on a run is
-**output**, not input: every file pushed must be emitted in full as a tool argument, so large
+**Entry size.** Lesson 12 shipped at **64 KB** with a 14 KB digest — the largest entry of the
+track, and arguably 15 KB too long; lesson 11 was 46 KB. Aim at 45-50 KB.
+The real constraint on a run is **output**, not input: every file pushed must be emitted in full as a tool argument, so large
 pre-existing files (this one, the root `README.md`) should be edited **in place on local disk with
 small scripted replacements**. The root `README.md` index is one row per line — **edit the row, do
 not rebuild the table.** Lesson 11's run did exactly that and it works.
 
-**Reading this file at all is now a two-step job.** At 92 KB, `get_file_contents` on `TRACK.md`
+**Reading this file at all is a two-step job.** At ~100 KB, `get_file_contents` on `TRACK.md`
 **exceeds the MCP tool-result token limit and fails**, saving the content to a local file instead.
-Lesson 11's run recovered it with `python3 -I -c "json.load(...)"` on the saved path, extracting
-`d[0]['text']` and stripping the `[Resource from github at ...] ` prefix, then read it with `sed -n`.
-The root `README.md` (52 KB) fails the same way. **Budget for this: two tool calls plus a script,
-not one call.**
+**The exact recovery, confirmed on 2026-11-29:** the saved file is a 2-element JSON array; element
+`[1]['text']` is itself a JSON string, and the content is at
+`json.loads(d[1]['text'])['content'][1]['resource']['text']` — clean, with no `[Resource from
+github at ...]` prefix to strip. (Element `[0]['text']` carries that prefix and is the fallback
+lesson 11 used.) One `python3 -I -c` then `sed -n`. The root `README.md` (~54 KB) fails the same
+way. **Budget two tool calls plus a script, not one call.**
 
-**Daily Diff procedure — the 2026-11-27 rule held and was used in anger on 2026-11-28.** The front
-page `https://tdd.cat/` is a **floor, never a ceiling**. Try `https://tdd.cat/{today}/`; then fetch
-**both** the front page and `https://tdd.cat/archive/`; take the **maximum fetchable** edition
-across all three, probing the slash form for any date either advertises. On 2026-11-28 both
-`/2026-11-28/` and `/2026-11-27/` returned `client_error`, the front page named 11-26 (46 stories)
-and `/archive/` agreed, marking 11-26 as Latest across 151 editions — so the maximum fetchable
-edition was one the previous run had already digested, and the **fallback-pool rule** fired as
-written: digest a whole uncovered edition before falling back to a single spent item.
-**Editions covered to date: 11-08 through 11-26 inclusive — 11-23 was closed on 2026-11-28 and the
-fallback pool is now EMPTY of whole editions.** 11-27 onward are uncovered and had not published as
-of 03:4x UTC on 2026-11-28. The remaining unspent single items are from the 2026-11-06 edition (two)
-and the 2026-11-18 edition (two). There is **no `WebFetch` tool in this environment**; pages are
-fetched through a sub-agent, which must be asked for the structured item list (title, source,
-outbound URL, one-line gist) rather than for page text, and whose summarised tail portion is not
-reliable enough to quote — on 2026-11-28 the 11-23 tail summary claimed 31 rows, listed 29, and
-duplicated one verbatim item. Always cross-check the item count against the page's own stated figure
-and state how many items were actually recovered verbatim.
+**Daily Diff procedure — the 2026-11-27 rule held again on 2026-11-29 and the pool is no longer
+empty.** The front page `https://tdd.cat/` is a **floor, never a ceiling**. Try
+`https://tdd.cat/{today}/`; then fetch **both** the front page and `https://tdd.cat/archive/`; take
+the **maximum fetchable** edition across all three. On 2026-11-29 `/2026-11-29/`, `/2026-11-28/`
+and `/2026-11-27/` all returned `client_error`, but the **front page served the 2026-11-27 edition
+itself**, stating 41 Stories, while `/archive/` still named 11-26 as Latest across 151 editions.
+**The front page and the archive disagree by one day; the site says editions have "a 2-day settling
+window", which is the cause. ALWAYS PREFER THE FRONT PAGE'S OWN EDITION DATE OVER THE ARCHIVE'S
+"Latest" LINK.** So 11-27 was fetchable and uncovered and no fallback was needed.
+**Editions covered to date: 11-08 through 11-27 inclusive.** 11-28 onward are uncovered and had not
+published as of 03:4x UTC on 2026-11-29. The remaining unspent single items are from the 2026-11-06
+edition (two) and the 2026-11-18 edition (two).
+**The sub-agent tail problem is SOLVED: ask for a re-fetch at an offset.** There is **no `WebFetch`
+tool in this environment**; pages are fetched through a sub-agent. On 2026-11-28 the summarised tail
+was unreliable. On 2026-11-29 the front page returned 39,975 of 69,309 characters verbatim (items
+1-23), and a **second request asking for "only positions 24 through 41", re-fetched at offset
+39000**, returned all 18 remaining items verbatim — 41 of 41, matching the page's own stated count.
+The sub-agent also *volunteered a correction* to its first report. **Do this instead of accepting a
+summarised tail, and always cross-check the recovered count against the page's stated figure.**
 
 **Mermaid.** Render every diagram with `mmdc` before pushing and then inspect the rendered SVG: grep
 it for a literal backslash-n (must be zero) and read the node labels back. Accumulated rules: quote
@@ -161,7 +180,7 @@ than find another route. It was obeyed and reported on 2026-11-26, 2026-11-27 an
 - [x] 09 — The buffer manager: `BufferDesc`, the clock-sweep victim search, and the strategy ring
 - [x] 10 — Buffer pins versus content locks, and the LWLock implementation
 - [x] 11 — The heavyweight lock manager: `LOCKTAG`, lock partitions, and the deadlock detector
-- [ ] 12 — Tuple locks: the four strengths, the conflict table, and the `LockTuple`/`XactLockTableWait` protocol
+- [x] 12 — Tuple locks: the four strengths, the conflict table, and the `LockTuple`/`XactLockTableWait` protocol
 
 ### Part III — MVCC and transaction management (`access/transam`)
 
@@ -213,457 +232,6 @@ The SQLite track's lessons 31-33 notes were archived on that run; see TRACK-ARCH
 "31 - 33". The capstone document (2026/10/2026-10-19-sqlite-capstone/README.md) closes the track
 and records which items were deliberately left unread. None of these carry forward into the
 PostgreSQL track. Do not hand them to a PostgreSQL lesson.
-
--- LESSON 09 (2026-10-28) AS TAUGHT ------------------------------------------------------------
-Document: 2026/10/2026-10-28-postgres-buffer-manager-clock-sweep/README.md (single README, not
-split -- BufferDesc, the sweep and the ring are one decision procedure, and the ring only makes
-sense as a modification of the sweep).
-
-SOURCE PROVENANCE: `apt-get source postgresql-16` for the third run in a row, version
-16.15-0ubuntu0.24.04.1, the same build the cluster runs. PATCH CHECK DONE PER FILE as lesson 08
-insisted: the patch series touches src/Makefile.global.in, bufmgr.c, procsignal.c, postgres.c,
-pgstat_database.c, psql/settings.h, fe_utils/print.h, pg_config_manual.h, storage/procsignal.h,
-tcop/tcopprot.h and tutorial/README. freelist.c, buf_init.c, buf_table.c and buf_internals.h are
-UNTOUCHED; bufmgr.c's only hunk is at LockBufferForCleanup() (line 4923), nowhere near
-BufferAlloc / GetVictimBuffer / PinBuffer / ExtendBufferedRel*. Trees/releases so far:
-01 @ddd468ca, 02 @3cde90ec, 03 @f2edf5dd, 04 @f52d4051, 05 @126976a8, 06 @0019a1ec,
-07 = release 16.15, 08 = release 16.15, 09 = release 16.15.
-Files read IN FULL: storage/buffer/README (276 lines -- lesson 08's handover asked for this and it
-was worth it), storage/buffer/freelist.c (774 lines), include/storage/buf_internals.h (440 lines),
-storage/buffer/buf_init.c (186 lines). Read in part: storage/buffer/bufmgr.c (5676 lines --
-BufferAlloc, GetVictimBuffer, PinBuffer, PinBuffer_Locked, UnpinBuffer, InvalidateVictimBuffer,
-BgBufferSync), include/storage/lwlock.h (NUM_BUFFER_PARTITIONS), access/heap/heapam.c (initscan's
-`rs_nblocks > NBuffers / 4`), and the pg_buffercache 1.4 extension SQL in
-/usr/share/postgresql/16/extension/.
-
-*** THIS RUN HAD A CLUSTER, EVERY number is measured, AND THE INSTRUMENT WAS pg_buffercache +
-pg_stat_io + pg_shmem_allocations -- NOT strace. *** PostgreSQL 16.15 (Ubuntu
-16.15-0ubuntu0.24.04.1), x86_64, gcc 13.3.0, Linux 6.18, ext4, 2 vCPU / 8 GB RAM. block_size 8192,
-shared_buffers 128 MB = 16,384 buffers except where a measurement says otherwise,
-vacuum_buffer_usage_limit 256 kB, bgwriter_lru_maxpages 100, bgwriter_lru_multiplier 2.0,
-data_checksums OFF, fsync on. pg_buffercache 1.4 AND pg_prewarm 1.2 INSTALLED FOR THE FIRST TIME IN
-THIS TRACK -- both were already present in /usr/share/postgresql/16/extension/, `CREATE EXTENSION`
-is all it took.
-*** RECIPE NOTE, SIMPLER AGAIN THAN LESSON 08'S: postgresql-16 was ALREADY INSTALLED in the sandbox
-image this run (psql 16.15 on PATH, cluster "16 main" present but down). `pg_ctlcluster 16 main
-start` was the only step, and `sudo -u postgres psql -X -q` works directly -- no `su postgres -c`
-quoting, no initdb, no /var/tmp dance. CHECK FOR AN EXISTING CLUSTER WITH pg_lsclusters BEFORE
-INSTALLING ANYTHING. Two traps hit this run: (a) ALTER SYSTEM cannot run inside an implicit
-transaction block, so psql -c with TWO statements fails -- use one -c per ALTER SYSTEM; (b) VACUUM
-likewise cannot share a -c with other statements. ***
-*** NO DEBUG SYMBOLS: postgresql-16-dbgsym IS NOT IN THE UBUNTU 24.04 ARCHIVE (apt-cache policy
-returns nothing, apt-get install says "Unable to locate package"). gdb is installed but cannot
-resolve StrategyControl, which is a static in freelist.c. ANY LESSON PLANNING TO READ A
-SHARED-MEMORY STRUCT DIRECTLY MUST FIND ANOTHER WAY -- see the arc trick below, which is the way. ***
-
-TOOK, and must not be re-taught:
-- THE FOUR SHMEM ARRAYS and their per-buffer costs, MEASURED out of pg_shmem_allocations at
-  shared_buffers=128MB and divided by 16,384: "Buffer Descriptors" 1,048,576 = EXACTLY 64.0 B
-  (BUFFERDESC_PAD_TO_SIZE = (SIZEOF_VOID_P == 8 ? 64 : 1), pure cache-line padding against false
-  sharing); "Buffer Blocks" 134,221,824 = 16384*8192 + 4096, the remainder being PG_IO_ALIGN_SIZE
-  slack so the pool start can be TYPEALIGNed; "Buffer IO Condition Variables" 262,144 = 16.0 B
-  (deliberately OUTSIDE BufferDesc to keep it under 64 B -- header comment says they would fit
-  "but for now that is not done"); "Checkpoint BufferIds" 327,680 = 20.0 B = sizeof(CkptSortItem),
-  preallocated so a checkpoint never mallocs (LESSON 24'S). *** AND "Buffer Strategy Status" = 28
-  BYTES TOTAL FOR THE WHOLE CLUSTER -- that is the entire replacement policy's shared state. ***
-  TRAP RECORDED: "Shared Buffer Lookup Table" is only 2,896 B; that is the HTAB directory, the
-  elements come from a separate ShmemInitHash freelist and do not carry the name.
-- THE 32-BIT STATE WORD, which is the heart of the whole file: 18-bit refcount (mask (1U<<18)-1),
-  4-bit usagecount (mask 0x003C0000, shift 18), 10 flag bits (mask 0xFFC00000). ALL TEN FLAGS
-  tabulated with their bit numbers: BM_LOCKED 22, BM_DIRTY 23, BM_VALID 24, BM_TAG_VALID 25,
-  BM_IO_IN_PROGRESS 26, BM_IO_ERROR 27, BM_JUST_DIRTIED 28, BM_PIN_COUNT_WAITER 29,
-  BM_CHECKPOINT_NEEDED 30, BM_PERMANENT 31. *** THE TRICK IS THAT BM_LOCKED IS THE BUFFER HEADER
-  SPINLOCK AND IT LIVES IN THE WORD IT PROTECTS, so pin/unpin/usagecount are a CAS with ZERO
-  lock-acquire pairs. The asymmetry from the header comment: a lock HOLDER may do arbitrary updates
-  in one store (clearing BM_LOCKED in the same write); a non-holder is restricted to CAS, and plain
-  atomic increment/OR/AND are FORBIDDEN because they cannot check BM_LOCKED. ***
-- BM_MAX_USAGE_COUNT = 5, with the tradeoff comment quoted ("a large value (comparable to NBuffers)
-  would approximate LRU semantics. But it can take as many as BM_MAX_USAGE_COUNT+1 complete cycles
-  of clock sweeps to find a free buffer"). Four bits would allow 15; the policy chooses 5.
-- BufferTag's five 4-byte fields (spcOid, dbOid, relNumber, forkNum, blockNum) and the constraint
-  that forces that shape, quoted: the tag "must be sufficient to determine where to write the
-  block, without reference to pg_class or pg_tablespace entries". SAME TUPLE as lesson 01's path
-  and lesson 08's FileTag -- the identity is stable from filename to buffer header.
-- NUM_BUFFER_PARTITIONS = 128 (lwlock.h), partition = hashcode % NUM_BUFFER_PARTITIONS, "NB:
-  NUM_BUFFER_PARTITIONS must be a power of 2". Share lock to look up, exclusive to change a tag.
-  Two rules: pin the found buffer BEFORE releasing the partition lock; lock multiple partitions in
-  partition-number order. README's history recorded: one cluster-wide BufMgrLock before 8.1, split
-  128 ways in 8.2.
-- StrategyGetBuffer's TWO-STAGE SEARCH, in full, with four details that are easy to miss:
-  (a) the freelist peek `firstFreeBuffer >= 0` is DELIBERATELY RACY and the comment defends it
-      ("it'd be sad to acquire it here -- uselessly in most cases ... that's pretty harmless");
-      the freelist is only never-used buffers plus InvalidateBuffer/tag-race returns, so once the
-      pool is full it stays empty forever and every allocation is a sweep.
-  (b) *** trycounter RESETS ON EVERY DECREMENT, NOT EVERY TICK. *** Only the PINNED branch does
-      --trycounter; the usagecount-decrement branch sets trycounter = NBuffers. So
-      "no unpinned buffers available" fires ONLY when NBuffers consecutive buffers were all
-      pinned, never because the sweep is doing work. The sweep may run arbitrarily long while
-      making progress.
-  (c) ClockSweepTick is LOCK-FREE EXCEPT ON WRAP: nextVictimBuffer is a pg_atomic_uint32 only ever
-      INCREMENTED, modulo applied at read time; the spinlock is taken on exactly one tick in
-      NBuffers, purely to keep completePasses consistent for StrategySyncStart. Comment accepts the
-      consequence ("buffers being returned slightly out of apparent order").
-  (d) THE VICTIM IS RETURNED WITH ITS HEADER SPINLOCK STILL HELD, and the comment says why ("To
-      ensure that no one else can pin the buffer before we do"). GetVictimBuffer immediately calls
-      PinBuffer_Locked. There is no window.
-- *** THE LESSON'S BEST TRICK, AND IT IS REUSABLE WHENEVER A SHARED-MEMORY COUNTER IS NOT EXPOSED:
-  LOCATE THE CLOCK HAND FROM pg_buffercache.bufferid. Fill the pool with one generation of blocks,
-  allocate exactly N fresh ones with pg_prewarm(...,'buffer',...) (which passes a NULL strategy, so
-  every block goes through the normal sweep), and ask which bufferids the new generation occupies.
-  MEASURED: 2,000 blocks landed in bufferid 373..2372 -- EXACTLY 2,000 CONSECUTIVE IDS, an arc, not
-  a scatter. Next batch predicted 2373..4372, measured 2396..4395 (23 buffers skipped because
-  catalog queries between the two calls re-pinned them); third batch predicted 4396..6395,
-  MEASURED 4396..6395 EXACTLY, with a lead()-based gap check returning holes = 0. SO: THE HAND
-  ADVANCES ONE BUFFER PER ALLOCATION PLUS ONE PER SKIP, and EVICTION ORDER IS POSITION ORDER, NOT
-  AGE ORDER -- 14,000 buffers at usagecount 0 sat untouched because the hand was elsewhere. ***
-- A SECOND SIGNATURE OF THE SWEEP, measured: after ONE full pass of allocations (16,384 prewarmed
-  blocks into a 16,384-buffer pool) the usagecount histogram was 0=16027, 1=211, 2=18, 3=99, 4=8,
-  5=21. BufferAlloc stamps each new tag with BUF_USAGECOUNT_ONE and the hand comes round and
-  decrements it back to 0, so A POOL JUST FILLED ONCE IS, BEHIND THE HAND, A POOL OF
-  USAGECOUNT-0 BUFFERS.
-- PinBuffer's CAS loop, and THE PART THAT MATTERS MOST: the whole usagecount block is guarded by
-  `ref == NULL` from GetPrivateRefCountEntry. If this backend already holds a pin it takes the else
-  branch and TOUCHES THE SHARED state WORD NOT AT ALL. *** THE SHARED COUNTER MEASURES DISTINCT
-  BACKEND PIN EPISODES, NOT ACCESSES. *** And with a strategy the increment is capped at 1 ("Ring
-  buffers shouldn't evict others from pool. Thus we don't make usagecount more than 1").
-  MEASURED saturation on a 3,449-block cached table, one full scan per iteration:
-  1, 2, 3, 4, 5, 5, 5, 5 -- exactly BM_MAX_USAGE_COUNT, so a 5-touch and a 500-touch page are
-  INDISTINGUISHABLE to the policy.
-- GetVictimBuffer's THREE `goto again` PATHS, each a real race: (1) the dirty victim's content lock
-  is held, so the acquisition is LWLockConditionalAcquire(LW_SHARED) and the comment names the bug
-  that forced it ("two backends are both trying to split btree index pages, and the second one just
-  happens to be trying to split the page the first one got from StrategyGetBuffer"); (2) a strategy
-  would need a WAL flush, so StrategyRejectBuffer votes -- BAS_BULKREAD only, from_ring only, and it
-  sets that slot to InvalidBuffer "necessary to prevent infinite loop if all ring members are
-  dirty"; (3) InvalidateVictimBuffer failed. EXIT CONTRACT asserted: refcount == 1 and NONE of
-  BM_TAG_VALID / BM_VALID / BM_DIRTY -- a victim is ANONYMOUS before BufferAlloc stamps the new tag.
-- *** reuses AND evictions IN pg_stat_io ARE THE SAME EVENT, labelled by from_ring:
-  pgstat_count_io_op(..., from_ring ? IOOP_REUSE : IOOP_EVICT). That is the measuring instrument
-  for everything about rings. ***
-- THE RING, structurally: GetAccessStrategy is a four-case switch -- BAS_NORMAL returns NULL (no
-  object at all), BAS_BULKREAD 256 kB, BAS_BULKWRITE 16*1024 kB, BAS_VACUUM 256 kB overridable by
-  vacuum_buffer_usage_limit. Then GetAccessStrategyWithSize does ring_buffers = kb / (BLCKSZ/1024),
-  returns NULL if 0 (*** 0 kB MEANS NO RING, NOT A TINY RING ***), and clamps
-  ring_buffers = Min(NBuffers / 8, ring_buffers). The object is BACKEND-PRIVATE, palloc'd, no lock:
-  btype, nbuffers, a `current` cursor, a flat Buffer[]. GetBufferFromRing accepts a slot only if
-  refcount == 0 AND usagecount <= 1 (the counterpart of PinBuffer's capped increment: 1 means
-  "only I touched this"). AND THE RING IS NOT A RESERVATION -- slots are filled by AddBufferToRing
-  from inside StrategyGetBuffer, i.e. by an ordinary sweep/freelist allocation.
-- *** THE SINGLE MOST REUSABLE FACT IN THE LESSON: reads - reuses = THE RING SIZE IN BUFFERS,
-  readable straight out of pg_stat_io with no source access. MEASURED FOUR WAYS:
-    seq scan t_mid (7,242 blk), bulkread:        7,242 - 7,210 = 32
-    VACUUM t_big, BUFFER_USAGE_LIMIT '256kB':   76,376 - 76,344 = 32
-    VACUUM t_big, BUFFER_USAGE_LIMIT '2MB':     49,775 - 49,519 = 256   (2MB/8kB, no rounding)
-    COPY FROM (15,560 extends), bulkwrite:      15,560 - 13,512 = 2,048
-    seq scan t_mid at shared_buffers=128kB:      7,242 - 7,240 = 2      (= Min(16/8, 32)) ***
-- THE SEQ-SCAN THRESHOLD, measured on both sides: initscan's `rs_nblocks > NBuffers / 4` = 4,096
-  blocks at 16,384 buffers. t_small (3,449 blk, BELOW) -> context `normal`, 3,449 buffers resident,
-  THE WHOLE TABLE CACHED. t_mid (7,242 blk, ABOVE) -> context `bulkread`, 32 buffers resident.
-  NOTHING GRADUAL. And the threshold MOVES WITH shared_buffers, so the same table and query change
-  caching behaviour completely when the pool is resized, with nothing in EXPLAIN to say so.
-- *** THE RING IS PER PARTICIPANT, NOT PER QUERY -- caught by accident. The first t_mid run was
-  taken with max_parallel_workers_per_gather=2 and showed 96 resident buffers, not 32, with the
-  leader reading only 2,392 of 7,242 blocks. leader + 2 workers x 32 = 96. BufferAccessStrategy is
-  palloc'd backend-local, so parallelism MULTIPLIES the footprint the ring is meant to bound. SET
-  max_parallel_workers_per_gather=0 FOR ANY BUFFER MEASUREMENT. ***
-- *** THE HEADLINE EXPERIMENT, AND THE ONE A LATER LESSON SHOULD CITE: THE SAME 242 MB READ, TWO
-  PLAN NODES, OPPOSITE OUTCOMES. Warm t_small (3,449 blk) to usagecount 2, then read t_big
-  (31,035 blk = 242 MB) through a 128 MB pool.
-    A) SEQ SCAN (BAS_BULKREAD): bulkread reads=31035 reuses=31003 EVICTIONS=0; t_small still 3,449
-       buffers at avg usagecount 2.00, UNTOUCHED; t_big occupies 32 buffers; 12,647 buffers unused.
-    B) INDEX SCAN (no strategy object): normal reads=36013 EVICTIONS=23320; t_small ZERO BUFFERS,
-       GONE; t_big 13,944 + index 2,210 buffers at avg usagecount 0.44; pool unused = 0.
-  initscan() builds a ring; index_beginscan and the bitmap heap scan DO NOT. An index scan that
-  touches most of a large table is the pathology the ring prevents AND the case it does not cover. ***
-- BUFFER_USAGE_LIMIT 0 MEASURED AS THE CONTROL: context flips from `vacuum` to `normal`, reuses
-  becomes NULL, and one VACUUM of t_big took 16,255 of 16,384 buffers with 60,309 evictions and
-  zero unused. That single row is the whole justification for the ring's existence.
-- BgBufferSync's ONE call into the policy: StrategySyncStart returns nextVictimBuffer % NBuffers,
-  completePasses PLUS nextVictimBuffer / NBuffers (correcting for an unlanded wrap), and
-  numBufferAllocs read with pg_atomic_exchange_u32(...,0) -- *** READING IT RESETS IT ***. The
-  bgwriter scans forward from that position "which it does not change!", keeps smoothed_density
-  (init 10.0) and multiplies by bgwriter_lru_multiplier, stopping at bgwriter_lru_maxpages.
-  MEASURED on the dirtied cluster: buffers_clean 10448, maxwritten_clean 95, buffers_alloc 804317,
-  buffers_backend 498979. NOTE: StrategyGetBuffer increments numBufferAllocs AFTER the ring check
-  ("buffers recycled by a strategy object are intentionally not counted here"), so buffers_alloc
-  UNDERCOUNTS ring-served accesses by design.
-- ANSWERS TO LESSON 08'S THREE INHERITED QUESTIONS, all three closed:
-  (1) GetVictimBuffer: opened in full (the three retry paths, the exit contract, the
-      IOOP_REUSE/IOOP_EVICT split). Lesson 08's quoted claim that "writing out victim buffers is
-      the most expensive part of extending the relation" is consistent with the code path
-      (FlushBuffer + ScheduleBufferTagForWriteback inside the BM_DIRTY branch) but was NOT priced
-      independently this run -- the extension path was not re-measured. Still open as a price.
-  (2) The bulkwrite ring: ANSWERED AND BETTER THAN ASKED. Lesson 08's "extends=14288, writes=12240,
-      the ring evicted 86% of what it created" is exactly reads/extends - reuses = ring size. This
-      run measured extends 15,560 and reuses 13,512 on a fresh COPY: the difference is 2,048, and
-      2,048 = Min(NBuffers/8, 16MB/8kB) = Min(2048, 2048), which at shared_buffers=128MB is a
-      coincidence of the two constants. The ring did not "waste" 86%; it reused 2,048 slots 13,512
-      times, writing out each previous occupant.
-  (3) What a pin costs: stated as the state-word CAS and the backend-private refcount short-circuit;
-      REFCOUNT_ARRAY_ENTRIES / PrivateRefCountOverflowed deliberately left to lesson 10.
-- *** UPSTREAM HAS ALREADY REMOVED THE FREELIST, and the lesson says so: commit
-  2c789405275928ce0d2ceb7c4add91d27df92502, "bufmgr: Remove freelist, always use clock-sweep",
-  Greg Burd, 2025-09-05, on master; reviewed by Tomas Vondra and Andres Freund; 6 files,
-  +31/-209, INCLUDING 40 LINES OF THE README THIS LESSON QUOTES. Rationale quoted from the commit
-  message: "While on the surface this appears to be removing an optimization it is in fact
-  eliminating code that induces overhead in the form of synchronization that is problematic for
-  multi-core systems", and the main motive was that "having the freelist would require dedicated
-  complexity in several upcoming patches". have_free_buffer() goes too, and pg_autoprewarm is
-  capped at NBuffers. A FOLLOW-ON PATCH REMOVES buffer_strategy_lock ENTIRELY. So the two-stage
-  search measured here is a snapshot of a structure mid-retirement; 16.15 still has both paths. ***
-- HONEST NULL RESULT, recorded as one: THE SIX-PASS BOUND IMPLIED BY BM_MAX_USAGE_COUNT IS NOT
-  VISIBLE IN WALL CLOCK on this hardware. A 16,035-block eviction storm against a pool saturated
-  at usagecount 5 measured 65.7/73.3/65.7 ms and at usagecount 1 measured 86.5/74.1/86.5 ms --
-  no separation above the noise, because the per-block 8 KB memcpy out of the OS page cache
-  dominates the header examinations. The bound is real in the code; this box cannot see it.
-  pg_prewarm's usagecount-K setup DOES work and is in the lesson (prewarm the same range K times).
-DELIBERATELY TREATED AS BLACK BOXES: the LWLock implementation and pins vs content locks (10) --
-LockBufHdr/UnlockBufHdr and content_lock are NAMED and counted, never explained; StartBufferIO /
-TerminateBufferIO and the BM_IO_IN_PROGRESS condition variable (named only); FlushBuffer's internals
-and the writeback context (24); BufferSync and BM_CHECKPOINT_NEEDED (24); hint bits and
-MarkBufferDirtyHint (15); localbuf.c and temp-table buffers (not scheduled -- a candidate for 35).
-
-NO SYLLABUS REVISION THIS RUN. Lesson 09's title was taught exactly as written -- BufferDesc, the
-clock-sweep victim search and the strategy ring were all three taken in full -- and all three of
-lesson 08's inherited questions were answered or explicitly narrowed. Lesson 08's handover asked
-for five measurements by name and all five were taken: (a) the usagecount histogram under a scan
-(and better, the hand's position); (b) the ring proved to be a ring (32 buffers of a 7,242-block
-table); (c) the BM_MAX_USAGE_COUNT = 5 ceiling by repeated reads; (d) reads/hits/evictions out of
-pg_stat_io across hit and miss; (e) pg_buffercache_summary and pg_buffercache_usage_counts, which
-DO exist in the 1.4 extension shipped with 16.
-
-Throwaway tables left by this run (cluster does not persist; names listed only to avoid collisions
-within a future run): t_small, t_mid, t_big, t_copy, t_tiny, in database `bufdemo`. NOTE: LIKE
-LESSON 08, THIS RUN DID NOT USE THE pgNN_ PREFIX AND SHOULD HAVE. Lesson 10, please use pg10_*.
-
--- HANDOVER TO LESSON 10 -----------------------------------------------------------------------
-Scope for lesson 10, "Buffer pins versus content locks, and the LWLock implementation". LESSON 09
-NAMED BOTH MECHANISMS AND REFUSED TO EXPLAIN EITHER, so 10 has a clean surface to open.
-THE INHERITED QUESTIONS, in descending order of value:
- (1) *** THE buffer/README's "Notes About Shared Buffer Access Rules" SECTION IS LESSON 10'S
-     PRIMARY TEXT AND LESSON 09 DID NOT TEACH IT. *** Lesson 09 read all 276 lines but taught only
-     the "Buffer Manager's Internal Locking", "Normal Buffer Replacement Strategy", "Buffer Ring
-     Replacement Strategy" and "Background Writer's Processing" sections. THE FIVE NUMBERED ACCESS
-     RULES AND THE CLEANUP-LOCK PROTOCOL ARE UNTOUCHED AND ARE 10'S CORE: rule 4 (hint bits may be
-     OR'd in under a SHARED lock because a conflicting update only loses a hint) and rule 5 (to
-     remove a tuple you must observe refcount == 1 while holding the exclusive lock) are the two
-     worth measuring. LockBufferForCleanup's single-waiter limitation ("The current implementation
-     only supports a single waiter for pin-count-1 on any particular shared buffer") and
-     BM_PIN_COUNT_WAITER / wait_backend_pgprocno are the mechanism; note that the ONE Debian patch
-     touching bufmgr.c patches exactly this function, so READ THE PATCH, not just the file.
- (2) THE PRIVATE REFCOUNT MACHINERY, which lesson 09 used as an explanation and never opened:
-     GetPrivateRefCountEntry / ReservePrivateRefCountEntry / NewPrivateRefCountEntry,
-     REFCOUNT_ARRAY_ENTRIES, PrivateRefCountOverflowed, and the ResourceOwner integration
-     (ResourceOwnerRememberBuffer / ResourceOwnerEnlargeBuffers). *** LESSON 08 LEFT THIS AS A LIVE
-     OPEN ITEM BECAUSE LimitAdditionalPins() SUBTRACTS BOTH OF THEM AND THAT ARITHMETIC REDUCED A
-     64-BLOCK EXTENSION TO ONE BLOCK AT shared_buffers=128kB. *** Closing it closes a two-lesson
-     thread. Also: README says pins may be held for long intervals and across a whole seqscan page,
-     but NOT across transaction boundaries -- ask what enforces that.
- (3) THE LWLock ITSELF: lwlock.c's state word, the shared/exclusive/wait-queue encoding,
-     LWLockAcquire / LWLockConditionalAcquire / LWLockAcquireOrWait, the tranches
-     (LWTRANCHE_BUFFER_CONTENT is assigned in buf_init.c and lesson 09 quoted that line), and the
-     MainLWLockArray layout with BUFFER_MAPPING_LWLOCK_OFFSET. Lesson 09 measured that
-     GetVictimBuffer MUST use LWLockConditionalAcquire or deadlock; 10 owns why.
-Take: storage/buffer/README's access-rules half IN FULL; storage/lmgr/lwlock.c and
-include/storage/lwlock.h (the state word, the wait queue, the tranche registry); bufmgr.c's
-LockBuffer / LockBufferForCleanup / ConditionalLockBufferForCleanup / CheckBufferIsPinnedOnce /
-PinBuffer / UnpinBuffer and the PrivateRefCount block at the top of the file; and
-include/storage/buf_internals.h's BufferDescriptorGetContentLock / BufferDescriptorGetIOCV.
-MEASURE IT. Good candidates: (a) pg_buffercache.pinning_backends and pg_buffercache_summary()'s
-buffers_pinned are THE ONLY SQL-VISIBLE PIN COUNTS -- find something that holds a pin long enough
-to see (a cursor left open mid-seqscan is the obvious one); (b) make LockBufferForCleanup WAIT, by
-running VACUUM against a table with an open cursor pinning a page, and watch pg_stat_activity's
-wait_event / wait_event_type (BufferPin); (c) pg_stat_activity and pg_wait_events (16 has the
-latter) give the LWLock wait_event names -- BufferMapping, BufferContent, BufferIO are all
-reachable; (d) prove rule 4 by watching a SELECT dirty a page via hint bits under a shared lock
-(pg_buffercache's isdirty before/after, with lesson 09's measurement method); (e) if a
-contention measurement is wanted, pgbench -c N with a small shared_buffers makes BufferMapping
-waits appear -- but note lesson 09's finding that this box is 2 vCPU, so contention results will be
-weak and should be reported as such.
-Do NOT re-explain: the page header, line pointers, lp_off/lp_len, the hole (02); the tuple header,
-t_ctid's four meanings, the infomask catalogues (03); alignment, varlena, the 126-byte boundary,
-TOAST (04); the FSM (05); ANY of the visibility map (06); LP_REDIRECT, the line-pointer state
-machine, pd_prune_xid, PD_PAGE_FULL, the Max(fillfactor, BLCKSZ/10) prune gate,
-heap_page_prune's plan/execute split, the HOT-blocking matrix (07); the smgr switch, the MdfdVec
-segment map, mdnblocks's walk, the RELSEG_SIZE invariant, mdzeroextend's branch, PG_IOV_MAX 32, the
-MAX_BUFFERS_TO_EXTEND_BY 64 ramp, skipFsync, FileTag, the whole fsync request queue (08); AND NOW,
-FROM 09: the four shmem arrays and their per-buffer sizes, the 32-bit state word and all ten BM_*
-flags, BM_MAX_USAGE_COUNT 5, BufferTag's five fields, NUM_BUFFER_PARTITIONS 128,
-StrategyGetBuffer's two-stage search and ClockSweepTick, trycounter's reset semantics,
-GetVictimBuffer's three retry paths, the IOOP_REUSE/IOOP_EVICT split, all four
-BufferAccessStrategyType ring sizes and the Min(NBuffers/8) cap, the initscan NBuffers/4 threshold,
-and BgBufferSync's StrategySyncStart call.
-Cite without re-deriving: 8192, 131072, 8160, 8164, 291, 24, 23, 126, 4069, 4095, FSM_CAT_STEP 32,
-the FSM leaf offset 4123+k, the fingerprint "00 20 04 20" at offsets 16-19 (= zero special space,
-NOT "heap"), MAPSIZE 8168, HEAPBLOCKS_PER_PAGE 32672, the VM offset formula 24 + (b % 32672)/4,
-VISIBLE_MASK8 0x55 / FROZEN_MASK8 0xaa, the 59-byte XLOG_HEAP2_VISIBLE record, the 59/61-byte
-XLOG_HEAP2_PRUNE record, the 71-byte HOT_UPDATE record, 166 vs 247 WAL bytes per update (HOT vs
-cold), the 140-bytes-per-row geometry, lesson 07's correction that lesson 06's "59 heap fetches" is
-rows-on-the-old-block + 1, RELSEG_SIZE observed as 1,073,741,824 bytes of segment 0,
-MAX_BUFFERS_TO_EXTEND_BY 64, PG_IOV_MAX 32, max_requests = Min(NBuffers, 10000000),
-FSYNCS_PER_ABSORB 10, the ~1,940:1 writes-to-fsyncs dedup ratio, and now: 64 bytes per BufferDesc,
-28 bytes of Buffer Strategy Status, 16,384 buffers at shared_buffers=128MB, the ring sizes
-32/2048/32 buffers and the Min(NBuffers/8) cap, reads-minus-reuses = ring size, the 4,096-block
-seq-scan threshold, and the 0-evictions-vs-23,320-evictions pair for the same 242 MB read.
-Do NOT take: the heavyweight lock manager, LOCKTAG and the deadlock detector (11); tuple lock
-strengths and the conflict table (12); hint bits' FPI machinery (15, 22); snapshots and
-GlobalVisState (14); the checkpointer's spread writes, BufferSync and BM_CHECKPOINT_NEEDED (24);
-crash recovery (25).
-OPEN ITEMS carried forward:
-- FOR LESSON 10: the three inherited questions above, and lesson 08's REFCOUNT_ARRAY_ENTRIES /
-  PrivateRefCountOverflowed item, which is now (2).
-- NEW FROM 09, FOR WHOEVER WANTS IT: write a tiny extension exposing StrategySyncStart()'s three
-  outputs as a SQL function. nextVictimBuffer and completePasses have NO SQL exposure, there are no
-  debug symbols in this sandbox, and the arc trick is an inference that only works on a quiet
-  cluster. That extension would turn it into a direct reading and make the six-pass bound
-  measurable.
-- NEW FROM 09: GetVictimBuffer's cost in the EXTENSION path was not priced (question (1) above is
-  only half closed). A run that re-does lesson 08's COPY measurement while watching pg_stat_io's
-  bulkwrite writes and the bgwriter's buffers_clean would close it.
-- FOR LESSON 14: unchanged -- GlobalVisState / vistest and heap_prune_satisfies_vacuum were black
-  boxes, and heap_page_prune_opt carries a live XXX about old_snapshot_threshold citing
-  postgresql.org/message-id/20200403001235.e6jfdll3gh2ygbuc%40alap3.anarazel.de.
-- FOR LESSON 19 (unchanged from 05/06/07/08, still not closed): fsm_vacuum_page() and
-  FreeSpaceMapVacuumRange() have STILL not been read -- they are the only code that makes the upper
-  FSM levels true, AND they are the answer to lesson 07's open question about whether a cold update
-  can be routed onto a prune-recovered page. Plus lesson 06's 18,400 WAL bytes over 118 blocks
-  breakdown, VACUUM's two heap passes, and 08's register_unlink_segment / pendingUnlinks /
-  SyncPostCheckpoint (the one-checkpoint delay before a dropped relation's file is unlinked is
-  observable with DROP TABLE + two CHECKPOINTs). NEW FROM 09: vacuum_buffer_usage_limit's full
-  range and VACUUM's ring behaviour are now measured (32 and 256 buffers at '256kB' and '2MB',
-  and the normal strategy at 0) -- cite those rather than re-measuring.
-- FOR LESSON 24: unchanged from 08 -- ProcessSyncRequests was read and BufferSync left alone; the
-  race the comment describes and the Absorb-after-BufferSync ordering are 24's. NEW FROM 09: the
-  "Checkpoint BufferIds" array is 20 bytes per buffer of preallocated shared memory and exists
-  precisely so a checkpoint never allocates; BM_CHECKPOINT_NEEDED is bit 30; and
-  ScheduleBufferTagForWriteback / WritebackContext / WRITEBACK_MAX_PENDING_FLUSHES were named in 09
-  and never explained.
-- FOR LESSON 29: unchanged -- lesson 07's cold-update WAL run emitted 74 Btree/DELETE records.
-- FOR LESSON 31: unchanged -- pg_class.relallvisible's cost formula, and whether costsize.c models
-  HOT at all. NEW FROM 09: whether the planner knows anything about shared_buffers at all (the
-  effective_cache_size / seq_page_cost relationship) is a fair question for 31, given that lesson
-  09 showed the SAME query's cache effect depends entirely on which node reads the heap.
-- UNOBSERVED, for whoever gets there first: MaxHeapTuplesPerPage = 291 has been DERIVED three times
-  (05, 07) and never reached.
-- UNOBSERVED BRANCH, for whichever lesson runs with checksums on first: every measurement in
-  lessons 03-09 was taken with data_checksums OFF. Still unexercised:
-  visibilitymap_prepare_truncate's XLogHintBitIsNeeded() -> log_newpage_buffer (06), and
-  heap_page_prune's MarkBufferDirtyHint branch under XLogHintBitIsNeeded() (07).
-- UNEXERCISED CODE PATHS: heap_prune_chain's outcome (4), the orphaned-redirect self-heal (07);
-  register_dirty_segment's queue-full local-fsync fallback and ExtendBufferedRelShared's
-  `existing_id >= 0` branch with its errhint("This has been seen to occur with buggy kernels")
-  (08); and NEW FROM 09, StrategyGetBuffer's `elog(ERROR, "no unpinned buffers available")` -- an
-  attempt to force it at shared_buffers=128kB (16 buffers) with a nested-loop join and a large
-  prewarm did NOT trigger it, because trycounter resets on every decrement. It needs NBuffers
-  SIMULTANEOUS pins, which means a query whose concurrent pin set exceeds the whole pool.
-- NOT MEASURED, carried from 07: the SUMMARIZING-INDEX (BRIN) HOT path.
-- NEW FROM 08, still worth one cheap run: truncate a relation to an exact multiple of RELSEG_SIZE
-  and check whether segment K+1 is kept at length 0, as mdtruncate's comment promises.
-- A DOCUMENTATION PATCH WORTH PROPOSING UPSTREAM, unchanged from 06: visibilitymap.c's LOCKING
-  section still says "only VACUUM currently sets visibility map bits", which heap_multi_insert's
-  all_frozen_set contradicts.
-
-NOTE-BLOCK ROTATION DONE THIS RUN (2026-11-28, the lesson 11 run): lesson 08's note was dropped and
-lesson 11's was added. TRACK-ARCHIVE.md gained the row "PG 08" pointing at commit
-0fe7e863679c97fa83c2cc7ce35226b40c87ff6c / blob 458173fa9a1255ce9f3ce6232eec4ae5cffa6da2, which is
-the last state of TRACK.md carrying it, and that row was added FIRST, as the policy above requires.
-This block now holds 09, 10 and 11 -- exactly the three the policy allows. WHEN LESSON 12 SHIPS IT
-MUST DROP THE LESSON 09 BLOCK, and before dropping it MUST add its TRACK-ARCHIVE.md row first.
-
-Known environment facts for a fresh session (verify, do not assume):
-- Block size 8 KB and segment size 1 GB are compile-time (BLCKSZ, RELSEG_SIZE) and exposed as the
-  read-only GUCs block_size and segment_size. State the build you measured.
-- pageinspect is what makes Part I observable (page_header, page_checksum, heap_page_items,
-  heap_tuple_infomask_flags, tuple_data_split, bt_page_items, bt_metap, fsm_page_contents). All
-  of it is SUPERUSER-ONLY. pg_freespacemap covered lesson 05; pg_visibility covers 06.
-  Lesson 01's hands-on installs all three; lesson 02's needs only pageinspect; lesson 05's needs
-  pageinspect and pg_freespacemap; lesson 07's needs pageinspect and pgstattuple; lesson 08 needed
-  only pageinspect (and barely that -- its instrument was strace); LESSON 09 NEEDED NEITHER, only
-  pg_buffercache 1.4 and pg_prewarm 1.2, both of which are now CONFIRMED PRESENT AND WORKING.
-- CONFIRMED 2026-10-22 THROUGH 2026-10-28 (seven runs): the cloud sandbox CAN run a cluster.
-  *** THREE RECIPES NOW, AND THE THIRD IS THE SHORTEST. CHECK pg_lsclusters FIRST. ***
-  (A) Lessons 03-07's: create a non-root user, initdb -D /var/tmp/pgdata --no-sync as that user,
-      pg_ctl with -o '-p 5455 -k /var/tmp'. TWO TRAPS: initdb refuses to run as root, and it
-      refuses a data directory under the scratchpad path -- /var/tmp works.
-  (B) Lesson 08's: `apt-get install postgresql postgresql-contrib`, then
-      `pg_ctlcluster 16 main start`, then run everything as `su postgres -c "psql ..."`.
-  (C) LESSON 09'S, AND TRY THIS FIRST -- CONFIRMED AGAIN BY LESSON 11 ON 2026-11-28, so this is
-      now four runs in a row and should be treated as the default: postgresql-16 was ALREADY
-      INSTALLED in the sandbox image,
-      with psql 16.15 on PATH and the cluster "16 main" present but down. `pg_lsclusters` shows it.
-      Then `pg_ctlcluster 16 main start` and `sudo -u postgres psql -X -q -d DB -c "..."` -- no
-      su quoting, no initdb, no world-readable-script dance for -c work. ALTER SYSTEM +
-      `pg_ctlcluster 16 main restart` applies PGC_POSTMASTER settings (shared_buffers,
-      max_connections). The contrib extensions were already in
-      /usr/share/postgresql/16/extension/ even though postgresql-contrib reported as not installed
-      -- CHECK THE DIRECTORY BEFORE INSTALLING.
-      TWO TRAPS NEW THIS RUN: ALTER SYSTEM cannot run inside an implicit transaction block, so
-      `psql -c "ALTER SYSTEM SET a; ALTER SYSTEM SET b;"` FAILS -- one -c per statement. Same for
-      VACUUM. And `/usr/bin/time` does NOT exist; use psql's `\timing on` instead.
-  ALL recipes keep the world-readable-script trap for psql -f: put scratch SQL in /tmp/<dir> with
-  chmod 777 (or /var/tmp). The cluster is per-run and does not persist, so table names from earlier
-  runs are gone.
-- *** strace IS AVAILABLE AND IT IS THE RIGHT INSTRUMENT FOR ANYTHING BELOW THE BUFFER MANAGER.
-  gdb is installed BUT THERE ARE NO DEBUG SYMBOLS -- postgresql-16-dbgsym IS NOT IN THE UBUNTU
-  24.04 ARCHIVE (confirmed lesson 09: apt-cache policy returns nothing). SO gdb CANNOT READ
-  SHARED-MEMORY STRUCTS OR FILE-STATIC VARIABLES. THE HARNESS LESSON 08 BUILT AND LATER LESSONS
-  SHOULD COPY: mkfifo a pipe, start
-  `su postgres -c "psql -d DB -At -q < fifo > out"` in the background, write
-  "SELECT pg_backend_pid();" into the fifo, read the pid out of the output file, then
-  `strace -f -tt -p <pid> -e trace=<syscalls> -o trace.txt &`, then feed the real SQL into the fifo
-  and poll for a DONE marker. That gives a clean per-statement syscall trace of a NAMED backend.
-  Note that parallel workers are NOT children of that backend, so -f does not follow them; disable
-  parallelism or trace the postmaster if you need them. ***
-- *** WHEN A SHARED-MEMORY COUNTER IS NOT EXPOSED IN SQL, LESSON 09'S TECHNIQUE IS THE FALLBACK:
-  drive the structure to a known state, apply an exactly-counted number of operations, and read the
-  CONSEQUENCE out of a view that does exist. Locating nextVictimBuffer as a contiguous arc of
-  pg_buffercache.bufferid values is the worked example, and it predicted the next arc's start to
-  the buffer. pg_shmem_allocations is the other under-used view: every ShmemInitStruct name is
-  queryable with its size, so a per-element struct size can be read back by division. ***
-- Table names used so far, for avoiding collisions within a run: seg_demo (01), pg2_fill /
-  pg2_big (02), pg3_* and w8 / w9 / w16 / w72 / w73 (03), pg4_* (04), pg5_* (05), pg6_* (06),
-  pg7_* (07), 08's unprefixed set (seg, ext_*, tiny_copy, q1..q4, dedup, b, io_t, iostat_t),
-  09's unprefixed set (t_small, t_mid, t_big, t_copy, t_tiny, in database `bufdemo`), 10's
-  unprefixed set (pintab1..pintab12, t_freeze, t_prune, t_std, t_std2, onepage, big1, rightmost)
-  -- three lapses in a row -- and then pg11_* (11, in database `pg11lab`), which put the
-  convention back. *** CONVENTION RESTORED AS OF LESSON 11. KEEP IT: pg12_*, pg13_*, ... ***
-- *** THE COMPILED-PROBE TRAP IS WORSE THAN LESSON 10's NOTE SAYS. postgres.h redefines
-  fprintf TO pg_fprintf AS WELL AS printf, and pg_fprintf is in no library you link, so a probe
-  that only does `#undef printf` fails at LINK time with `undefined reference to pg_fprintf`.
-  Lesson 11's working preamble: #include "postgres.h", then #undef printf, #undef fprintf,
-  #undef sprintf, #undef snprintf, #undef vsnprintf, then #include <stdio.h>. Build with
-  `gcc -I $(pg_config --includedir-server) -o probe probe.c`. No -l flags needed for pure
-  sizeof/offsetof/macro values. ***
-- pg_waldump lives at /usr/lib/postgresql/16/bin/pg_waldump, works on the live cluster's segments,
-  and `--stats=record` prints a per-record-type record/FPI byte breakdown. Lesson 06 used it to
-  price XLOG_HEAP2_VISIBLE and lesson 07 to price XLOG_HEAP2_PRUNE against Btree/INSERT_LEAF.
-  Lessons 21-25 should use it rather than reasoning about WAL on paper. METHOD THAT WORKS WELL,
-  from lesson 07: pg_switch_wal() first, record pg_current_wal_lsn(), run the workload, record the
-  LSN again, then `pg_waldump -s <lsn1> -e <lsn2> --stats=record` for the table and
-  `-r <rmgr>` for verbatim records. That isolates one workload's WAL exactly.
-- *** GETTING THE SOURCE: `apt-get source postgresql-16` IS THE RIGHT ROUTE IN THIS SANDBOX AND
-  LESSONS 07, 08 AND 09 ALL USED IT. *** Ubuntu 24.04 ships deb-src DISABLED in
-  /etc/apt/sources.list.d/ubuntu.sources (a deb822 file with `Types: deb`); the fix is
-  `sed -i 's/^Types: deb$/Types: deb deb-src/'` on that file, then `apt-get update`, then
-  `apt-get source postgresql-16` into a world-readable dir. ~33 MB, a few seconds, and it unpacks
-  postgresql-16-16.15/ WITH debian/patches/ applied -- so CHECK WHICH FILES THE PATCH SERIES
-  TOUCHES BEFORE QUOTING ANYTHING, per file and not in bulk: as of 16.15 there are 15 patches and
-  one of them DOES touch src/backend/storage/buffer/bufmgr.c (at LockBufferForCleanup only).
-  Extract the +++/--- paths and check the hunk offsets. This is strictly better than WebFetching
-  files one at a time: it is the exact build the cluster runs, it allows reading a file IN FULL, and
-  WebFetch on postgresql.org summarises rather than reproducing. The Sources section must still
-  cite only URLs actually seen that run; the local tree is evidence, not a citation.
-- pg_buffercache 1.4 (pg_buffercache_pages, pg_buffercache_summary, pg_buffercache_usage_counts)
-  and pg_prewarm 1.2 are INSTALLED AND MEASURED AS OF LESSON 09 and are the right tools for
-  anything about the pool; pgstattuple was used by lesson 07 and is needed again by 19; amcheck for
-  lessons 28-29 (it is the closest thing PostgreSQL has to SQLite's integrity_check, and the
-  comparison is worth making explicitly when lesson 28 arrives).
-- *** MEASUREMENT HYGIENE ESTABLISHED BY LESSON 09 AND WORTH REPEATING: set
-  max_parallel_workers_per_gather = 0 for anything that counts buffers or I/O, because
-  backend-local structures (BufferAccessStrategy rings, and presumably more) are per participant
-  and parallel workers are a separate backend_type in pg_stat_io. And `pg_stat_reset_shared('io')`
-  immediately before each measurement -- pg_stat_io accumulates across the whole cluster lifetime
-  and its column is `context`, not `io_context`. ***
 
 -- LESSON 10 (2026-10-29) AS TAUGHT ------------------------------------------------------------
 Document: 2026/10/2026-10-29-postgres-pins-content-locks-lwlock/README.md (single README, not
@@ -1159,6 +727,244 @@ OPEN ITEMS HANDED FORWARD, in priority order:
 Throwaway tables left by this run (cluster does not persist; names listed only to avoid collisions
 within a future run), all correctly prefixed: pg11_fp1..pg11_fp20, pg11_dl, pg11_part and
 pg11_part_0..pg11_part_63, in database `pg11lab`. Lesson 12 should use pg12_*.
+
+-- LESSON 12 (2026-11-29) AS TAUGHT ------------------------------------------------------------
+Document: 2026/11/2026-11-29-postgres-tuple-locks-locktuple-protocol/README.md (single README,
+64 KB, not split -- the four strengths, the delegated conflict table, the infomask encoding, the
+multixact and the LockTuple protocol are one vertical slice, and the protocol only makes sense once
+you know the lock lives in the tuple. 64 KB is 15 KB too long; see the entry-size note above).
+
+SOURCE PROVENANCE, AND THE NEW METHOD: `apt-get source postgresql-16` for the sixth run in a row,
+16.15-0ubuntu0.24.04.1, same build the cluster runs; deb-src had to be re-enabled again
+(`sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources`, apt-get
+update). Series is STILL 14 (unchanged from 2026-11-28) and the per-file check passed: access/heap/
+README.tuplock, heapam.c, include/access/{heapam,htup_details,multixact}.h, storage/lmgr/lmgr.c,
+access/transam/multixact.c, include/nodes/lockoptions.h, include/storage/lock.h and
+executor/nodeLockRows.c are ALL UNTOUCHED.
+*** AND THEN THE STRONGER CHECK, WHICH IS THE METHODOLOGICAL FINDING OF THE RUN: git blob SHAs
+computed locally (sha1("blob <len>\0" + bytes)) and compared against upstream's, read out of
+mcp__github__get_file_contents DIRECTORY LISTINGS with fields:["name","sha"] -- no file content
+enters the context. SIX FILES MATCHED upstream REL_16_15 = 7d3e000c5961a544302072058a1184e9a588837b
+BYTE FOR BYTE: README.tuplock 16f7d78b, heapam.c b2516535, heapam.h edf8ec69, htup_details.h
+e01f4f35, multixact.h 246f757f, lmgr.c 682ebcdb. Two tool calls for two whole directories. This is
+strictly better than inferring identity from a patch list AND it yields the permalinks the Sources
+section needs. USE IT EVERY RUN. ***
+Files read IN FULL: access/heap/README.tuplock (233 lines). Read in part: access/heap/heapam.c
+(10,793 lines: tupleLockExtraInfo at 144-173, the LOCKMODE_from_mxstatus / TUPLOCK_from_mxstatus /
+LockTupleTuplock macros at 175-189, MultiXactStatusLock[] at 224-232, get_mxact_status_for_lock at
+4330, heap_lock_tuple's first_time block at 4484-4557, the four require_sleep escape hatches at
+4560/4642/4666/4709, the wait dispatch at 4764-4830, XLOG_HEAP_LOCK + out_locked/out_unlocked +
+UnlockTupleTuplock at 5035-5065, heap_acquire_tuplock at 5080, DoesMultiXactIdConflict at
+7682-7750), include/access/htup_details.h (811 lines: 187-272), include/access/multixact.h (165
+lines: 36-66), include/nodes/lockoptions.h (341-line heapam.h was skimmed; lockoptions 21-59),
+storage/lmgr/lmgr.c (1308 lines: LockTuple/ConditionalLockTuple/UnlockTuple 563-612,
+XactLockTableWait 648-737), access/transam/multixact.c (3601 lines: MultiXactIdExpand 453-512),
+include/storage/lock.h (SET_LOCKTAG_TUPLE 217-224).
+
+*** THIS RUN HAD A CLUSTER AND EVERY number is measured. *** PostgreSQL 16.15
+(Ubuntu 16.15-0ubuntu0.24.04.1), x86_64, gcc 13.3.0, Linux 6.18, ext4, 2 vCPU / 8 GB RAM, ~31 GB
+free. shared_buffers 128 MB, block_size 8192, deadlock_timeout 1000 ms, max_locks_per_transaction
+64, wal_level replica, log_lock_waits OFF (not needed this run). Extension: pageinspect ONLY.
+Database `pg12lab`.
+ENVIRONMENT FACTS, ALL REUSABLE:
+(a) Recipe C again, FIFTH run in a row: pg_lsclusters showed "16 main" present and DOWN,
+    `pg_ctlcluster 16 main start` was the ONLY setup step. CHECK pg_lsclusters FIRST, ALWAYS.
+(b) *** THE SINGLE MOST USEFUL HARNESS FINDING: FOR A 2-SESSION CONFLICT TEST YOU DO NOT NEED THE
+    TWO-FIFO RIG. A backgrounded `psql -c "BEGIN; <lock>; SELECT pg_sleep(N); COMMIT;" &` as the
+    holder, plus `psql -c "SET lock_timeout='1200ms'; BEGIN; <lock>; COMMIT;"` as the tester, with
+    a timeout read as CONFLICT, measured the WHOLE 16-cell matrix in one shell loop. Much simpler
+    than lesson 11's fifo rig, which is still the right tool when you need an exact INTERLEAVING
+    rather than just a conflict verdict. ***
+(c) Scripts must live in /var/tmp/lab chmod 777 AND be chown'd to postgres (`chown postgres x.sh;
+    sudo -u postgres bash /var/tmp/lab/x.sh`). The scratchpad path is NOT readable by postgres.
+(d) *** pg_control_checkpoint() IS STALE UNTIL YOU CHECKPOINT. next_multixact_id / next_multi_offset
+    come from the last checkpoint RECORD, not live shared memory. Reading them without a CHECKPOINT
+    before and after makes a multixact experiment look like it consumed NOTHING (it reported
+    next_mxid=1 while mxid 8 existed). CHECKPOINT; read; work; CHECKPOINT; read. ***
+(e) No debug symbols still (postgresql-16-dbgsym not in the Ubuntu 24.04 archive, lesson 09's
+    finding holds) -- AND THIS LESSON DID NOT NEED ONE, see the pg_locks trick below.
+
+TOOK, and must not be re-taught:
+- *** THE HEADLINE: THERE IS NO TUPLE-LOCK CONFLICT TABLE IN THE SOURCE. README.tuplock prints a
+  4x4 triangle but no such array exists. tupleLockExtraInfo[] (heapam.c:144-173) maps the four
+  LockTupleModes onto FOUR HEAVYWEIGHT MODES -- AccessShareLock, RowShareLock, ExclusiveLock,
+  AccessExclusiveLock -- and DoLockModesConflict() (lesson 11's conflictTab) answers every
+  question. Call sites: heapam.c:5441 (test_lockmode_for_conflict) and 7721
+  (DoesMultiXactIdConflict). ***
+- *** AND THE STRUCTURAL PAYOFF, WHICH DISCHARGES LESSON 11'S NON-MONOTONE FINDING: the four chosen
+  masks NEST. 0x100 (AccessShare) subset 0x180 (RowShare) subset 0x1fc (Exclusive) subset 0x1fe
+  (AccessExclusive). So the tuple-lock hierarchy IS a genuine total order
+  KEY SHARE < SHARE < NO KEY UPDATE < UPDATE, carved out of a table that has none, by skipping
+  exactly modes 3,4,5,6 -- the ones whose masks do not nest. Expanding the nesting reproduces
+  README's triangle cell for cell. COROLLARY: the numeric `TUPLOCK_from_mxstatus(m) >= mode`
+  comparison at heapam.c:4490 IS SOUND HERE, where lesson 11's structurally identical
+  `(mode) < ShareUpdateExclusiveLock` in EligibleForRelationFastPath was only a happy accident.
+  Same idiom, two layers apart, legitimate once. ***
+- *** THE MEASUREMENT TRICK WORTH MORE THAN THE LESSON: tupleLockExtraInfo[].hwlock IS READABLE OUT
+  OF pg_locks WITH NO DEBUGGER. A blocked tuple-lock waiter's pg_locks row has locktype='tuple' and
+  mode = the heavyweight mode it asked for. Four runs gave AccessShareLock / RowShareLock /
+  ExclusiveLock / AccessExclusiveLock in order, i.e. the array, read from a catalog view. Generalise
+  this: ANY static table that feeds a LOCKMODE is observable this way. ***
+- THE 16-CELL CONFLICT MATRIX, MEASURED LIVE, 16/16 matching README.tuplock and docs Table 13.3.
+  Symmetric and monotone.
+- *** LESSON 10'S AND 11'S WAIT-EVENT IOU IS NOW FULLY PAID, AND THE ANSWER IS A DIVISION OF LABOUR:
+  `Lock | transactionid` IS THE ONE BACKEND AT THE HEAD OF THE LINE (it HOLDS LOCKTAG_TUPLE,
+  granted, and waits on LOCKTAG_TRANSACTION ShareLock, not granted); `Lock | tuple` IS EVERYONE
+  QUEUED BEHIND IT. Measured at 1:8 in a single pg_locks+pg_stat_activity snapshot: pid 1058 holds
+  transactionid|ExclusiveLock on its own xid (XactLockTableInsert); pid 1062 holds
+  tuple|AccessExclusiveLock granted AND transactionid|ShareLock NOT granted; pids 1067-1095 want
+  tuple|RowShareLock, 8 of them, not granted. page=0 tuple=8 -- lesson 11's physical address,
+  attributed. ***
+- *** AND IT EXPLAINS LESSON 11'S EXERCISE 4 EXACTLY: with only TWO participants neither ever queues
+  for a ticket a third party holds, so both deadlock edges are LOCKTAG_TRANSACTION and no tuple edge
+  exists. TUPLE EDGES REQUIRE THREE OR MORE CONTENDERS FOR ONE ROW. ***
+- XactLockTableWait (lmgr.c:689-725) is `LockAcquire(ShareLock)` IMMEDIATELY FOLLOWED BY
+  `LockRelease` ON THE NEXT LINE, return value discarded. The heavyweight manager is being used as
+  A CONDITION VARIABLE WITH A 4-BILLION-ELEMENT NAMESPACE AND FREE DEADLOCK DETECTION. The for(;;)
+  around it is the subtransaction fixup: SubTransGetTopmostTransaction + pg_usleep(1000L) from the
+  second iteration on.
+- THE TWO LEVELS AND WHY: README.tuplock's capacity argument (locks can't live in shared memory --
+  lesson 11 bisected the pool at ~12,900 entries) and its FAIRNESS argument for level 2, which is
+  the ONLY reason LockTuple exists. The 4-line protocol quoted. "at most one tuple-level lock will
+  be held or awaited per backend at any time" is enforced STRUCTURALLY by UnlockTupleTuplock at
+  heapam.c:5062 running on every exit path before return -- not by a counter.
+- THE FOUR require_sleep ESCAPE HATCHES (heapam.c:4560 KeyShare/!KEYS_UPDATED, 4642
+  Share/LOCKED_ONLY/!EXCL, 4666 NoKeyExclusive/!DoesMultiXactIdConflict, 4709 sole plain locker) and
+  the TWO DELIBERATE QUEUE-SKIPS: skip_tuple_lock on upgrade (heapam.c:4501, justified in
+  README.tuplock as deadlock avoidance -- an upgrader JUMPS THE QUEUE) and the first_time
+  already-strong-enough switch, whose LockTupleExclusive case has to read HEAP_KEYS_UPDATED out of
+  t_infomask2 inside a lock-strength test.
+- *** THE ENCODING, MEASURED WITH pageinspect: HEAP_LOCK_MASK IS 0x0050 -- TWO NON-ADJACENT BITS
+  (0x10 KEYSHR, 0x40 EXCL) -- AND BIT-VALUE ORDER IS NOT STRENGTH ORDER. 0x10 KEY SHARE (weakest),
+  0x50 SHARE (= BOTH bits, the 4th code point), 0x40 EXCL, 0x00 none-or-pg_upgraded. Rows 11-14 of
+  pg12_t under the four strengths: t_infomask 0x192 / 0x1d2 / 0x1c2 / 0x1c2. FOR UPDATE AND FOR NO
+  KEY UPDATE ARE BYTE-IDENTICAL IN t_infomask; the ONLY difference in the entire tuple is
+  HEAP_KEYS_UPDATED 0x2000 in t_infomask2 (numerically the same value as HEAP_UPDATED 0x2000 in
+  t_infomask, different word). t_xmax = 776, the LOCKER's xid, in the field a deleter would use;
+  HEAP_XMAX_LOCK_ONLY 0x80 is the only separator. *** AND: t_ctid POINTS AT EACH ROW'S OWN LINE
+  POINTER ON ALL FOUR -- A LOCK CREATES NO NEW TUPLE VERSION. That is the one row-level write in
+  PostgreSQL that is a true in-place update of a live tuple. ***
+- MultiXactStatus is SIX values (multixact.h:40-53), not four, because a multi can hold an UPDATER;
+  ISUPDATE_from_mxstatus is just `status > MultiXactStatusForUpdate`. The round trip is two tables:
+  tupleLockExtraInfo[].lockstatus/.updstatus out (get_mxact_status_for_lock elog(ERROR)s on the two
+  -1 cells) and MultiXactStatusLock[] back, 6 -> 4 and LOSSY BY DESIGN -- an updater and a locker at
+  the same strength collapse, because for conflict purposes they are the same. The ISUPDATE
+  distinction survives only in DoesMultiXactIdConflict, which ignores an ABORTED UPDATER but demands
+  TransactionIdIsInProgress for a mere locker (heapam.c:7724-7735).
+- *** MULTIXACT FORMATION MEASURED: three lockers (2 keysh + 1 sh) on pg12_t row 5 gave t_xmax = 8,
+  mask 0x11d2, is_multi t, lockbits 0x50, and pg_get_multixact_members('8') = {777 keysh, 778 keysh,
+  779 sh}. LIVE XIDS WERE 777-779, SO t_xmax=8 IS A MULTIXACTID FROM A SEPARATE COUNTER THAT IS
+  ALSO A PERFECTLY PLAUSIBLE FROZEN-ERA XID. One 32-bit field, two namespaces, one discriminator
+  bit. The lockbits are the STRONGEST MEMBER's strength -- a conservative summary that is never
+  weakened as members finish, which is why the cheap infomask tests are documented as "useful when
+  the XMAX is not a MultiXactId" and why the contended case always falls through to the member
+  scan. Cost of a stale summary is WORK, not a wrong answer. ***
+- *** THE QUADRATIC RESULT, AND IT IS THE BEST PRODUCTION-RELEVANT FINDING OF THE LESSON:
+  MULTIXACT MEMBER CONSUMPTION IS N(N+1)/2 - 1. MultiXactIdExpand (multixact.c:453-512) DOES NOT
+  APPEND -- it reads every existing member, builds an array one longer, and calls
+  MultiXactIdCreateFromMembers, i.e. A BRAND-NEW MULTIXACT EVERY TIME. MEASURED: 8 sessions taking
+  FOR KEY SHARE on ONE row consumed 7 MULTIXACT IDS AND 35 MEMBER SLOTS (next_mxid 32->39,
+  next_member_offset 107->142) where a single 8-member multi would be 1 id and 8 slots. 35 =
+  2+3+4+5+6+7+8 exactly. SO WHAT EXHAUSTS pg_multixact/members IS THE WIDTH OF THE WIDEST CONTENDED
+  ROW, SQUARED -- not the transaction rate. 100 concurrent FK checks on one row = 99 ids and 5,049
+  slots. NOTHING COUNTS THIS; next_multi_offset moves and nothing attributes the movement. ***
+- *** THE NEGATIVE RESULT, AND IT CONTRADICTS THE PLAIN READING OF README.tuplock: THE
+  ANTI-STARVATION GUARANTEE DOES NOT COVER NON-CONFLICTING LOCKERS. README says "a steady stream of
+  share-lockers can easily block an exclusive locker forever" and that LockTuple prevents it -- but
+  the qualifier "if there is any conflict" tests against THE XMAX ALREADY RECORDED IN THE TUPLE, not
+  against the queue. An incoming FOR KEY SHARE at a tuple whose lockers are all non-key-updating
+  hits the escape hatch at heapam.c:4582 and RETURNS BEFORE heap_acquire_tuplock IS REACHED, so it
+  CANNOT queue behind the waiting exclusive locker. MEASURED: incumbent FOR KEY SHARE holding 8 s,
+  one FOR UPDATE waiter holding tuple|AccessExclusiveLock, then 8 FOR KEY SHARE arrivals at 250 ms
+  intervals -> ZERO backends on Lock|tuple, FOUR weak lockers holding the row simultaneously, the
+  multixact grown to NINE members, and the FOR UPDATE acquired LAST at +4.604 s after the whole
+  stream. Change the incumbent to FOR NO KEY UPDATE (so HEAP_XMAX_EXCL_LOCK is set and the incoming
+  FOR SHAREs genuinely conflict) and the mechanism works as advertised: 8 waiters on Lock|tuple, the
+  exclusive locker first out. THE GUARANTEE IS CONDITIONAL ON THE RECORDED XMAX CONFLICTING WITH THE
+  ARRIVING REQUEST, AND AN FK WORKLOAD IS PRECISELY THE CASE WHERE IT DOES NOT. Honest limit: 9
+  contenders on 2 vCPU, and the acquisition timestamps come from separate shell processes so their
+  mutual order resolves only to ~1 ms -- THE WAIT-EVENT COUNTS ARE THE STRONG EVIDENCE, the ordering
+  is corroboration. ***
+- *** WAL COST, MEASURED AND THEN CONFIRMED WITH pg_waldump: ONE XLOG_HEAP_LOCK RECORD PER LOCKED
+  ROW, NOT PER PAGE. 54 bytes, 56 after 8-byte alignment. 1,000 rows: FOR SHARE / FOR NO KEY UPDATE
+  / FOR UPDATE all 56,208 bytes (56.2 B/row) -- STRENGTH DOES NOT MATTER, it is the same record with
+  different infobits. A PLAIN SELECT OVER THE SAME ROWS: 0 BYTES. The 148.2 B/row outlier on the
+  first pass was FULL-PAGE IMAGES after the CHECKPOINT and vanished on every later pass: 5 rows on
+  one page cost 8,544 bytes right after a checkpoint (first record 59/8231 with FPW) and 320 bytes
+  for the next 5 rows on the SAME page with no checkpoint between. pg_waldump prints the encoding
+  by name: `infobits: [LOCK_ONLY, EXCL_LOCK, KEYS_UPDATED]`. THE DOCS SAY LOCKING "MIGHT CAUSE A
+  DISK WRITE"; THIS IS THE NUMBER. ***
+- FK CHECK = FOR KEY SHARE, MEASURED: one child INSERT left lockbits 0x10 / lock_only t on the
+  parent row; `UPDATE parent SET hits=hits+1` (non-key) PASSED with no block; `UPDATE parent SET
+  id=99` (key) BLOCKED with "ERROR: canceling statement due to lock timeout / CONTEXT: while
+  updating tuple (0,2)" -- and note (0,2) not (0,1), because the non-key UPDATE had already made a
+  second version in the page (lesson 07's HOT chain). 2,000 FK-checked child inserts on one hot
+  parent row = 267,344 WAL bytes and the parent's xmax became a multixact.
+- Commit 0ac5ad51 "Improve concurrency of foreign key locking" (Alvaro Herrera, 2013-01-23, 107
+  files, +6,036/-1,500) FETCHED THIS RUN via the pgsql-committers announcement; it is the design
+  document. Quoted: the two new modes and "the whole point of this patch"; that multixacts must now
+  persist across crashes because they can represent updates; that HeapTupleSatisfies routines "might
+  need to look up MultiXact values (i.e. possibly do pg_multixact I/O)" -- SO A VISIBILITY CHECK CAN
+  NOW DO I/O, WHICH IT COULD NOT BEFORE 9.3, AND THAT IS LESSON 14'S INHERITANCE; and that locking a
+  previously-updated tuple marks future versions too, with "as many [WAL records] as updated copies
+  of the tuple there exist."
+- LOCKTAG_TUPLE IS A LOCK ON A SLOT, NOT A ROW, and is correct ONLY because its lifetime is one
+  heap_lock_tuple call -- the retry loop re-reads the tuple and takes a NEW ticket at the new
+  address if the row moved. Lesson 11's physical-address problem statement is thereby RESOLVED, not
+  by fixing the tag but by bounding its lifetime.
+- HEAP_LOCKED_UPGRADED() is 2013 scar tissue still in the hot path: IS_MULTI + LOCK_ONLY + NEITHER
+  lock bit means a 9.2-era share lock that came through pg_upgrade, and DoesMultiXactIdConflict
+  returns false for it at line 7690 BEFORE READING A SINGLE MEMBER.
+
+NOT VERIFIED THIS RUN, stated as such in the lesson: heap_lock_updated_tuple_rec() was READ, NOT
+EXECUTED (the one-record-per-surviving-version claim is quoted from the commit message, not
+measured); the skip_tuple_lock upgrade path was never reached; and InplaceUpdateTupleLock --
+README.tuplock's last three sections, where systable_inplace_update_begin() uses LOCKTAG_TUPLE on
+pg_class/pg_database rows as an alias for ExclusiveLock -- is A SECOND, UNRELATED USER OF THE SAME
+LOCK TAG and was not touched at all. That last one is worth knowing because those acquire and
+release per row OUTSIDE heap_lock_tuple, which complicates the tidy "one tuple lock per backend"
+story.
+
+NO SYLLABUS REVISION THIS RUN. Lesson 12's title was taught exactly as written -- the four
+strengths, the conflict table (whose real answer is that it is delegated), and the
+LockTuple/XactLockTableWait protocol -- plus the two things lesson 11's handover assigned by name
+(LOCKTAG_TUPLE's physical address, and the Lock|tuple / Lock|transactionid split). Part II is
+closed. Lesson 13's title needs no change. The Part III/IV boundary (lesson 20) is where the next
+patch-series re-verification is due, since lesson 12 did Part III's early.
+
+OPEN ITEMS HANDED FORWARD, in priority order:
+(1) *** MEASURE THE UPDATE-CHAIN WAL MULTIPLIER. Hold a repeatable-read snapshot to stop pruning,
+    update one row N times from separate committed transactions, then FOR KEY SHARE it and count
+    XLOG_HEAP_LOCK records with pg_waldump. Expect N. This is the cheapest high-value experiment
+    available (one hour, no rebuild) and it closes the one quoted-not-measured claim in lesson 12.
+    Fits lesson 13 or 15. ***
+(2) INSTRUMENT MULTIXACT EXPANSION RATE. next_multi_offset moves and nothing attributes it. This is
+    now the FOURTH instance of the same accounting gap: lesson 09's GetVictimBuffer retries, lesson
+    10's skipped cleanup locks, lesson 11's wasted DeadLockChecks, and this. FOUR IS NOT A PATTERN,
+    IT IS A THESIS -- a pg_stat_database patch adding counters for work-done-vs-work-useful across
+    these four sites would be a coherent, bounded first contribution, and lesson 12's quadratic
+    result is the strongest motivating case.
+(3) QUANTIFY THE STARVATION PROPERLY. Parameterise arrival rate lambda for the FOR KEY SHARE stream
+    and measure the FOR UPDATE wait-time distribution against it. Prediction: wait time diverges as
+    the mean inter-arrival gap approaches the mean hold time, with NO queue visible in
+    pg_stat_activity at any point. This is a real, defensible bug report if it holds.
+(4) REACH skip_tuple_lock AND SEE IF AN UPGRADER OVERTAKES A WAITING EXCLUSIVE LOCKER. Needs a
+    three-party interleaving and the two-fifo rig. If it does overtake, that is a SECOND fairness
+    hole with a different cause from (3).
+(5) THE 40 ms SAMPLING FLOOR, NOW BLOCKING THREE LESSONS (10, 11, 12). -DLWLOCK_STATS or eBPF on
+    TRACE_POSTGRESQL_LWLOCK_*; both need a rebuild. Lessons 22-23 will need it too.
+(6) Carried unchanged from lesson 11: confirm the partition assignment is content-addressed (needs a
+    compiled probe calling LockTagHashCode); force a genuine DS_SOFT_DEADLOCK and catch the
+    reordering; measure FastPathTransferRelationLocks vs max_connections; decide whether
+    maxPossibleConstraints exhaustion is reachable.
+(7) For lesson 15: rule 4 of storage/buffer/README (hint bits need only a shared content lock) is
+    STILL unspent -- lessons 10, 11 and 12 all left it. Lesson 15 is three lessons away; it is now
+    the oldest unspent reservation in the track.
+
+Throwaway tables left by this run (cluster does not persist; names listed only to avoid collisions
+within a future run), all correctly prefixed: pg12_t, pg12_wal, pg12_mx, pg12_parent, pg12_child, in
+database `pg12lab`. Lesson 13 should use pg13_*.
+
 -->
 
 ## Completed Subjects
