@@ -29,6 +29,13 @@ The `sha` argument accepts a commit SHA and returns the file as it stood at that
 SHA in the last column is the stronger pointer: it identifies the exact bytes regardless of which
 commit you reach them through.
 
+**`TRACK.md` is now too large for one tool call, and so is an archived copy of it.** At ~100 KB the
+call exceeds the MCP tool-result token limit and saves the content to a local file instead. The
+recovery, confirmed on 2026-11-29: the saved file is a 2-element JSON array whose element
+`[1]['text']` is itself a JSON string, and the content is at
+`json.loads(d[1]['text'])['content'][1]['resource']['text']` — clean, with no `[Resource from
+github at ...]` prefix to strip. One `python3 -I -c` then `sed -n`. Budget two steps, not one.
+
 ## Archived ranges
 
 | Lessons | Subject | Where the notes live | `TRACK.md` blob SHA at that commit |
@@ -49,6 +56,7 @@ commit you reach them through.
 | **PG 06** | **PostgreSQL Internals** | commit `01878f9bb5d3979a81c03925c2ae8219292b7dc6` (2026-10-28, the last commit before the thirteenth trim) | `df40aec01bc9a115a92e1d609bce79b1b8901e25` |
 | **PG 07** | **PostgreSQL Internals** | commit `99a7b3b7eab710319907cbd11d5c311ebe61d4fa` (2026-10-29, the last commit before the fourteenth trim) | `937bfd19f68fdc42eebe5c83f1f636869629a59e` |
 | **PG 08** | **PostgreSQL Internals** | commit `0fe7e863679c97fa83c2cc7ce35226b40c87ff6c` (2026-11-28, the last commit before the fifteenth trim — the first after the 29-day pause) | `458173fa9a1255ce9f3ce6232eec4ae5cffa6da2` |
+| **PG 09** | **PostgreSQL Internals** | commit `f82697824b16bb308e6b4b7d1783e48a30643445` (2026-11-29, the last commit before the sixteenth trim) | `b76e6f7f5738a9c3262a9488eb9559b57b12b658` |
 
 Notes on the rows:
 
@@ -138,6 +146,10 @@ Notes on the rows:
   numbers without re-deriving them. It is also the blob that still contains lesson 04's incorrect
   `HEAP_FSM_CREATION_THRESHOLD` claim in the lesson 04 note — see the `PG 02` annotation above and
   the correction recorded in lesson 05's note.
+  **And read it with lesson 12's note in hand for the `t_infomask` lock bits**, which lesson 03
+  tabulated against their owning lesson and lesson 12 spent: `HEAP_LOCK_MASK` is `0x0050`, two
+  non-adjacent bits, and `HEAP_KEYS_UPDATED` `0x2000` in `t_infomask2` is numerically the same
+  value as `HEAP_UPDATED` `0x2000` in `t_infomask`.
 - The **PG 04** blob carries the notes for PostgreSQL lessons **04, 05 and 06** together with the
   handover that was written *to* lesson 07. It is therefore the right place to read lesson 04's
   note — the one on attribute storage: the unifying thesis that `heap_compute_data_size()` is
@@ -226,19 +238,41 @@ Notes on the rows:
   note recorded 15 patches in `debian/patches/series`; lesson 11 re-fetched the same
   16.15-0ubuntu0.24.04.1 source on 2026-11-28 and counted **14**. The series is not frozen even
   within one upstream version, which is exactly why the check is per-run and per-file.
+  **And lesson 12 superseded the per-file check itself** — see the `PG 09` annotation below.
+- The **PG 09** blob carries the notes for PostgreSQL lessons **09, 10 and 11** together with the
+  handover that was written *to* lesson 12. It is therefore the right place to read lesson 09's
+  note — the one on the buffer manager and the clock sweep: the four shared-memory arrays and their
+  per-buffer costs measured out of `pg_shmem_allocations`, `BufferDesc`, `GetVictimBuffer` and the
+  strategy ring, `initscan`'s `rs_nblocks > NBuffers / 4` threshold, and `BgBufferSync`. It is also
+  where two **standing environment facts** were first recorded and are still cited: that
+  `postgresql-16-dbgsym` **is not in the Ubuntu 24.04 archive** at all, so `gdb` cannot resolve a
+  file-static like `StrategyControl`; and that `/usr/bin/time` does not exist, with `psql \timing`
+  as the substitute. Archived on **2026-11-29 by the lesson 12 run**.
+  **Read it with lesson 12's note in hand for one genuine supersession of method, which is the most
+  useful kind of correction this file records.** Lesson 09 concluded from the missing debug symbols
+  that "any lesson planning to read a shared-memory struct directly must find another way," and
+  offered its own arc trick as that way. Lesson 12 found a second and better one for a whole class
+  of cases: **a static C table that feeds a `LOCKMODE` is readable straight out of `pg_locks`**, so
+  `tupleLockExtraInfo[].hwlock` was recovered — all four entries, in order — from a catalog view
+  with no probe and no debugger. Lesson 12 also replaced lesson 08's per-file patch-series check
+  with a strictly stronger one: **compute each local file's git blob SHA and compare it against
+  upstream's, which a GitHub directory listing returns for free**, which proves byte identity
+  rather than inferring it. Both are available to every later lesson, and the patch-series check is
+  now a cross-check rather than the primary evidence.
 - Lessons 01–12 of the SQLite track predate the note block; those lessons have no handover notes,
   only their documents.
 
 After the 2026-10-19 run, `TRACK.md` describes a **new track — PostgreSQL Internals, 35 lessons** —
-and after the 2026-11-28 run its note block holds the notes for PostgreSQL lessons **09, 10 and
-11** plus the handover to lesson 12. Every SQLite note, and now PostgreSQL lessons 01–08's, lives
+and after the 2026-11-29 run its note block holds the notes for PostgreSQL lessons **10, 11 and
+12** plus the handover to lesson 13. Every SQLite note, and now PostgreSQL lessons 01–09's, lives
 in git history, indexed by the table above.
 
 **The 29-day pause changed nothing about this file's contract.** The PostgreSQL track was paused on
 2026-10-30 after lesson 10 and resumed on 2026-11-27; lesson 11 shipped on 2026-11-28 and performed
 the fifteenth trim exactly as the procedure below requires — archive row first, then drop. A pause
-does not rotate the note block, so the `PG 08` row is the first archival in **30 days** and the
-block it trimmed had sat unchanged throughout.
+does not rotate the note block, so the `PG 08` row was the first archival in **30 days** and the
+block it trimmed had sat unchanged throughout. The sixteenth trim followed one day later, on
+2026-11-29, and the cadence is back to one per run.
 
 ## Procedure for the next trim
 
@@ -266,14 +300,22 @@ on its own. A future third track should do the same.
 neither identifier exists in any branch — the patch that introduced them was reverted in 2019 and
 never re-landed — and said so in the lesson. Lesson 07 did the same thing to a *measurement*:
 lesson 06's "59 heap fetches after one cold update" turned out not to be a constant but
-`rows-on-the-old-block + 1`, and reproduced as **58** on a table one row per page narrower. So treat
+`rows-on-the-dirtied-block + 1`, and reproduced as **58** on a table one row per page narrower. So treat
 an archived or live note as *what that run believed*, not as established fact: it is working memory,
 and one header fetch (or one re-measurement) is usually enough to check a specific claim before
 building on it. When a later lesson overturns an earlier note, record the correction in the new note
-**and** annotate the archived row, as the `PG 02`, `PG 03`, `PG 04`, `PG 05`, `PG 06` and `PG 08`
-rows above now are. The `PG 08` annotation is the mildest kind and worth the precedent: it corrects
-a **count of patches**, not a claim about PostgreSQL, and the lesson it teaches is that an
+**and** annotate the archived row, as the `PG 02`, `PG 03`, `PG 04`, `PG 05`, `PG 06`, `PG 08` and
+`PG 09` rows above now are. The `PG 08` annotation is the mildest kind and worth the precedent: it
+corrects a **count of patches**, not a claim about PostgreSQL, and the lesson it teaches is that an
 environment fact can go stale inside a single upstream version.
+
+**The `PG 09` annotation is a different and more valuable kind: a superseded *method*.** Lesson 09's
+"no debug symbols, so find another way" and lesson 08's per-file patch check were both correct and
+both have since been improved on — a static `LOCKMODE` table turns out to be readable out of
+`pg_locks`, and byte identity against upstream is provable from a directory listing's blob SHAs. A
+note that records *how* a run got its evidence is therefore worth more over time than one that only
+records what the evidence was, because the method generalises to lessons the note's author never
+saw. Prefer writing down the instrument.
 
 ## What this file is not
 
