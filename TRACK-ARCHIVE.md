@@ -57,8 +57,16 @@ github at ...]` prefix to strip. One `python3 -I -c` then `sed -n`. Budget two s
 | **PG 07** | **PostgreSQL Internals** | commit `99a7b3b7eab710319907cbd11d5c311ebe61d4fa` (2026-10-29, the last commit before the fourteenth trim) | `937bfd19f68fdc42eebe5c83f1f636869629a59e` |
 | **PG 08** | **PostgreSQL Internals** | commit `0fe7e863679c97fa83c2cc7ce35226b40c87ff6c` (2026-11-28, the last commit before the fifteenth trim — the first after the 29-day pause) | `458173fa9a1255ce9f3ce6232eec4ae5cffa6da2` |
 | **PG 09** | **PostgreSQL Internals** | commit `f82697824b16bb308e6b4b7d1783e48a30643445` (2026-11-29, the last commit before the sixteenth trim) | `b76e6f7f5738a9c3262a9488eb9559b57b12b658` |
+| **PG 10** | **PostgreSQL Internals** | commit `10bab0a1fef4635ae51e3e8543f4e7f8e2897184` (2026-11-30, the last commit before the seventeenth trim) | `1998603bb600d8703035f075464168d82ca4919a` |
 
 Notes on the rows:
+
+- The **PG 10** blob (83,421 bytes, 1,021 lines) contains the notes for PostgreSQL lessons 10, 11
+  and 12, with lesson 10's at lines 236–476. It is the only convenient place to read lesson 10's
+  note — pins versus content locks, the cleanup lock, and the LWLock implementation — including the
+  two-cluster primary/standby recipe, the `postgresql-server-dev-16` compile-time-constant probe,
+  and the `#undef printf` trap that goes with it. Lesson 13's run carried those three environment
+  facts forward in prose, but the measurements are only here.
 
 - The **13 – 24** blob also contains the notes for lessons 25 and 26, which were retained in
   `TRACK.md` at the time of the first trim.
@@ -259,12 +267,15 @@ Notes on the rows:
   upstream's, which a GitHub directory listing returns for free**, which proves byte identity
   rather than inferring it. Both are available to every later lesson, and the patch-series check is
   now a cross-check rather than the primary evidence.
+  **Lesson 13 (2026-11-30) scaled that method up and it is now the standard:** eleven files
+  verified against upstream `REL_16_15` in four directory listings, with no file content entering
+  the context at all.
 - Lessons 01–12 of the SQLite track predate the note block; those lessons have no handover notes,
   only their documents.
 
 After the 2026-10-19 run, `TRACK.md` describes a **new track — PostgreSQL Internals, 35 lessons** —
-and after the 2026-11-29 run its note block holds the notes for PostgreSQL lessons **10, 11 and
-12** plus the handover to lesson 13. Every SQLite note, and now PostgreSQL lessons 01–09's, lives
+and after the 2026-11-30 run its note block holds the notes for PostgreSQL lessons **11, 12 and
+13** plus the handover to lesson 14. Every SQLite note, and now PostgreSQL lessons 01–10's, lives
 in git history, indexed by the table above.
 
 **The 29-day pause changed nothing about this file's contract.** The PostgreSQL track was paused on
@@ -272,7 +283,7 @@ in git history, indexed by the table above.
 the fifteenth trim exactly as the procedure below requires — archive row first, then drop. A pause
 does not rotate the note block, so the `PG 08` row was the first archival in **30 days** and the
 block it trimmed had sat unchanged throughout. The sixteenth trim followed one day later, on
-2026-11-29, and the cadence is back to one per run.
+2026-11-29, and the seventeenth on 2026-11-30; the cadence is back to one per run.
 
 ## Procedure for the next trim
 
