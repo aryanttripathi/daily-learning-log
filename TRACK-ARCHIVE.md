@@ -29,12 +29,16 @@ The `sha` argument accepts a commit SHA and returns the file as it stood at that
 SHA in the last column is the stronger pointer: it identifies the exact bytes regardless of which
 commit you reach them through.
 
-**`TRACK.md` is now too large for one tool call, and so is an archived copy of it.** At ~100 KB the
-call exceeds the MCP tool-result token limit and saves the content to a local file instead. The
-recovery, confirmed on 2026-11-29: the saved file is a 2-element JSON array whose element
-`[1]['text']` is itself a JSON string, and the content is at
+**Most archived copies of `TRACK.md` are too large for one tool call.** At ~80 KB and up the call
+exceeds the MCP tool-result token limit and saves the content to a local file instead. The
+recovery, confirmed on 2026-11-29 and used again on 2026-12-01: the saved file is a 2-element JSON
+array whose element `[1]['text']` is itself a JSON string, and the content is at
 `json.loads(d[1]['text'])['content'][1]['resource']['text']` — clean, with no `[Resource from
 github at ...]` prefix to strip. One `python3 -I -c` then `sed -n`. Budget two steps, not one.
+
+**The live `TRACK.md` is back under the limit as of 2026-12-01.** The eighteenth trim took it from
+81 KB to ~72 KB, so a single `get_file_contents` call reads it again. Expect that to last only
+until the note block grows back, and check rather than assume.
 
 ## Archived ranges
 
@@ -58,8 +62,18 @@ github at ...]` prefix to strip. One `python3 -I -c` then `sed -n`. Budget two s
 | **PG 08** | **PostgreSQL Internals** | commit `0fe7e863679c97fa83c2cc7ce35226b40c87ff6c` (2026-11-28, the last commit before the fifteenth trim — the first after the 29-day pause) | `458173fa9a1255ce9f3ce6232eec4ae5cffa6da2` |
 | **PG 09** | **PostgreSQL Internals** | commit `f82697824b16bb308e6b4b7d1783e48a30643445` (2026-11-29, the last commit before the sixteenth trim) | `b76e6f7f5738a9c3262a9488eb9559b57b12b658` |
 | **PG 10** | **PostgreSQL Internals** | commit `10bab0a1fef4635ae51e3e8543f4e7f8e2897184` (2026-11-30, the last commit before the seventeenth trim) | `1998603bb600d8703035f075464168d82ca4919a` |
+| **PG 11** | **PostgreSQL Internals** | commit `b496a87cdd0915ae13a692e5552d99f00796dad9` (2026-12-01, the last commit before the eighteenth trim) | `1e9d7be5bf53cc075921c51ca9568de4a1f2c4a3` |
 
 Notes on the rows:
+
+- The **PG 11** blob (81,146 bytes, 990 lines) contains the notes for PostgreSQL lessons 11, 12 and
+  13, with lesson 11's at lines 251-504. It is the only convenient place to read lesson 11's note —
+  `LOCKTAG`, the conflict table, the lock partitions, the fast path and `deadlock.c`. Its one
+  still-open item (confirm the partition assignment is content-addressed, force a genuine
+  `DS_SOFT_DEADLOCK`, measure `FastPathTransferRelationLocks` against `max_connections`) was carried
+  forward in prose by lesson 14's note, but the measurements are only here. **This is also the
+  largest state `TRACK.md` has reached**: rotating lesson 11 out took the file from 81 KB to ~72 KB,
+  back under the single-call limit.
 
 - The **PG 10** blob (83,421 bytes, 1,021 lines) contains the notes for PostgreSQL lessons 10, 11
   and 12, with lesson 10's at lines 236–476. It is the only convenient place to read lesson 10's
@@ -269,13 +283,16 @@ Notes on the rows:
   now a cross-check rather than the primary evidence.
   **Lesson 13 (2026-11-30) scaled that method up and it is now the standard:** eleven files
   verified against upstream `REL_16_15` in four directory listings, with no file content entering
-  the context at all.
+  the context at all. **Lesson 14 (2026-12-01) took it to fourteen files across eight listings**,
+  and added the one control the method was missing: one of the fourteen was *also* fetched directly
+  through `get_file_contents`, and its reported blob SHA agreed with the locally computed one.
+  Do that once per track and the whole method is anchored rather than assumed.
 - Lessons 01–12 of the SQLite track predate the note block; those lessons have no handover notes,
   only their documents.
 
 After the 2026-10-19 run, `TRACK.md` describes a **new track — PostgreSQL Internals, 35 lessons** —
-and after the 2026-11-30 run its note block holds the notes for PostgreSQL lessons **11, 12 and
-13** plus the handover to lesson 14. Every SQLite note, and now PostgreSQL lessons 01–10's, lives
+and after the 2026-12-01 run its note block holds the notes for PostgreSQL lessons **12, 13 and
+14** plus the handover to lesson 15. Every SQLite note, and now PostgreSQL lessons 01–11's, lives
 in git history, indexed by the table above.
 
 **The 29-day pause changed nothing about this file's contract.** The PostgreSQL track was paused on
@@ -283,7 +300,8 @@ in git history, indexed by the table above.
 the fifteenth trim exactly as the procedure below requires — archive row first, then drop. A pause
 does not rotate the note block, so the `PG 08` row was the first archival in **30 days** and the
 block it trimmed had sat unchanged throughout. The sixteenth trim followed one day later, on
-2026-11-29, and the seventeenth on 2026-11-30; the cadence is back to one per run.
+2026-11-29, the seventeenth on 2026-11-30 and the eighteenth on 2026-12-01; the cadence is back to
+one per run.
 
 ## Procedure for the next trim
 
