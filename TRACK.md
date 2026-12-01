@@ -6,8 +6,8 @@ started: 2026-10-19
 paused: 2026-10-30 (after lesson 10, to make JanusGraph the active track)
 resumed: 2026-11-27 (JanusGraph track completed; capstone 2026-11-27)
 lessons-total: 35
-lessons-done: 13
-resume-at: 14
+lessons-done: 14
+resume-at: 15
 paused-tracks: none
 source-pin: Ubuntu source package postgresql-16 16.15-0ubuntu0.24.04.1, re-fetched and
   BLOB-VERIFIED per file on 2026-11-30 by the lesson 13 run. Lessons 07-13 all read this same
@@ -20,8 +20,16 @@ source-pin: Ubuntu source package postgresql-16 16.15-0ubuntu0.24.04.1, re-fetch
   as of 2026-11-30 there are STILL 14 patches in debian/patches/series and the backend C files
   they touch are bufmgr.c, procsignal.c, postgres.c, pgstat_database.c, extension.c, dfmgr.c,
   guc_tables.c and llvmjit.c -- extract the +++/--- paths per file, never in bulk. THE NEXT
-  BOUNDARY RE-VERIFICATION IS DUE AT PART IV (lesson 20); lesson 13 re-ran the series check
-  anyway and it was unchanged from 2026-11-28 and 2026-11-29
+  BOUNDARY RE-VERIFICATION IS DUE AT PART IV (lesson 20); lessons 13 and 14 both re-ran the series
+  check anyway and it was unchanged from 2026-11-28, 2026-11-29 and 2026-11-30. Lesson 14 added
+  FOURTEEN more byte-verified files across EIGHT directory listings: procarray.c c81c32d0,
+  snapmgr.c 681ca822, heapam_visibility.c a7160013, xid8funcs.c 09500e63, subtrans.c 62bb6101,
+  varsup.c 334adac0, transam/README 6de23787, postinit.c 35aa077a, snapshot.h 583a667a,
+  snapmgr.h 980d37a1, transam.h f5af6d30, proc.h e16ab4a2, procarray.h d8cae3ce,
+  pg_lfind.h 59aa8245. WARNING FOR THE deb-src STEP: the usual
+  `sed 's/^Types: deb$/Types: deb deb-src/'` guarded by `grep -q deb-src` DOES NOTHING, because the
+  stanza comment in ubuntu.sources contains the string "deb-src" and the guard passes. Edit lines
+  32 and 40 by number
 previous-track: JanusGraph, 28 lessons 2026-10-30 .. 2026-11-26, capstone 2026-11-27; PR-candidate
   registers live on at tracks/janusgraph-registers.md (1-64, FROZEN) and
   tracks/janusgraph-registers-2.md (65-83, next free 84) and are NOT part of this track
@@ -31,8 +39,7 @@ previous-track: JanusGraph, 28 lessons 2026-10-30 .. 2026-11-26, capstone 2026-1
 
 Sequential deep dive. One lesson per day, each building on the last.
 
-**STATUS: active. Lesson 13 shipped 2026-11-30 and opened Part III; the next run takes lesson 14,
-snapshots.**
+**STATUS: active. Lesson 14 shipped 2026-12-01; the next run takes lesson 15, hint bits.**
 The syllabus was written on 2026-10-19, the day the SQLite track's capstone shipped. The track was
 paused on 2026-10-30 at Aryant's request so that JanusGraph could be the active subject; that track
 ran 28 lessons and closed with its capstone on 2026-11-27, and **this file was restored from commit
@@ -72,103 +79,149 @@ readable as the other answer to a question SQLite already answered.
 
 ## Notes For The Next Run — READ THIS FIRST
 
-**The next item is lesson 14 — snapshots: `SnapshotData`'s `xmin`/`xmax`/`xip`, and
-`HeapTupleSatisfiesMVCC`'s decision order.** It is the first unchecked item and nothing was
-skipped: lessons 01-10 shipped 2026-10-20 to 2026-10-29, the track was paused for 29 days, then
-lesson 11 on 2026-11-28, lesson 12 on 2026-11-29 and lesson 13 on 2026-11-30. All thirteen are
-indexed in the root [`README.md`](README.md). **Lesson 13 opened Part III (MVCC and transaction
-management); lesson 14 is the second of its seven, running to lesson 19.**
+**The next item is lesson 15 — hint bits: why the first read after a commit writes, and what that
+costs.** It is the first unchecked item and nothing was skipped: lessons 01-10 shipped 2026-10-20 to
+2026-10-29, the track was paused for 29 days, then 11 on 2026-11-28, 12 on 2026-11-29, 13 on
+2026-11-30 and 14 on 2026-12-01. All fourteen are indexed in the root [`README.md`](README.md).
+**Lesson 14 was the second of Part III's seven; lesson 15 is the third, and Part III runs to
+lesson 19.**
 
-**Lesson 13 handed lesson 14 a loaded field. Five things from it are operational:**
+**Lesson 14 handed lesson 15 a fully loaded gun. Six things from it are operational:**
 
-- **`TRANSACTION_STATUS_IN_PROGRESS` (0x00) IS NOT A STATE, IT IS THE ABSENCE OF ONE, AND LESSON 13
-  MEASURED THAT.** An explicit ROLLBACK writes 0x02; a `kill -9`'d backend writes NOTHING and the
-  bits stay 0x00 after crash recovery, byte-identical to an xid that was never assigned. Lesson 14
-  therefore CANNOT read clog alone -- it must combine `TransactionIdDidCommit` with
-  `TransactionIdIsInProgress`, and the reason is measured, not asserted. Do not re-derive it.
-- **`latestCompletedXid` AND `xactCompletionCount` ARE LESSON 14'S, AND LESSON 13 DELIBERATELY DID
-  NOT TOUCH THEM.** They are in VariableCacheData (transam.h:238-248) under ProcArrayLock, and
-  transam/README:246-294 is the interlocking argument (snapshot xmax = latestCompletedXid + 1; no
-  transaction may leave the running set while a snapshot is being built). Lesson 13 quoted only
-  README:280-294, the xid-publication half.
-- **Do not re-teach:** the special xids 0/1/2/3, `TransactionIdPrecedes`'s int32 subtraction,
-  FullTransactionId/epoch, lazy assignment, GetNewTransactionId's eight steps, the 2-bit pg_xact
-  encoding and its page/byte/bindex arithmetic, `TransactionIdSetTreeStatus`'s page split,
-  `TransactionGroupUpdateXidStatus`, the transam.c single-item cache, SLRU page/segment sizing, or
-  the four wraparound limits. All taken in full with measurements.
-- **`pg_subtrans` INTERNALS ARE STILL LESSON 16'S; `pg_multixact`'s ARE STILL LESSON 17'S.** Lesson
-  13 touched pg_subtrans only as a line in `pg_stat_slru` (blks_zeroed 167) and as the
-  `SubTransGetParent` call inside `TransactionIdDidCommit`'s SUB_COMMITTED branch. Hint bits are
-  lesson 15's and lesson 13 did not write one word about them beyond motivating them.
-- **Use the `pg14_*` prefix for every throwaway table.** Lessons 11, 12 and 13 all held the
-  convention. Keep it.
+- **THE HINT-BIT CALL SITES ARE ALREADY ENUMERATED AND LESSON 15 SHOULD NOT RE-DERIVE THEM.** In
+  `HeapTupleSatisfiesMVCC` (heapam_visibility.c:962-1147): two `SetHintBits` calls on the t_xmin
+  side after `TransactionIdDidCommit(t_xmin)` (HEAP_XMIN_COMMITTED / HEAP_XMIN_INVALID), and three
+  on the t_xmax side (HEAP_XMAX_COMMITTED, and HEAP_XMAX_INVALID twice). Lesson 14 taught the
+  *ladder* and deliberately did not open `SetHintBits` itself, `MarkBufferDirtyHint`, or the
+  checksum/wal_log_hints interaction. Those are lesson 15's whole subject.
+- **THE JUSTIFICATION PARAGRAPH IS THE PLACE TO START, NOT THE CODE.** The header comment of
+  `HeapTupleSatisfiesMVCC` (heapam_visibility.c:939-960) explains why hint bits are written *late*
+  rather than eagerly: checking the true state "would require access to high-traffic shared data
+  structures" and "it would not change the result of our visibility check anyway", and the old
+  eager coding called `TransactionIdIsInProgress` per tuple "to no avail". Lesson 14 quoted it in
+  §5; lesson 15 should start from it and from `storage/buffer/README` rule 4.
+- **`storage/buffer/README` RULE 4 (hint bits need only a shared content lock) IS STILL UNSPENT
+  AFTER LESSONS 10, 11, 12, 13 AND 14.** It is the oldest reservation in the track, five lessons
+  old now. Lesson 15 is the lesson it was reserved for. Spend it.
+- **Do not re-teach:** SnapshotData's field layout, GetSnapshotData's loop and its four skip rules,
+  the `xmax = latestCompletedXid + 1` interlock from transam/README:246-294,
+  `snapXactCompletionCount` / GetSnapshotDataReuse, XidInMVCCSnapshot's three-step test,
+  `pg_lfind32`'s SIMD block, GetTransactionSnapshot's RC-vs-RR policy, SnapshotResetXmin and the
+  RegisteredSnapshots pairing heap, or the 32,208-byte per-snapshot malloc. All taken in full with
+  measurements.
+- **`pg_subtrans` INTERNALS ARE STILL LESSON 16'S, BUT ITS COST IS NOW MEASURED.** Lesson 14
+  measured the suboverflow cliff from the outside: 0 `Subtrans` `blks_hit` for a 1069-row scan
+  against an unoverflowed snapshot, **69,984** against an overflowed one -- 65.5 SLRU page lookups
+  per tuple, because nested SAVEPOINTs make the `SubTransGetTopmostTransaction` chain walk as deep
+  as the nesting. Lesson 16 owns the page/entry arithmetic and `SubTransSetParent`; it should open
+  with that number rather than re-measure it.
+- **Use the `pg15_*` prefix for every throwaway table.** Lessons 11-14 all held the convention.
 
-**Source provenance: the blob-SHA method is now the standard and it is cheap.** Compute
+**Source provenance: the blob-SHA method is now standard, cheap and proven five runs deep.** Compute
 `sha1("blob <len>NUL" + bytes)` locally and compare against upstream's, read out of
-`mcp__github__get_file_contents` DIRECTORY listings with `fields:["name","sha"]` -- no file content
-enters the context. Lesson 13 verified ELEVEN files across FOUR directory listings. It is strictly
-better than inferring identity from a patch list and it yields the Sources permalinks. USE IT EVERY
+`mcp__github__get_file_contents` DIRECTORY listings with `fields:["name","sha"]` -- no upstream file
+content enters the context. Lesson 14 verified FOURTEEN files across EIGHT listings. USE IT EVERY
 RUN. Part III's boundary check is done; next due at Part IV (lesson 20).
 
-**Entry size.** Lesson 13 shipped at **56 KB** with a 20 KB digest. Lesson 12 was 64 KB, lesson 11
-46 KB. 56 KB is still ~6 KB over the 45-50 KB target; the overshoot was the Sources section (every
-function got its own line-ranged permalink) and the §2 statement table. **Next run: keep the
-per-function permalink list to one line per FILE, not one per function.** The real constraint on a
-run is **output**, not input: every file pushed must be emitted in full as a tool argument, so large
-pre-existing files (this one, the root `README.md`) should be edited **in place on local disk with
-small scripted replacements**. The root `README.md` index is one row per line -- **edit the row, do
-not rebuild the table.** Lessons 11, 12 and 13 all did exactly that and it works.
+**THE postgresql-16 CLUSTER IS PRE-INSTALLED IN THIS CONTAINER AND THIS IS THE BIGGEST TIME SAVER
+AVAILABLE.** `which psql` found 16.15 already present on 2026-12-01 with cluster `16/main` existing
+but **down**. `pg_ctlcluster 16 main start` brought it up in under two seconds and
+`select version()` reported exactly `16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)` -- the same build as the
+source pin. Check for it before planning any install. `apt-get source postgresql-16` is still needed
+separately for the source tree (33 MB, ~1 s) and for the patch-series check.
 
-**Reading this file at all is a two-step job.** At ~90 KB, `get_file_contents` on `TRACK.md`
-**exceeds the MCP tool-result token limit and fails**, saving the content to a local file instead.
-**The exact recovery, confirmed again on 2026-11-30:** the saved file is a 2-element JSON array;
-element `[1]['text']` is itself a JSON string, and the content is at
-`json.loads(d[1]['text'])['content'][1]['resource']['text']` -- clean, with no `[Resource from
-github at ...]` prefix to strip, and the byte count matches the blob size exactly. (Element
-`[0]['text']` carries that prefix and is the fallback lesson 11 used.) The root `README.md`
-(~56 KB) fails the same way. **Budget two tool calls plus a script, not one call.**
+**Entry size. LESSON 14 OVERSHOT: 64 KB with a 17 KB digest**, against 56 KB (lesson 13), 64 KB
+(12) and 46 KB (11). The 45-50 KB target has now been missed four runs running, which means the
+target is either wrong or unenforced; treat it as unenforced and **cut during drafting, not after**
+-- two trimming passes on lesson 14 removed only 3 KB from 68 KB because rewording does not shrink a
+document, deleting sections does. The things that actually cost KB: per-function Sources
+annotations (keep ONE LINE PER FILE -- lesson 14 did, and it was still 4.5 KB), three large Mermaid
+diagrams (2.5 KB each; two is probably right), and worked measurement tables repeated in both the
+section and the Hands-On. **The real constraint on a run is output**: every file pushed must be
+emitted in full as a tool argument, so edit large pre-existing files **in place on local disk with
+small scripted replacements** -- the root `README.md` index is one row per line, **edit the row, do
+not rebuild the table.** Lessons 11-14 all did exactly that and it works.
 
-**Daily Diff procedure -- THE ARCHIVE'S "LATEST" LINK WAS FETCHABLE THIS TIME, AND THAT CHANGED THE
-ANSWER.** The front page `https://tdd.cat/` is a **floor, never a ceiling**. Try
-`https://tdd.cat/{today}/`; then fetch **both** the front page and `https://tdd.cat/archive/`; take
-the **maximum fetchable** edition across all three. On 2026-11-30: `/2026-11-30/` returned
-`client_error`; the **front page served the 2026-11-28 edition (36 Stories)**; `/archive/` named
-**2026-11-29 as Latest across 154 editions** -- and unlike 2026-11-29, **`/2026-11-29/` DID return
-content, the full 42-story edition.** So the front page is still the floor, but the archive's Latest
-link MUST BE TRIED, not just read. **Editions covered to date: 11-08 through 11-27 inclusive, plus
-11-29.** 11-28 IS FETCHABLE AND UNCOVERED (36 stories, read in full on 2026-11-30 but not written
-up) -- it is the obvious pick if 11-30 and 12-01 are both unpublished. 11-30 onward are uncovered
-and 11-30 had not published as of 03:4x UTC on 2026-11-30. The remaining unspent single items are
-from the 2026-11-06 edition (two) and the 2026-11-18 edition (two).
+**Reading this file is now ONE tool call again, not two.** The lesson 11 note was rotated out on
+2026-12-01, taking TRACK.md from 81 KB to **~72 KB**, which is under the MCP tool-result token
+limit. If it grows past ~80 KB again, `get_file_contents` fails and saves to a local file; the
+recovery, confirmed on 2026-11-30 and used again on 2026-12-01 for the root README and for a
+53 KB lesson document: the saved file is a 2-element JSON array, element `[1]['text']` is itself a
+JSON string, and the content is at
+`json.loads(d[1]['text'])['content'][1]['resource']['text']` -- clean, no `[Resource from github
+at ...]` prefix to strip, byte count matches the blob size exactly. The root `README.md` (~56 KB)
+still fails this way.
+
+**Daily Diff procedure -- 12-01 AND 11-30 WERE BOTH UNPUBLISHED, AND THE ARCHIVE'S Latest WAS
+BEHIND THE NEWEST UNCOVERED EDITION.** The front page `https://tdd.cat/` is a **floor, never a
+ceiling**. Try `https://tdd.cat/{today}/`; then fetch **both** the front page and
+`https://tdd.cat/archive/`; take the **maximum fetchable UNCOVERED** edition across all three. On
+2026-12-01: `/2026-12-01/` and `/2026-11-30/` both returned `client_error`; the front page served
+**2026-11-29 (42 stories)** and `/archive/` also named **2026-11-29 as Latest across 154
+editions** -- but 11-29 was already covered by the 2026-11-30 run, so this run took **2026-11-28
+(36 stories)**, which lesson 13's note had flagged as fetchable-and-uncovered. **Editions covered to
+date: 11-08 through 11-29 inclusive.** 11-30 and 12-01 had still not published as of 03:4x UTC on
+2026-12-01, so **11-30 onward are uncovered and 11-30 should be retried first.** The remaining
+unspent single items are from the 2026-11-06 edition (two) and the 2026-11-18 edition (two).
+
 **The sub-agent tail problem stays SOLVED: ask for a re-fetch at an offset.** There is **no
-`WebFetch` tool in this environment**; pages are fetched through a sub-agent. On 2026-11-30 this
-worked THREE times out of three: front page items 1-23 verbatim then 24-36 at offset 39975
-(36/36 matching the stated count), and `/2026-11-29/` items 1-23 then 24-42 at offset 39964
-(42/42, with the "End of Edition" line confirming completeness). **Always cross-check the recovered
-count against the page's own stated figure, and never accept a summarised tail** -- on 2026-11-30 a
-sub-agent's own summary contradicted the verbatim header on the story count TWICE and flagged it
-itself both times.
+`WebFetch` tool in this environment**; pages are fetched through a sub-agent. On 2026-12-01 this
+worked again: `/2026-11-28/` items 1-22 verbatim then 23-36 at offset 39964, 36/36 matching the
+stated count, terminating on the page's own "End of Edition" line. **Always cross-check the
+recovered count against the page's own stated figure, and never accept a summarised tail** -- on
+2026-12-01 the model-extracted tail summary again miscounted the total (14 instead of 36) while
+getting the titles right, and the sub-agent flagged it itself. **One resumed sub-agent handled all
+six fetch batches this run** (tdd.cat x4, interdb, jnidzwetzki) and that is much cheaper than
+spawning new ones.
 
-**Mermaid.** Render every diagram with `mmdc` before pushing and then inspect the rendered SVG: grep
-it for a literal backslash-n (must be zero) and read the node labels back. Accumulated rules: quote
-every node label containing parentheses, commas, `->`, `|` or angle brackets; **do not use numeric
-HTML entities such as `&#40;` for parentheses -- they render as literal `&(`** (found 2026-11-27);
-use named entities such as `&lt;`, `&gt;` and `&amp;` for comparisons and ampersands, which
-rendered correctly again on 2026-11-30 (`MyProc-&gt;xid`, `xid &gt;= xidVacLimit ?`,
-`-&gt; a running subxact`); never escape a quote inside a label, drop the inner quotes instead; a
-semicolon inside a `sequenceDiagram` message is a statement separator, so use a comma; a `flowchart`
-edge label takes a quoted string with `<br/>` in it and renders multi-line correctly; and
-**`<br/>` inside an ORDINARY node label also works** (confirmed 2026-11-30 in all three diagrams --
-a three-line barrier label and four bit-field labels). A `subgraph` whose node labels contain `[16]`
-array subscripts renders fine as long as the whole label is quoted; so does one containing
-`subxids.xids[n]`. **A `direction TB` inside a `subgraph` works.**
+**A JS-only page is a dead end, so pick a different deep-dive item rather than guessing.** The
+2026-11-28 edition's most on-topic item (Locksmith, a PostgreSQL lock inspector in WASM) served
+**110 bytes of head markup and no body** -- a client-rendered app. The digest said so explicitly and
+deep-dived S3-FIFO instead, where the ACM DOI also refused but **the authors' reference
+implementation on GitHub was readable with `get_file_contents`**, which is strictly better evidence
+than a summary page. **When a paper will not fetch, read its code.**
 
 **Sub-agents.** State the prohibition verbatim in every sub-agent prompt -- naming `curl`, `wget`,
 `gh`, `git` and `raw.githubusercontent.com`, and instructing the sub-agent to report failure rather
-than find another route. It was obeyed and reported on 2026-11-26, 2026-11-27, 2026-11-28 and again
-on 2026-11-30 (four sub-agent invocations plus two resumes, all six reported WebFetch-only
-compliance explicitly). **A resumed sub-agent is cheaper than a new one for a follow-up offset
-read, and it volunteers corrections to its own earlier report.**
+than find another route. It was obeyed and reported on 2026-11-26, 11-27, 11-28, 11-30 and again on
+2026-12-01 (one agent, five resumes, every report stating WebFetch-only compliance explicitly).
+
+**Mermaid.** Render every diagram with `mmdc` before pushing and then inspect the rendered SVG: grep
+it for a literal backslash-n (must be zero) and read the node labels back. All four of
+2026-12-01's diagrams passed first time, zero backslash-n, every label reading back correctly.
+Accumulated rules: quote every node label containing parentheses, commas, `->`, `|` or angle
+brackets; **do not use numeric HTML entities such as `&#40;` for parentheses -- they render as
+literal `&(`** (found 2026-11-27); use named entities such as `&lt;`, `&gt;` and `&amp;` for
+comparisons and ampersands (`snapshot-&gt;xmin`, `freq &gt;= 2 ?`, `xid &lt; xmin` all rendered
+correctly on 2026-12-01); never escape a quote inside a label, drop the inner quotes instead; a
+semicolon inside a `sequenceDiagram` message is a statement separator, so use a comma; `<br/>`
+works in both edge labels and ordinary node labels; `subgraph` labels with `[16]` subscripts or
+`subxids.xids[n]` render fine when the whole label is quoted; `direction TB` inside a `subgraph`
+works, and so does `direction LR` on the outer flowchart with a `subgraph direction TB` inside it
+(confirmed 2026-12-01 in the Daily Diff's S3-FIFO diagram).
+
+**MEASURING WITH A MULTI-SESSION psql HARNESS: TWO TRAPS THAT COST THIS RUN ABOUT AN HOUR, BOTH NOW
+SOLVED.** Lesson 14 drove 4-6 concurrent `psql -At -q -X` processes over pipes.
+(1) **The end-of-result marker MUST be `\echo <marker>`, never `select '<marker>'`.** A SELECT
+marker deadlocks the harness the first time any statement errors inside a transaction block,
+because the marker SELECT then fails with "current transaction is aborted" and the marker line never
+arrives. `\echo` is a psql meta-command and prints regardless of transaction state. Three separate
+hangs this run, all this cause.
+(2) **A killed harness leaves `psql` children holding open transactions, and the NEXT run's
+`DROP TABLE` blocks forever behind them on AccessExclusiveLock** -- which looks exactly like a hang
+in session setup. Always start with `pkill -f "psql -At -q"` plus
+`select pg_terminate_backend(pid) from pg_stat_activity where backend_type='client backend' and pid
+<> pg_backend_pid()`.
+(3) **`pg_stat_*` deltas around a single statement read as ZERO unless you wait.**
+`pgstat_report_stat` bails out early if less than `PGSTAT_MIN_INTERVAL` = 1000 ms (pgstat.c:121)
+has passed. Three attempts measured 0-against-0 before `sleep 1.6` + `pg_stat_clear_snapshot()` +
+`stats_fetch_consistency = none` in the reading session made the signal appear. **This is a
+general-purpose fix and applies to every future lesson that measures with `pg_stat_slru`,
+`pg_stat_database` or `pg_statio_*`.**
+(4) **Read `pg_stat_activity.backend_xmin` for a session FROM A DIFFERENT SESSION.** Querying it
+from the backend under test takes a snapshot and sets the very field you are trying to observe.
+The first version of lesson 14's E5 measured its own observer and showed the same value in every
+row.
 
 ## Syllabus
 
@@ -193,7 +246,7 @@ read, and it volunteers corrections to its own earlier report.**
 ### Part III — MVCC and transaction management (`access/transam`)
 
 - [x] 13 — Transaction identifiers: xid assignment, `pg_xact`, and the two status bits per transaction
-- [ ] 14 — Snapshots: `SnapshotData`'s `xmin`/`xmax`/`xip`, and `HeapTupleSatisfiesMVCC`'s decision order
+- [x] 14 — Snapshots: `SnapshotData`'s `xmin`/`xmax`/`xip`, and `HeapTupleSatisfiesMVCC`'s decision order
 - [ ] 15 — Hint bits: why the first read after a commit writes, and what that costs
 - [ ] 16 — Subtransactions: `pg_subtrans`, the subxid cache, and combo CIDs
 - [ ] 17 — MultiXacts: `pg_multixact`'s offsets and members, member flags, and multixact freezing
@@ -248,259 +301,13 @@ commit 10bab0a1fef4635ae51e3e8543f4e7f8e2897184, blob 1998603bb600d8703035f07546
 (83,421 bytes), lines 236-476. See TRACK-ARCHIVE.md, row "PostgreSQL 10". Its three reusable
 environment facts are carried forward above and in lessons 11-13's notes.
 
--- LESSON 11 (2026-11-28) AS TAUGHT ------------------------------------------------------------
-Document: 2026/11/2026-11-28-postgres-heavyweight-lock-manager/README.md (single README, 46 KB, not
-split -- LOCKTAG, the conflict table, the partitions, the fast path and deadlock.c are one vertical
-slice and the fast path only makes sense as an escape from the partitions, which only make sense as
-an escape from a single LockMgrLock).
-
-SOURCE PROVENANCE: `apt-get source postgresql-16` for the fifth run in a row, version
-16.15-0ubuntu0.24.04.1, the same build the cluster runs; deb-src had to be re-enabled again
-(`sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources`, then
-apt-get update). PATCH CHECK DONE PER FILE AND THE SERIES IS NOW 14, NOT 15: storage/lmgr/lock.c,
-deadlock.c, lmgr.c, proc.c, include/storage/{lock,proc,lwlock,lockdefs}.h, storage/lmgr/README and
-utils/adt/lockfuncs.c are ALL UNTOUCHED, so every line quoted is upstream verbatim. The backend C
-files the series does touch: bufmgr.c + procsignal.c + tcop/postgres.c + include/storage/procsignal.h
-+ include/tcop/tcopprot.h (v8-0001-Fix-recovery-conflict-SIGUSR1-handling.patch),
-utils/activity/pgstat_database.c (pgstat-report-conflicts-immediately.patch), and
-commands/extension.c + utils/fmgr/dfmgr.c + utils/misc/guc_tables.c + postgresql.conf.sample +
-include/utils/guc.h (extension_destdir), plus jit/llvm/llvmjit.c (jit-s390x). MD5s of the files read
-in full, for a future byte-level re-verification: lock.c a9671b2431ba1b14538f33a22e276623,
-deadlock.c 341dcbeec83c590ae2f7c53175445609, lock.h 6556dada0739c8dc394a74a8f58d22a8,
-lmgr/README bc707a5b4f3dffd56395da2088ac6870.
-Files read IN FULL: storage/lmgr/README (731 lines), include/storage/lock.h (625 lines),
-include/storage/lockdefs.h (61 lines). Read substantially: storage/lmgr/deadlock.c (1159 lines --
-every function named in the lesson). Read in part: storage/lmgr/lock.c (4695 lines: LockConflicts,
-lock_mode_names, the lock-method tables, NLOCKENTS, LockShmemSize, the FAST_PATH_* macros,
-EligibleForRelationFastPath / ConflictsWithRelationFastPath, LockAcquireExtended's fast-path branch
-at 925-1010, FastPathGrantRelationLock, FastPathTransferRelationLocks, proclock_hash at 541),
-storage/lmgr/proc.c (1930 lines: ProcSleep's rule-2 loop at 1100-1175, the timer setup at 1209-1241,
-the wait loop at 1280-1345, CheckDeadLock at 1726-1800, CheckDeadLockAlert),
-utils/adt/lockfuncs.c (LockTagTypeNames and the pg_locks column mapping at 236-261),
-utils/activity/wait_event.c (the PG_WAIT_LOCK cases at 90 and 147), storage/lmgr/lmgr.c:1307,
-include/utils/wait_event.h (PG_WAIT_LOCK = 0x03000000).
-
-*** THIS RUN HAD A CLUSTER AND EVERY number is measured. *** PostgreSQL 16.15
-(Ubuntu 16.15-0ubuntu0.24.04.1), x86_64, gcc 13.3.0, Linux 6.18, ext4, 2 vCPU / 8 GB RAM, ~31 GB
-free. shared_buffers 128 MB = 16,384 buffers, max_connections 100, deadlock_timeout 1000 ms,
-max_locks_per_transaction 64, max_prepared_transactions 0, block_size 8192, log_lock_waits turned
-ON for the deadlock measurements. Extensions used: pageinspect, pg_buffercache, pgstattuple (only
-pg_locks / pg_stat_activity / pg_shmem_allocations were actually needed -- NO extension is required
-for this lesson, which is a first in the track). Database `pg11lab`.
-ENVIRONMENT FACTS, ALL REUSABLE:
-(a) Recipe C again, fourth run in a row: pg_lsclusters showed "16 main" present and DOWN,
-    `pg_ctlcluster 16 main start` was the only setup step. ALTER SYSTEM + pg_reload_conf() is
-    enough for log_lock_waits (it is PGC_SUPERUSER, not PGC_POSTMASTER -- no restart needed).
-(b) *** THE TWO-FIFO HARNESS IS THE RIGHT INSTRUMENT FOR ANYTHING INVOLVING TWO BACKENDS AND AN
-    EXACT INTERLEAVING, AND IT IS SIMPLER THAN LESSON 08'S strace VERSION BECAUSE NO PID IS NEEDED:
-    mkfifo f1 f2; chmod 777 f1 f2; start `psql -X -q -At -d DB < f1 > o1 &` and the same for f2;
-    then `exec 3>f1; exec 4>f2` and write statements into &3 / &4 with sleeps between. Put
-    `\timing on` down both pipes FIRST -- psql's own \timing is the measurement instrument and it
-    is accurate to the microsecond. Everything (fifos, output files, SQL scripts) must live in
-    /var/tmp/lab chmod 777; the scratchpad path is NOT readable by the postgres user. Close with
-    `exec 3>&-; exec 4>&-`. ***
-(c) `LOCK TABLE` OUTSIDE A TRANSACTION BLOCK IS AN ERROR ("LOCK TABLE can only be used in
-    transaction blocks") and a backgrounded `psql -c "LOCK TABLE ..."` therefore exits 1 silently
-    if you redirect stderr. Wrap it: BEGIN; LOCK TABLE ...; COMMIT; in a -f script.
-(d) /usr/bin/time still does not exist (lesson 09's note holds); psql \timing is the substitute.
-
-TOOK, and must not be re-taught:
-- *** LOCKTAG IS 16 BYTES WITH NO PADDING AND THAT IS CAUSAL, NOT COSMETIC: it is the hash key, and
-  lmgr/README says a padding byte would make "the hash computation will be random". MEASURED:
-  sizeof(LOCKTAG) = 16, field4 at 12, locktag_type at 14, locktag_lockmethodid at 15. The header's
-  own phrasing -- "defined with malice aforethought" -- was quoted. ***
-- *** THE SINGLE BEST FINDING OF THE LESSON, AND IT CLOSES A LESSON 10 LOOSE END: LockTagTypeNames[]
-  (lockfuncs.c:29, 12 entries, StaticAssertDecl'd against LOCKTAG_LAST_TYPE+1) feeds BOTH
-  pg_locks.locktype (lockfuncs.c:236) AND pg_stat_activity.wait_event for a Lock wait. proc.c:1328
-  waits with event id `PG_WAIT_LOCK | locallock->tag.lock.locktag_type` = 0x03000000 | the tag type
-  BYTE; wait_event.c:148 resolves it with GetLockNameFromTagType(); lmgr.c:1307 is
-  `return LockTagTypeNames[locktag_type];`. SO THE WAIT EVENT NAME FOR A HEAVYWEIGHT LOCK IS THE
-  LOW BYTE OF THE LOCKTAG. Lesson 10's workload A (823 Lock|transactionid, 111 Lock|tuple) was
-  reading locktag_type 5 and 4. Confirmed live: a backend blocked on LOCK TABLE ACCESS EXCLUSIVE
-  reported wait_event_type=Lock, wait_event=relation. ***
-- The full 12-type LOCKTAG table with each type's field1..field4 meaning, tabulated from the
-  SET_LOCKTAG_* macros. LOCKTAG_TUPLE is (dboid, reloid, blocknum, offnum) -- A PHYSICAL ADDRESS,
-  explicitly flagged as lesson 12's problem statement and NOT resolved.
-- *** THE CONFLICT TABLE IS SYMMETRIC BUT NOT MONOTONE, AND THIS IS THE LESSON'S BEST STRUCTURAL
-  POINT. All 64 pairs checked programmatically: ZERO asymmetric pairs. Masks:
-  AccessShare 0x100, RowShare 0x180, RowExclusive 0x1e0, ShareUpdateExclusive 0x1f0, Share 0x1d8,
-  ShareRowExclusive 0x1f8, Exclusive 0x1fc, AccessExclusive 0x1fe. BUT mode 4
-  (ShareUpdateExclusive) SELF-CONFLICTS and permits mode 3 (RowExclusive), while mode 5 (Share)
-  does NOT self-conflict and BLOCKS mode 3. NEITHER MASK CONTAINS THE OTHER -- modes 4 and 5 are
-  genuinely INCOMPARABLE, there is no total order, and that is why conflictTab exists instead of a
-  >= comparison. *** THIS DISCHARGES LESSON 10'S IOU: VACUUM's "only one at a time, concurrently
-  with writes" guarantee is literally the X at (4,4) in that matrix and nothing else. ***
-  COROLLARY WORTH CARRYING: EligibleForRelationFastPath uses `(mode) < ShareUpdateExclusiveLock`,
-  a NUMERIC comparison on a non-totally-ordered set, correct only because modes 1-3 happen to be
-  the three weak DML modes. Mode 4 is in neither the eligible nor the conflicting set.
-- DEFAULT_LOCKMETHOD and USER_LOCKMETHOD point at the SAME LockConflicts array and the same
-  lock_mode_names; only the trace flag differs. MAX_LOCKMODES 10, MaxLockMode 8, sizeof(LOCKMASK) 4
-  so there is room for 31.
-- THE THREE REPRESENTATIONS OF ONE LOCK AS A COST LADDER: LOCALLOCK hit (no shared memory touched
-  AT ALL, nLocks++ and return) -> fast path -> LOCK+PROCLOCK in the partitioned hash. LOCALLOCK's
-  "when nLocks == 0 they should be considered garbage" comment quoted.
-- *** THE STRUCT NUMBERS, PRINTED BY COMPILED PROBE, NOT DERIVED: sizeof(LOCKTAG) 16,
-  sizeof(LOCK) 152, sizeof(PROCLOCK) 64, sizeof(PROCLOCKTAG) 16, sizeof(LOCALLOCK) 72,
-  sizeof(LOCALLOCKTAG) 20, sizeof(PGPROC) 880. LOCK offsets: tag 0, grantMask 16, waitMask 20,
-  procLocks 24, waitProcs 40, requested[] 64, nRequested 104, granted[] 108, nGranted 148.
-  PGPROC offsets: myProcLocks[] 184, fpLockBits 760, fpRelId[16] 768, fpVXIDLock 832.
-  NUM_LOCK_PARTITIONS 16, LOG2_NUM_LOCK_PARTITIONS 4, LOCK_MANAGER_LWLOCK_OFFSET 176 (matches
-  lesson 10's lwlock.h figures exactly), FP_LOCK_SLOTS_PER_BACKEND 16, LOCKTAG_LAST_TYPE 11. ***
-- proclock_hash's trick: `lockhash ^= ((uint32) procptr) << LOG2_NUM_LOCK_PARTITIONS;` (lock.c:541)
-  -- shifting the proc pointer left by 4 leaves the low 4 bits, i.e. the partition, untouched, so a
-  PROCLOCK always lands in its LOCK's partition. PGPROC.myProcLocks is itself per-partition
-  (dlist_head[16] at offset 184) and README says why: fast-path transfer requires one backend to
-  manipulate another's PROCLOCK lists.
-- The partition-number-order rule, and README's refusal to optimise the detector ("trying to make
-  this work does not seem a productive use of effort") quoted. CheckDeadLock releases in REVERSE
-  order for two stated reasons, the second being "(2) This avoids O(N^2) behavior inside
-  LWLockRelease" -- WHICH IS LESSON 10'S held_lwlocks[] BACKWARD SEARCH SURFACING TWO LAYERS UP.
-- *** THE FAST PATH, MEASURED THREE WAYS. (1) SLOT EXHAUSTION IS A HARD CLIFF: 20 one-page tables
-  read in one transaction gave EXACTLY fastpath=t 16 / fastpath=f 4. (2) PARTITIONING WALKS OFF IT:
-  one `SELECT count(*) FROM pg11_part WHERE v = 0` on a 64-partition RANGE table took 66 relation
-  AccessShareLocks, 16 fastpath and 50 through the shared hash, plus 1 fastpath virtualxid.
-  (3) THE TRANSFER IS OBSERVABLE: backend A (pid 927) held a fastpath AccessShareLock on pg11_fp1
-  and read fastpath=t; three seconds after backend B queued for ACCESS EXCLUSIVE, A's SAME ROW read
-  fastpath=f WHILE A SAT INSIDE pg_sleep() DOING NOTHING. That is FastPathTransferRelationLocks
-  running inside the strong locker and rewriting a stranger's PGPROC -- the only place in the server
-  that does this. pg_blocking_pids() correctly returned {927}. ***
-- FastPathStrongRelationLocks MEASURED IN SHARED MEMORY: pg_shmem_allocations row "Fast Path Strong
-  Relation Lock Data", size 4100, allocated_size 4224 = 1024 uint32 counters + one 4-byte slock_t,
-  confirming FAST_PATH_STRONG_LOCK_HASH_PARTITIONS = 1024 WITHOUT a probe. A 1024-way coarse
-  partitioning in front of the 16-way fine one, read with NO LOCK. The memory-ordering argument was
-  quoted in full ("either the value is truly zero, or if it is a stale value, the strong locker has
-  yet to acquire the per-backend LWLock we now hold") -- and it RESTS ON LESSON 10'S OBSERVATION
-  that LWLockAcquire doubles as a memory barrier, which there was only a comment justifying a
-  redundant CAS and here is load-bearing for a lock-free read.
-  TRAP: "LOCK hash" and "PROCLOCK hash" are only 2896 B each in pg_shmem_allocations -- that is the
-  dynahash HEADER; the elements live in the 6,651,776-byte "<anonymous>" entry.
-- *** TWO DEADLOCK PATHS EXIST AND THEY DIFFER BY ~3,800x. THIS IS THE HEADLINE.
-  (A) EARLY DEADLOCK, in ProcSleep, NOT deadlock.c. Two sessions each took ShareLock on pg11_dl,
-      then each requested ExclusiveLock. The second one's error came back in 0.265 ms:
-      "ERROR: deadlock detected / DETAIL: Process 997 waits for ExclusiveLock on relation 16512 of
-      database 16384; blocked by process 998. Process 998 waits for ... blocked by process 997."
-      deadlock_timeout is 1000 ms and deadlock.c NEVER RAN. The mechanism is proc.c:1104-1156's
-      two-question loop -- "Must he wait for me?" (conflictTab[proc->waitLockMode] & myHeldLocks)
-      then "Must I wait for him?" (conflictTab[lockmode] & proc->heldLocks) -- which finds a
-      two-node cycle with TWO BITMASK ANDS and calls RememberSimpleDeadLock(), setting
-      early_deadlock. THE MOST COMMON REAL-WORLD DEADLOCK (the lock upgrade) NEVER TOUCHES THE
-      DETECTOR. The DETAIL prints the relation by RAW OID because RememberSimpleDeadLock fills
-      deadlockDetails[] from the tag with no catalog lookup.
-  (B) THE TIMEOUT PATH. Two transactions, cross-ordered UPDATEs on pg11_dl. Victim errored at
-      1000.736 ms client-side / 1000.182 ms in the log -- within 0.74 ms of deadlock_timeout. ***
-- *** AND THE PART THAT MAKES (B) WORTH THE LOG LINES: THE NON-VICTIM RAN A FULL DEADLOCK CHECK AND
-  FOUND NOTHING. Verbatim from the log: 03:41:16.546 [970] "process 970 still waiting for ShareLock
-  on transaction 769 after 1000.221 ms" / DETAIL "Process holding the lock: 971. Wait queue: 970."
-  -- then 03:41:17.550 [971] "process 971 detected deadlock while waiting for ShareLock on
-  transaction 768 after 1000.182 ms" and the ERROR. 970's timer fired BEFORE 971 began waiting, so
-  the cycle did not exist yet and its check was wasted: 16 exclusive partition LWLock acquisitions
-  and a graph walk for nothing. THIS IS README'S MISC NOTE 1 EXECUTING ("the last process in the
-  cycle to wait ... is certain to detect and resolve the cycle"). 970 then waited 2004.709 ms total
-  -- one second for its own useless check, one for the victim's. BOTH EDGES WERE
-  LOCKTAG_TRANSACTION from plain UPDATEs that never named a tuple lock: LESSON 12'S OPENING. ***
-- deadlock.c's structure taken in full: DeadLockCheckRecurse pushes one soft-edge reversal onto
-  curConstraints[] / recurses / pops; TestConfiguration calls ExpandConstraints then TopoSort per
-  queue, then FindLockCycle from every constraint's waiter AND blocker AND startProc LAST ("because
-  if it has a soft cycle still to be dealt with, we want to deal with that first"); FindLockCycle
-  believes waitOrders[] over reality; hard edges come from proclock->holdMask & conflictMask, soft
-  edges from queue position. TopoSort is DELIBERATELY the wrong algorithm and says so ("a lot
-  simpler and slower than ... Knuth's Volume 1. However, Knuth's method doesn't try to minimize the
-  damage to the existing order") -- it scans BACKWARDS and emits the last proc with
-  beforeConstraints == 0. A SORT FAILURE IS INFORMATION, not an error: it means the newest reversal
-  contradicts an earlier one, and README says detecting it is what stops the search looping.
-- *** THE DETECTOR'S WORKSPACE IS ~31 KB PER BACKEND, palloc'd ONCE AT STARTUP INTO TopMemoryContext,
-  for a reason quoted verbatim: "(a) the deadlock checker might be invoked when there's no free
-  memory left, and (b) the checker is normally run inside a signal handler, which is a very
-  dangerous place to invoke palloc from." With MaxBackends = 122 (100 + 3 autovacuum + 1 + 8
-  max_worker_processes + 10 max_wal_senders) and sizeof(EDGE) = 40: visitedProcs/topoProcs 976 B
-  (ALIASED -- topoProcs = visitedProcs, "it needn't run concurrently with FindLockCycle"),
-  deadlockDetails ~2928, beforeConstraints 488, afterConstraints 488, waitOrders ~1464,
-  waitOrderProcs 976, curConstraints 4880, possibleConstraints 4*MaxBackends*40 = 19520. ***
-  maxCurConstraints = MaxBackends DOUBLES AS THE RECURSION LIMIT ("Making it really big might
-  potentially allow a stack-overflow problem"). AND THE HONEST COMMENT, quoted: "Is this enough?
-  In practice it seems it should be, but I don't quite see how to prove it. If we run out, we might
-  fail to find a workable wait queue rearrangement even though one exists."
-- *** TestConfiguration RETURNS -1 FOR BOTH A HARD DEADLOCK AND A SELF-INCONSISTENT OR
-  OUT-OF-WORKSPACE CONSTRAINT SET, SO A RESOURCE SHORTFALL IS REPORTED AS A DEADLOCK AND NOTHING
-  COUNTS IT. A transaction can be aborted for a rescuable soft deadlock. Handed forward as open
-  item (3). ***
-- *** max_locks_per_transaction IS A POOL-SIZING GUC, NOT A PER-TRANSACTION CAP, AND THIS WAS
-  MEASURED BY BISECTION. At max_locks_per_transaction = 64, ONE transaction took 5,000 advisory
-  locks (pg_advisory_xact_lock over generate_series) and reported 5,000 rows in pg_locks. 7,800 /
-  7,808 / 8,000 / 8,500 / 9,000 / 10,000 all succeeded. Bisecting 10,000..40,000 put the wall
-  between 12,812 (success) and 12,929 (failure) -- about 1.64x NLOCKENTS() = max_locks_per_xact *
-  (MaxBackends + max_prepared_xacts) = 64 * 122 = 7,808, the excess coming from LockShmemSize's
-  stated 10% safety margin plus dynahash slack. Failure is "ERROR: out of shared memory / HINT: You
-  might need to increase max_locks_per_transaction." ***
-- THE RELATION EXTENSION LOCK IS EXCLUDED FROM THE GRAPH BY FIAT: FindLockCycleRecurseMember returns
-  false immediately for LOCKTAG_RELATION_EXTEND, justified by an invariant enforced only by an
-  Assert in LockAcquireExtended (the file-static IsRelationExtensionLockHeld, which is
-  PG_USED_FOR_ASSERTS_ONLY). In a non-assert build a path that took a heavyweight lock while holding
-  an extension lock would create a cycle the detector refuses to look at.
-- Tom Lane's 2001-01-19 pgsql-hackers message "Deadlock reimplementation notes (kinda long)" was
-  FETCHED THIS RUN and is the design document that lmgr/README's deadlock section was committed
-  from; the cover text says so outright. Quoted: "it's better to spend some time to guarantee that
-  we've checked all possible escape routes".
-
-*** THE NULL RESULT, AND IT CONFIRMS LESSON 10 FROM THE OTHER SIDE. Two workloads on the
-64-partition table, max_parallel irrelevant here:
-  (A) 16 clients, prepared `SELECT count(*) FROM pg11_part WHERE id = :k` with k in -5..-1 so
-      runtime pruning scans NOTHING but all 66 locks are still taken: 61,272 tps, 0.261 ms mean
-      latency, 1,225,086 transactions in 20 s, i.e. ~4 MILLION lock acquisitions/sec of which ~3M
-      went through the 16 partition LWLocks. A 40 ms pg_stat_activity sampler caught ZERO
-      LWLock|LockManager in 36 active samples -- THE SAMPLER IS ~150x SLOWER THAN THE TRANSACTION
-      IT IS TRYING TO OBSERVE, and only 36 of 600 sampling attempts caught any active backend.
-  (B) 16 clients, `SELECT count(*) FROM pg11_part WHERE v = 0` (real seq scans of all 64
-      partitions): 347 tps, 46.1 ms mean latency, and LWLock|LockManager DID appear -- 9 of 159
-      non-idle samples, alongside 150 Client|ClientRead.
-  CONCLUSION, AND IT IS THE RIGHT ONE TO CARRY FORWARD: partition LWLocks are held for tens of
-  instructions, exactly as lesson 10 concluded for content locks, SO THE WORKLOAD WHERE LOCK
-  MANAGER CONTENTION MATTERS MOST IS THE ONE WHERE SAMPLING CAN SEE IT LEAST. Anyone sizing
-  NUM_LOCK_PARTITIONS from pg_stat_activity is reading an instrument that cannot resolve the
-  signal. A LOWER-OVERHEAD SAMPLER IS NOW THE TRACK'S BIGGEST INSTRUMENTATION GAP (see open item 2;
-  this is the same gap lesson 10 logged as its own item 2, now independently confirmed). ***
-
-NO SYLLABUS REVISION THIS RUN. Lesson 11's title was taught exactly as written -- LOCKTAG, lock
-partitions and the deadlock detector were all three taken in full -- plus the two things lesson 10's
-handover assigned by name (the ShareUpdateExclusiveLock argument it had borrowed, and the
-LWLock-absence gap it had identified). Lesson 12's title needs no change: this lesson established
-exactly the gap it fills (LOCKTAG_TUPLE is a physical address; Lock|transactionid and Lock|tuple
-were measured and left unexplained; exercise 4's deadlock ran entirely on LOCKTAG_TRANSACTION
-edges), so the strengths/conflict-table/LockTuple framing is right. Part III still begins at lesson
-13 and the Part II/III boundary is where the next patch-series re-verification is due.
-
-OPEN ITEMS HANDED FORWARD, in priority order:
-(1) *** CONFIRM THE PARTITION ASSIGNMENT IS CONTENT-ADDRESSED. LockHashPartition is the low 4 bits
-    of the dynahash hash of a 16-byte tag, so a lock's partition depends on WHAT is locked, not WHO
-    locks it. Build 16 relations whose OIDs land in distinct partitions and check whether
-    LWLock|LockManager tracks tag distribution rather than client count. Needs a compiled probe
-    calling LockTagHashCode -- postgresql-server-dev-16 makes that routine (see the probe-trap note
-    in the environment section). ***
-(2) THE 40 ms SAMPLING FLOOR, NOW BLOCKING TWO LESSONS. Same gap lesson 10 logged. -DLWLOCK_STATS
-    or eBPF on TRACE_POSTGRESQL_LWLOCK_* would turn workload (A)'s zero into a real block count;
-    both need a rebuild and neither was attempted. THIS IS THE SINGLE HIGHEST-VALUE
-    INFRASTRUCTURE INVESTMENT AVAILABLE TO THIS TRACK and lessons 22-23 will need it too.
-(3) A WASTED DeadLockCheck IS COUNTED NOWHERE -- exercise 4's non-victim took 16 exclusive LWLocks
-    and walked the graph for nothing. This is now the THIRD instance of the same accounting gap:
-    lesson 09's GetVictimBuffer retries, lesson 10's skipped cleanup locks, and this. THREE IS A
-    PATTERN AND ARGUABLY A PATCH -- a pg_stat_database or pg_stat_activity counter for
-    deadlock-checks-run vs deadlocks-found would be a bounded, defensible first contribution.
-(4) FORCE A GENUINE DS_SOFT_DEADLOCK AND CATCH THE REORDERING. Exercise 3 fired early_deadlock in
-    ProcSleep instead, so the wait-queue rearrangement path -- the whole TopoSort/ExpandConstraints
-    machine -- WAS NEVER OBSERVED EXECUTING, only read. Needs three or more waiters in one queue
-    with a reorderable conflict pattern. log_lock_waits will NOT show it; DEBUG_DEADLOCK and
-    PrintLockQueue would, and that needs a rebuild (folds into item 2).
-(5) MEASURE FastPathTransferRelationLocks AS A FUNCTION OF max_connections. It scans every backend's
-    array under every backend's fpInfoLock, so at max_connections = 1000 one ALTER TABLE should take
-    ~1000 LWLocks. Time one LOCK TABLE ACCESS EXCLUSIVE at 100 vs 1000 connections.
-(6) IS maxPossibleConstraints EXHAUSTION REACHABLE? The source says the proof is unknown. Either
-    construct a configuration that hits it or demonstrate the bound is safe.
-(7) For lesson 15: rule 4 of storage/buffer/README (hint bits need only a shared content lock) is
-    STILL unspent -- lesson 10 left it, lesson 11 did not touch it.
-
-Throwaway tables left by this run (cluster does not persist; names listed only to avoid collisions
-within a future run), all correctly prefixed: pg11_fp1..pg11_fp20, pg11_dl, pg11_part and
-pg11_part_0..pg11_part_63, in database `pg11lab`. Lesson 12 should use pg12_*.
+-- LESSON 11 (2026-11-28) NOTE ARCHIVED ON 2026-12-01 -------------------------------------------
+Lesson 11's full "AS TAUGHT" note was rotated out by the lesson 14 run to keep this block at the
+three most recent lessons. It is preserved verbatim in this file's git history: read TRACK.md at
+commit b496a87cdd0915ae13a692e5552d99f00796dad9, blob 1e9d7be5bf53cc075921c51ca9568de4a1f2c4a3
+(81,146 bytes), lines 251-504. See TRACK-ARCHIVE.md, row "PG 11". Its still-open item (confirm the
+lock partition assignment is content-addressed; force a genuine DS_SOFT_DEADLOCK; measure
+FastPathTransferRelationLocks vs max_connections) is carried forward in lesson 14's note below.
 
 -- LESSON 12 (2026-11-29) AS TAUGHT ------------------------------------------------------------
 Document: 2026/11/2026-11-29-postgres-tuple-locks-locktuple-protocol/README.md (single README,
@@ -933,6 +740,114 @@ OPEN ITEMS HANDED FORWARD, in priority order:
 Throwaway tables left by this run (cluster does not persist; names listed only to avoid collisions
 within a future run), all correctly prefixed: pg13_t, pg13_x, pg13_crash, pg13_bench, pg13_tmp, and
 procedure pg13_burn, in database `pg13lab`. Lesson 14 should use pg14_*.
+
+-- LESSON 14 (2026-12-01) AS TAUGHT ------------------------------------------------------------
+Document: 2026/12/2026-12-01-postgres-snapshots-mvcc-visibility/README.md (single README, 64 KB,
+not split -- SnapshotData, GetSnapshotData, XidInMVCCSnapshot and HeapTupleSatisfiesMVCC are one
+vertical slice: the decision ladder is unreadable without the struct, and the struct is pointless
+without the ladder. Three Mermaid diagrams: the GetSnapshotData loop with its four skip rules, the
+XidInMVCCSnapshot three-step test with both the overflow and the recovery branches, and the full
+HeapTupleSatisfiesMVCC ladder).
+
+SOURCE PROVENANCE: `apt-get source postgresql-16` for the sixth run in a row, 16.15-0ubuntu0.24.04.1,
+the same build the cluster runs. THE CLUSTER WAS ALREADY INSTALLED AND MERELY DOWN -- see the note
+above, it saves minutes. deb-src re-enable: the grep-guarded sed is a NO-OP (the stanza comment
+contains "deb-src"); edit lines 32 and 40 of /etc/apt/sources.list.d/ubuntu.sources by number.
+PATCH CHECK DONE PER FILE, SERIES STILL 14, and it touches none of this lesson's files. Then
+FOURTEEN files blob-verified equal to upstream REL_16_15 = 7d3e000c5961a544302072058a1184e9a588837b
+across EIGHT directory listings: procarray.c c81c32d0 (5263 lines), snapmgr.c 681ca822 (2381),
+heapam_visibility.c a7160013 (1790), xid8funcs.c 09500e63 (528), subtrans.c 62bb6101 (391),
+varsup.c 334adac0 (678), transam/README 6de23787 (913), postinit.c 35aa077a (1322),
+snapshot.h 583a667a (219), snapmgr.h 980d37a1 (181), transam.h f5af6d30 (375),
+proc.h e16ab4a2 (466), procarray.h d8cae3ce (99), pg_lfind.h 59aa8245 (130). snapshot.h was ALSO
+fetched directly through get_file_contents and its reported blob SHA agreed with the locally
+computed one -- that is the control on the whole method and it is worth repeating once per track.
+
+AS TAUGHT, section by section:
+(1) SnapshotData field by field, with the naming trap (snapshot xmin/xmax are NOT tuple
+    t_xmin/t_xmax) called out once, and the file's own TODO at snapshot.h:135-137 proposing a
+    NodeTag split. All seven SnapshotType values named with their contracts.
+(2) GetSnapshotData: the once-per-backend plain malloc (NOT palloc -- the arrays outlive every
+    memory context because CurrentSnapshotData is a file-scope static); GetMaxSnapshotXidCount =
+    maxProcs and GetMaxSnapshotSubxidCount = (64+1)*maxProcs; MaxBackends from postinit.c:567-568;
+    xmax = latestCompletedXid + 1 with the transam/README:246-294 argument quoted (the formal
+    requirement, then the STRONGER rule actually enforced, then the read-only exemption); the loop
+    and its FOUR skip rules in order; UINT32_ACCESS_ONCE; the subxid memcpy with its pg_read_barrier
+    pairing lesson 13's write barrier; MyProc->xmin published INSIDE the lock.
+(3) The recovery shape in one paragraph, FROM COMMENTS ONLY, explicitly flagged as unmeasured --
+    all xids into subxip, xip left empty, lastOverflowedXid. NEEDS A STANDBY; deferred to lesson 26.
+(4) GetSnapshotDataReuse and snapXactCompletionCount: the one-uint64 test, why it is sufficient
+    (ProcArrayLock held => running set cannot change; count bumped under exclusive lock), and the
+    resolution problem -- the counter is CLUSTER-GLOBAL, so one commit anywhere invalidates every
+    cached snapshot everywhere.
+(5) XidInMVCCSnapshot (which lives in snapmgr.c:2287, NOT heapam_visibility.c -- declared in
+    snapmgr.h:167) and its three-step test; pg_lfind32's four-register SIMD block with the "~40%
+    faster than two registers" comment; then the division of labour made measurable via
+    pg_visible_in_snapshot (= is_visible_fxid, xid8funcs.c:226-254, THREE INTEGER COMPARISONS AND
+    NO CLOG ACCESS AT ALL) against pg_xact_status; then the full HeapTupleSatisfiesMVCC ladder with
+    the polarity inversion between the t_xmin and t_xmax sides spelled out.
+(6) GetTransactionSnapshot's RC-vs-RR policy including the CopySnapshot and the RegisteredSnapshots
+    pairing heap ordered by xmin; SnapshotResetXmin line by line.
+(7) Costs: the 32,208-byte malloc, the suboverflow cliff, and the "rest of the bill".
+
+MEASUREMENTS THAT REPRODUCED (all on the pre-installed 16/main cluster, table pg14_snap):
+ - xmax == latestCompletedXid + 1 exactly: A commits xid 1244, B's next snapshot is `1245:1245:`.
+ - SKIP RULE 3 IS THE ONE YOU HIT FIRST ON A QUIET CLUSTER. An open writer whose xid EQUALS xmax
+   appears NOWHERE in the snapshot (xcnt 0) and is still correctly invisible. One unrelated commit
+   later the identical open transaction materialises into xip: `1245:1245:` -> `1245:1247:1245`.
+   With three open writers: `1245:1250:1245,1247,1248`. THIS IS THE SINGLE BEST DEMONSTRATION IN
+   THE LESSON and it took three tries to construct, because the obvious experiment (open a
+   transaction, look at another session's snapshot) lands on the skip rule and looks like a bug.
+ - The two oracles disagreeing, both directions: an xid at xmax reads `committed` from
+   pg_xact_status and `f` from pg_visible_in_snapshot against a frozen RR snapshot; an ABORTED xid
+   below xmin reads `aborted` and `t`. `t` means FINISHED, not "rows visible".
+ - MyProc->xmin lifetime via pg_stat_activity.backend_xmin, READ FROM A THIRD BACKEND: not in a
+   transaction NULL; RC idle-in-xact **NULL**; RR idle-in-xact the horizon; after COMMIT NULL;
+   RC WITH AN OPEN CURSOR the horizon; after CLOSE NULL. The cursor row is the operationally
+   useful one -- an unclosed cursor in an idle RC session pins the horizon as hard as RR does.
+ - THE SUBXID CLIFF, THE BEST NUMBER OF THE RUN: identical `select count(*)` over 1069 rows, all
+   invisible either way. Unoverflowed snapshot: **0** Subtrans blks_hit. Overflowed (69 nested
+   SAVEPOINTs, cap is 64): **69,984** blks_hit, repeatable, 0 blks_read, control `select 1` = 0.
+   69,984 / 1069 = **65.5 SLRU page lookups per tuple** -- i.e. the per-tuple cost is the
+   SUBTRANSACTION NESTING DEPTH, not a constant, because un-RELEASEd SAVEPOINTs nest and
+   SubTransGetTopmostTransaction walks one SLRU lookup per level. The `bump()` (an unrelated
+   commit, to push latestCompletedXid past the subxids) is REQUIRED -- without it skip rule 3
+   discharges the subxids for free and the whole effect disappears.
+ - Allocation arithmetic from this cluster's GUCs: MaxBackends 122, xip 488 B, subxip 31,720 B,
+   32,208 B per SnapshotData, 98% of it subxip that is empty in almost every real workload.
+
+WHAT WAS CHECKED AND FOUND NOT TO BE AS A SECONDARY SOURCE SAID: jnidzwetzki's 2024 snapshots post
+says the REPEATABLE READ snapshot is taken "when the transaction starts"; interdb §5.5 says at the
+first SQL command. The CODE settles it -- GetTransactionSnapshot is driven by FirstSnapshotSet and
+BEGIN calls nothing -- and E5's first row demonstrates it (BEGIN alone leaves backend_xmin NULL).
+interdb is right. Both pages were fetched this run and both are cited.
+
+ONE THING FOUND IN SOMEONE ELSE'S CODE, reported in the digest without an impact claim:
+S3FIFO.c's insert path ends with `obj->S3FIFO.freq == 0;` -- a COMPARISON, not an assignment. A
+no-op as written. Whether it matters depends on whether the FIFO insert path zeroes the metadata,
+which was NOT verified, and the digest says so.
+
+STILL OPEN AFTER LESSON 14:
+(1) GetSnapshotDataReuse's hit rate is invisible -- no counter. Needs gdb or a patched build.
+(2) Subxid-cache overflow has NO counter anywhere (varsup.c:249 sets the flag and counts nothing),
+    and neither does SubTransGetTopmostTransaction. **This is the SIXTH instance of the same
+    accounting gap in this track** (09 GetVictimBuffer retries, 10 skipped cleanup locks, 11 wasted
+    DeadLockChecks, 12 multixact expansion, 13 declined group clog update, 14 this). SIX IS A
+    PATCH and the accumulated case is now strong enough to write; it is the best contribution
+    candidate the PostgreSQL track has produced.
+(3) The standby snapshot shape (§3) is entirely unmeasured. Needs a streaming replica -> lesson 26.
+(4) pg_visible_in_snapshot's bsearch threshold of 30 needs 31 concurrent writers below xmax to
+    cross; nobody appears to have benchmarked it against pg_lfind32 at that size.
+(5) Carried from lesson 13, still open: construct a persisted 0x03 SUB_COMMITTED on disk; build the
+    truncating-VACUUM case that makes VACUUM consume an xid; instrument the group clog update.
+(6) Carried from lesson 12, still open: quantify FOR KEY SHARE starvation against arrival rate;
+    reach skip_tuple_lock.
+(7) Carried from lesson 11, still open: confirm the lock partition assignment is content-addressed
+    (needs a compiled probe calling LockTagHashCode); force a genuine DS_SOFT_DEADLOCK; measure
+    FastPathTransferRelationLocks vs max_connections.
+
+Throwaway tables left by this run: pg14_snap only, in the default database. Lesson 15 should use
+pg15_*.
 
 -->
 
