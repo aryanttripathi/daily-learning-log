@@ -36,9 +36,13 @@ array whose element `[1]['text']` is itself a JSON string, and the content is at
 `json.loads(d[1]['text'])['content'][1]['resource']['text']` — clean, with no `[Resource from
 github at ...]` prefix to strip. One `python3 -I -c` then `sed -n`. Budget two steps, not one.
 
-**The live `TRACK.md` is back under the limit as of 2026-12-01.** The eighteenth trim took it from
-81 KB to ~72 KB, so a single `get_file_contents` call reads it again. Expect that to last only
-until the note block grows back, and check rather than assume.
+**The live `TRACK.md` has comfortable headroom as of 2026-12-02.** The eighteenth trim took it from
+81 KB to ~72 KB; the nineteenth took it from ~74 KB to **~60 KB**, which is the smallest it has been
+in the PostgreSQL track and roughly 20 KB clear of the limit. Two things made that possible: lesson
+15's note was written as an *index* into the "Notes For The Next Run" section rather than a second
+copy of it, and the rotated lesson 12 block was 238 lines. Prefer that shape — one detailed
+forward-looking section plus short per-lesson index blocks — over three long parallel notes. Expect
+headroom to erode as the note block grows back, and check rather than assume.
 
 ## Archived ranges
 
@@ -63,8 +67,16 @@ until the note block grows back, and check rather than assume.
 | **PG 09** | **PostgreSQL Internals** | commit `f82697824b16bb308e6b4b7d1783e48a30643445` (2026-11-29, the last commit before the sixteenth trim) | `b76e6f7f5738a9c3262a9488eb9559b57b12b658` |
 | **PG 10** | **PostgreSQL Internals** | commit `10bab0a1fef4635ae51e3e8543f4e7f8e2897184` (2026-11-30, the last commit before the seventeenth trim) | `1998603bb600d8703035f075464168d82ca4919a` |
 | **PG 11** | **PostgreSQL Internals** | commit `b496a87cdd0915ae13a692e5552d99f00796dad9` (2026-12-01, the last commit before the eighteenth trim) | `1e9d7be5bf53cc075921c51ca9568de4a1f2c4a3` |
+| **PG 12** | **PostgreSQL Internals** | commit `e3e8dd516c18012f8eb1b598335f4fca540cbb5d` (2026-12-02, the last commit before the nineteenth trim) | `d0efb83cb92b6bb2f536c989f3bef0c80d1e08cc` |
 
 Notes on the rows:
+
+- The **PG 12** blob (72,650 bytes, 906 lines) contains the notes for PostgreSQL lessons 12, 13 and
+  14, with lesson 12's at lines 312-549 — the four tuple-lock strengths, the delegated conflict
+  table, the `t_infomask` encoding, the multixact and the two-level `LockTuple` protocol. This blob
+  is **small enough to read in one `get_file_contents` call**, which makes it the easiest archived
+  note in the series to consult; the rows above mostly are not. The lesson's durable finding is
+  that row locks are not in the lock manager at all, which the root README now states directly.
 
 - The **PG 11** blob (81,146 bytes, 990 lines) contains the notes for PostgreSQL lessons 11, 12 and
   13, with lesson 11's at lines 251-504. It is the only convenient place to read lesson 11's note —
@@ -291,8 +303,8 @@ Notes on the rows:
   only their documents.
 
 After the 2026-10-19 run, `TRACK.md` describes a **new track — PostgreSQL Internals, 35 lessons** —
-and after the 2026-12-01 run its note block holds the notes for PostgreSQL lessons **12, 13 and
-14** plus the handover to lesson 15. Every SQLite note, and now PostgreSQL lessons 01–11's, lives
+and after the 2026-12-02 run its note block holds the notes for PostgreSQL lessons **13, 14 and
+15** plus the handover to lesson 16. Every SQLite note, and now PostgreSQL lessons 01–12's, lives
 in git history, indexed by the table above.
 
 **The 29-day pause changed nothing about this file's contract.** The PostgreSQL track was paused on
@@ -300,8 +312,8 @@ in git history, indexed by the table above.
 the fifteenth trim exactly as the procedure below requires — archive row first, then drop. A pause
 does not rotate the note block, so the `PG 08` row was the first archival in **30 days** and the
 block it trimmed had sat unchanged throughout. The sixteenth trim followed one day later, on
-2026-11-29, the seventeenth on 2026-11-30 and the eighteenth on 2026-12-01; the cadence is back to
-one per run.
+2026-11-29, the seventeenth on 2026-11-30, the eighteenth on 2026-12-01 and the nineteenth on
+2026-12-02; the cadence is back to one per run.
 
 ## Procedure for the next trim
 
@@ -345,6 +357,17 @@ both have since been improved on — a static `LOCKMODE` table turns out to be r
 note that records *how* a run got its evidence is therefore worth more over time than one that only
 records what the evidence was, because the method generalises to lessons the note's author never
 saw. Prefer writing down the instrument.
+
+**Lesson 15 (2026-12-02) added the two cases the blob-SHA method did not cover, and both belong
+here rather than in a lesson note.** First, a file that Debian *does* patch is not lost: if the
+patch's only hunk for that file is line-count preserving and sits past the region being cited, the
+cited line numbers are still provably identical upstream, and the hunk header is the proof. That is
+how `bufmgr.c` — 2 bytes divergent — was read and cited. Second, when a directory listing is not
+convincing enough or the file is too large to argue about, fetch the whole upstream file and hash
+the bytes you received: it proves equality outright *and* lets each cited line number be checked
+against the upstream text itself. That is how `numeric.c` (302,599 bytes) was handled. Between
+them, the directory-listing check, the hunk argument and the whole-file fetch cover every file the
+track is likely to need, in increasing order of cost.
 
 ## What this file is not
 
