@@ -6,28 +6,32 @@ started: 2026-10-19
 paused: 2026-10-30 (after lesson 10, to make JanusGraph the active track)
 resumed: 2026-11-27 (JanusGraph track completed; capstone 2026-11-27)
 lessons-total: 35
-lessons-done: 15
-resume-at: 16
+lessons-done: 16
+resume-at: 17
 paused-tracks: none
 source-pin: Ubuntu source package postgresql-16 16.15-0ubuntu0.24.04.1, re-fetched and
-  BLOB-VERIFIED per file on 2026-12-02 by the lesson 15 run. Lessons 07-15 all read this same
+  BLOB-VERIFIED per file on 2026-12-03 by the lesson 16 run. Lessons 07-16 all read this same
   release. Cumulative byte-verified-equal to upstream REL_16_15 =
   7d3e000c5961a544302072058a1184e9a588837b: lesson 13 eleven files, lesson 14 fourteen, lesson 15
-  ELEVEN more across five directory listings -- heapam_visibility.c a7160013, buffer/README
-  011af7af, page/README e30d7ac5, bufpage.c 9a302ddc, transam.c 7629904b, xloginsert.c 258cbd70,
-  xlog.c d9a2ce5e, htup_details.h e01f4f35, xlog.h 287b8af4, bufmgr.h 166524c5,
-  buf_internals.h 98cd2499 -- plus numeric.c fde1fd50 (302,599 bytes) verified the strong way, by
-  fetching it whole from upstream and hashing the fetched bytes. bufmgr.c is the ONE file read so
-  far that Debian patches: local 3a8e7f56 / 168,391 vs upstream 9c8ff00f / 168,389, and its line
-  numbers are argued from its single hunk @@ -4923,8 +4923,8 @@ being line-count preserving and
-  166 lines past MarkBufferDirtyHint. RE-VERIFY THE PATCH SERIES AT EACH PART BOUNDARY: as of
-  2026-12-02 there are STILL 14 patches in debian/patches/series, unchanged since 2026-11-28.
+  eleven, lesson 16 TWELVE across six directory listings -- subtrans.c 62bb6101, subtrans.h
+  46a473c7, combocid.c 0e94bc93, combocid.h 2b496ee6, xact.c 91dbfcc0, proc.h e16ab4a2,
+  procarray.c c81c32d0, transam/README 6de23787, varsup.c 334adac0, transam.c 7629904b,
+  htup_details.h e01f4f35, slru.h a8a424d9. Lesson 15 additionally proved the strong variant
+  (fetch a whole file from upstream and hash the fetched bytes) on numeric.c fde1fd50.
+  bufmgr.c is STILL the ONE file read so far that Debian patches: local 3a8e7f56 / 168,391 vs
+  upstream 9c8ff00f / 168,389, line numbers argued from its single hunk @@ -4923,8 +4923,8 @@
+  being line-count preserving and 166 lines past MarkBufferDirtyHint.
+  RE-VERIFY THE PATCH SERIES AT EACH PART BOUNDARY: as of 2026-12-03 there are STILL 14 patches in
+  debian/patches/series, unchanged since 2026-11-28, and the per-file check passed again.
   THE NEXT BOUNDARY RE-VERIFICATION IS DUE AT PART IV (lesson 20). Extract the series file list
   with '^\+\+\+ ' and strip ANY prefix -- '^+++ b/' silently misses
   pgstat-report-conflicts-immediately.patch, which uses i/ and w/ prefixes. WARNING FOR THE deb-src
   STEP: the usual `sed 's/^Types: deb$/Types: deb deb-src/'` guarded by `grep -q deb-src` DOES
   NOTHING, because the stanza comment in ubuntu.sources contains the string "deb-src" and the guard
-  passes. Edit lines 32 and 40 by number
+  passes. Edit lines 32 and 40 by number -- confirmed again 2026-12-03, still exactly lines 32/40.
+  ONE CORRECTION TO THE RECORD: lesson 14's note gave subtrans.c as 391 lines; it is 374 at this
+  commit. The blob SHA it recorded (62bb6101) was right; the line count was not. Trust blob SHAs,
+  not remembered line counts
 previous-track: JanusGraph, 28 lessons 2026-10-30 .. 2026-11-26, capstone 2026-11-27; PR-candidate
   registers live on at tracks/janusgraph-registers.md (1-64, FROZEN) and
   tracks/janusgraph-registers-2.md (65-83, next free 84) and are NOT part of this track
@@ -37,7 +41,7 @@ previous-track: JanusGraph, 28 lessons 2026-10-30 .. 2026-11-26, capstone 2026-1
 
 Sequential deep dive. One lesson per day, each building on the last.
 
-**STATUS: active. Lesson 15 shipped 2026-12-02; the next run takes lesson 16, subtransactions.**
+**STATUS: active. Lesson 16 shipped 2026-12-03; the next run takes lesson 17, MultiXacts.**
 The syllabus was written on 2026-10-19, the day the SQLite track's capstone shipped. The track was
 paused on 2026-10-30 at Aryant's request so that JanusGraph could be the active subject; that track
 ran 28 lessons and closed with its capstone on 2026-11-27, and **this file was restored from commit
@@ -77,165 +81,195 @@ readable as the other answer to a question SQLite already answered.
 
 ## Notes For The Next Run — READ THIS FIRST
 
-**The next item is lesson 16 — subtransactions: `pg_subtrans`, the subxid cache, and combo CIDs.** It
-is the first unchecked item and nothing was skipped: lessons 01-10 shipped 2026-10-20 to 2026-10-29,
-the track was paused for 29 days, then 11 on 2026-11-28, 12 on 2026-11-29, 13 on 2026-11-30, 14 on
-2026-12-01 and 15 on 2026-12-02. All fifteen are indexed in the root [`README.md`](README.md).
-**Lesson 15 was the third of Part III's seven; lesson 16 is the fourth, and Part III runs to
-lesson 19.**
+**The next item is lesson 17 — MultiXacts: `pg_multixact`'s offsets and members, member flags, and
+multixact freezing.** It is the first unchecked item and nothing was skipped: lessons 01-10 shipped
+2026-10-20 to 2026-10-29, the track was paused for 29 days, then 11 on 2026-11-28, 12 on 2026-11-29,
+13 on 2026-11-30, 14 on 2026-12-01, 15 on 2026-12-02 and 16 on 2026-12-03. All sixteen are indexed
+in the root [`README.md`](README.md). **Lesson 16 was the fourth of Part III's seven; lesson 17 is
+the fifth, and Part III runs to lesson 19.**
 
-**Lesson 16 inherits two debts, one of them fully measured:**
+**Lesson 17 inherits three debts and one gift.**
 
-- **THE SUBTRANS COST IS ALREADY MEASURED AND MUST NOT BE RE-MEASURED.** Lesson 14 bought the
-  suboverflow cliff from the outside: 0 `Subtrans` `blks_hit` for a 1,069-row scan against an
-  unoverflowed snapshot, **69,984** against an overflowed one — 65.5 SLRU page lookups per tuple,
-  step function at the 65th subxid, because nested SAVEPOINTs make the
-  `SubTransGetTopmostTransaction` chain walk as deep as the nesting. **Open with that number.**
-  Lesson 16 owns the page/entry arithmetic, `SubTransSetParent`, combo CIDs, and why the chain is
-  walked rather than flattened.
-- **Lesson 15 added the half that makes the cliff survivable, and lesson 16 should say which half.**
-  Hint bits cache the `pg_xact` lookup, so a second scan pays none of it — but they cache only the
-  four `t_infomask` bits, not the subxid-to-topmost mapping. Lesson 16 should state up front which
-  of its lookups hint bits can eliminate and which they cannot. That is the natural hinge between
-  the two lessons and it is currently unwritten.
+- **THE GIFT: lesson 16 leaves the SLRU measurement harness fully worked out, and `pg_multixact` is
+  the same shape.** `pg_subtrans` is 4 bytes per xid, 2,048 entries per 8 KB page,
+  `NUM_SUBTRANS_BUFFERS` 32 -> a 65,536-xid resident window. `pg_multixact` has TWO SLRUs (offsets
+  and members) with different entry widths, so **the first thing lesson 17 should do is the same
+  page/entry arithmetic and read the bytes off disk with `pg_read_binary_file`** — the exact recipe
+  is in lesson 16 §2 and Hands-On 1, including that the offset is
+  `((xid/2048)%32)*8192 + (xid%2048)*4` and that a `CHECKPOINT` is required first or you read stale
+  bytes. The multixact file name is also `%04X` of the segment (`slru.c` L63-L64, one macro for all
+  SLRUs). Reuse `pg_stat_slru` with `pg_stat_reset_slru('MultiXactOffset')` /
+  `('MultiXactMember')` exactly as lesson 16 used `('Subtrans')`.
+- **Lesson 12's multixact debt is now TWO lessons old and lesson 17 owns it.** Lesson 12 taught the
+  four tuple-lock strengths and said row locks live in `t_infomask`, with multixact *expansion*
+  deliberately unopened and flagged as having no counter. Lesson 16 then showed
+  `HeapTupleSatisfiesMVCC` L1025-L1041 taking the `HEAP_XMAX_IS_MULTI` branch and calling
+  `HeapTupleGetUpdateXid` — that is the entry point lesson 17 should open from.
+- **Lesson 16 left the two-SLRU question explicitly open:** why does `pg_multixact` need an offsets
+  file at all when `pg_subtrans` and `pg_xact` are both flat arrays indexed directly by xid?
+  Answer it in §1, because it is the whole reason multixacts are the expensive SLRU.
+- **Carried from lesson 13 and STILL open after three lessons:** construct a persisted `0x03`
+  `SUB_COMMITTED` state on disk. Lesson 16 read the two-phase protocol
+  (`transam/README` L352-L368 — the sub-commit phase only happens when a transaction's status
+  spreads across more than one CLOG page, 32,768 xids) but did not catch it persisted. If lesson 17
+  wants it, the construction is a transaction whose subxids straddle a CLOG page boundary, killed
+  between phase 1 and phase 2.
 
-**Do not re-teach (lesson 15 took these in full, with measurements):** `SetHintBits` and its
-four escapes; the asynchronous-commit LSN interlock and `TransactionIdGetCommitLSN`'s three
-imprecisions; `buffer/README` rule 4 — **now spent, after five lessons of reservation**;
-`MarkBufferDirtyHint`'s unlocked fast exit, its `RecoveryInProgress` early return, the
-`DELAY_CHKPT_START` kluge, and `PageSetLSN` under the buffer header lock with
-`BufferGetLSNAtomic` as its reciprocal; `storage/page/README` in full; `XLogSaveBufferForHint`,
-the page copy, the `lsn <= RedoRecPtr` gate and `XLOG_FPI_FOR_HINT`. **Lesson 18 inherits rule 4's
-frozen-tuple exception** (both xmin bits together = critical, exclusive lock, WAL-logged) — quoted
-in lesson 15 §1 but deliberately not opened, along with what `FREEZE_PAGE`'s 227 bytes per page
-contain. **Lesson 24 inherits** `GetRedoRecPtr()`, `DELAY_CHKPT_START` and the "how much of a busy
-cluster's FPI volume is hint bits" question.
+**Do not re-teach (lesson 16 took these in full, with measurements):** `pg_subtrans`'s page/entry
+arithmetic and the on-disk parent-pointer layout; `SubTransSetParent` and its write-once assertion;
+`SubTransGetParent`; `SubTransGetTopmostTransaction` and the **D+1 law**; `PGPROC_MAX_CACHED_SUBXIDS`
+= 64 and the `XidCacheStatus` struct; `AssignTransactionId`'s ancestors-first `parents[]` loop and
+its five-step ordering; `varsup.c` L234-L250's subxid-cache registration and `pg_write_barrier`;
+`TransactionIdIsInProgress`'s four steps and `cachedXidIsNotInProgress`'s negative-only memoisation;
+`XidInMVCCSnapshot`'s `suboverflowed` fork; `TransactionIdDidCommit`/`DidAbort`'s `SUB_COMMITTED`
+recursion; `XidCacheRemoveRunningXids`; **combo CIDs in full** (`combocid.c` end to end,
+`HEAP_COMBOCID` 0x0020, the hash-plus-array reuse, `TopTransactionContext` lifetime, the parallel
+serialize/restore); `SimpleLruReadPage_ReadOnly` L481-L526; and the `pg_visible_in_snapshot` subxid
+blind spot with its three documentation citations. **Lesson 18 inherits** lesson 15's frozen-tuple
+exception to `buffer/README` rule 4, what `FREEZE_PAGE`'s 227 bytes per page contain, and now also
+**multixact freezing's interaction with `relfrozenxid`** if lesson 17 does not finish it.
+**Lesson 24 inherits** `GetRedoRecPtr()`, `DELAY_CHKPT_START` and the FPI-volume question.
+**Lesson 26 inherits** the hot-standby halves of BOTH subtransaction paths — `KnownAssignedXids`,
+`lastOverflowedXid` (`procarray.c` L1365-L1366, L1573-L1574), the
+`snapshot->takenDuringRecovery` branch of `XidInMVCCSnapshot` (L2345-L2378), and the
+`XLOG_XACT_ASSIGNMENT` record (`xact.c` L740-L773), none of which were observed.
 
-**Lesson 15's headline numbers, for anyone who needs to cite them:** `SELECT count(*)` over a
-1,235-page / 10,117,120-byte heap dirtied **1,235 of 1,235 pages** and 0 on the second pass; with
-`wal_log_hints = on` the same read wrote **10,123,544 bytes of WAL** (1,235 `XLOG/FPI_FOR_HINT`
-records, 8,124 bytes of FPI and 49 bytes of header each, `main_data_length = 0`) — 1.0006× the
-table; `VACUUM (FREEZE)` straight after the load did the same job in **391,976 bytes**, 25.8× less,
-after which the first read was free. The async-commit interlock was caught in the act:
-`t_infomask` `0x0800` → `0x0900` across a WAL flush with no data change.
+**Lesson 16's headline numbers, for anyone who needs to cite them:** the per-tuple cost of an
+overflowed subxid cache is **exactly nesting depth + 1** SLRU lookups — 500 invisible rows gave
+0 / 35,500 / 70,500 / 105,500 `Subtrans` `blks_hit` at depths 60 / 70 / 140 / 210, i.e. 0 / 71.0 /
+141.0 / 211.0 per tuple, with **`blks_read` = 0 in every run**. Wall clock ~2.0 ms vs ~0.14 ms
+(14x), which puts one `SimpleLruReadPage_ReadOnly` hit at **~18 ns**. After burning 200,000 xids
+past the 65,536-xid window, the same scan took **exactly 1** `blks_read` and 1 `blks_written` —
+the chain lives on ONE page because ancestors are assigned xids before children, so a transaction's
+xids are consecutive. 1,000 dry `SAVEPOINT`s consumed **0** xids; 1,000 writing ones consumed 1,001.
+Combo CIDs: two rows deleted by the same command shared combo CID 0, a third got 1, and a tuple
+inserted by subxid 1759 / deleted by subxid 1760 still carried `HEAP_COMBOCID`.
 
 **THE postgresql-16 CLUSTER IS PRE-INSTALLED IN THIS CONTAINER AND THIS IS THE BIGGEST TIME SAVER
-AVAILABLE.** Confirmed again 2026-12-02: `which psql` found 16.15, cluster `16/main` present but
-**down**, `pg_ctlcluster 16 main start` up in under two seconds, `select version()` reporting exactly
-`16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)` — the same build as the source pin. Check for it before
-planning any install. `apt-get source postgresql-16` is still needed separately for the source tree
-(33 MB, ~1 s). `data_checksums` and `wal_log_hints` are both **off** by default here;
-`wal_log_hints` is `PGC_POSTMASTER`, so `alter system set` plus `pg_ctlcluster 16 main restart`
-(~2 s) is the way to flip it, and that worked cleanly.
+AVAILABLE.** Confirmed again 2026-12-03 (eighth run in a row): `pg_lsclusters` showed `16 main`
+present and **down**, `pg_ctlcluster 16 main start` (as ROOT) brought it up in under two seconds,
+and `select version()` reported exactly `16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)` — the same build as
+the source pin. CHECK `pg_lsclusters` FIRST, ALWAYS. `apt-get source postgresql-16` is still needed
+separately for the source tree (33 MB, ~2 s). Lesson 16 needed **only `pageinspect`**.
 
-**Source provenance: the blob-SHA method is proven six runs deep.** Compute
+**Source provenance: the blob-SHA method is proven seven runs deep.** Compute
 `sha1("blob <len>NUL" + bytes)` locally and compare against upstream's, read out of
 `mcp__github__get_file_contents` DIRECTORY listings with `fields:["name","sha"]` — no upstream file
-content enters the context. Lesson 15 verified **eleven** files across five listings. USE IT EVERY
-RUN. Part III's boundary check is done; **the next due is Part IV (lesson 20)**.
+content enters the context. Lesson 16 verified **twelve** files across six listings
+(`access/transam`, `include/access`, `utils/time`, `storage/ipc`, `include/storage`,
+`include/utils`). USE IT EVERY RUN. Part III's boundary check is done; **the next due is Part IV
+(lesson 20)**. Two refinements from lesson 15 still stand and are worth reusing: for a file Debian
+patches, argue the line numbers from the hunk header rather than dropping the file; and for a file
+too big for a listing to be convincing, fetch it whole and hash the fetched bytes.
 
-**TWO NEW PROVENANCE TECHNIQUES FROM 2026-12-02, BOTH WORTH REUSING.**
-(1) **For a file Debian patches, argue the line numbers from the hunk header instead of giving up.**
-`bufmgr.c` diverges by 2 bytes, but its only hunk is `@@ -4923,8 +4923,8 @@` — line-count
-preserving, and 166 lines *after* `MarkBufferDirtyHint` — so every cited line below 4923 is
-identical in both trees. State the argument in the entry.
-(2) **For a file too big for a directory listing to be convincing, fetch it whole and blob it.**
-`get_file_contents` on a 300 KB file overflows the token limit and saves to a local JSON file; the
-content is at `json.loads(d[1]['text'])['content'][1]['resource']['text']`, and hashing *that*
-proves byte-equality directly and lets you verify cited line numbers against the upstream text
-itself. Done for `numeric.c` (302,599 bytes, `fde1fd50`). Same recovery works for reading TRACK.md
-or a big entry back: it was used this run and the byte count and blob SHA matched exactly.
+**THE BIG-FILE RECOVERY PATH, USED TWICE THIS RUN AND IT WORKS.** `get_file_contents` on anything
+over ~55 KB overflows the token limit and saves the raw JSON to a local file. Recover with
+`json.load(f)[0]['text']` and strip the leading `[Resource from github at ...]` prefix with a regex
+— **note this is `[0]`, not the `[1]['text']` path the older note gave**; element 0 is the prefixed
+content and element 1 is the raw JSON envelope. Both `TRACK.md` (60 KB) and the root `README.md`
+(66 KB) now need this, and `TRACK-ARCHIVE.md` (34 KB) is close. After recovery, verify by computing
+the blob SHA and comparing against the listing — lesson 16 did this for all three files.
 
-**PATCH-SERIES TRAP, NEW AND IMPORTANT.** Extracting the patched-file list with
-`grep '^+++ b/'` **silently misses `pgstat-report-conflicts-immediately.patch`**, which uses
-`i/` and `w/` prefixes rather than `a/`/`b/`. Match `'^\+\+\+ '` and strip whatever prefix follows.
-With that fix the series is **unchanged from 2026-11-28 onward**: 14 entries, and the backend C
-files touched are `bufmgr.c`, `procsignal.c`, `postgres.c`, `pgstat_database.c`, `extension.c`,
-`dfmgr.c`, `guc_tables.c`, `llvmjit.c`, plus `procsignal.h`, `tcopprot.h`, `guc.h`,
-`psql/settings.h`, `fe_utils/print.h`, `pg_config_manual.h` and `src/tutorial/README`.
-**The `deb-src` warning still stands:** the usual `sed 's/^Types: deb$/Types: deb deb-src/'` guarded
-by `grep -q deb-src` DOES NOTHING, because the stanza comment in `ubuntu.sources` contains the
-string. Edit lines 32 and 40 by number.
+**Entry size: LESSON 16 CAME IN AT 54.9 KB AGAINST THE 45-50 KB TARGET, WITH A 15.1 KB DIGEST.**
+Against 48.7 KB (15), 64 KB (14), 56 KB (13), 64 KB (12). The overrun is honest and the cause is
+known: **seven experiments, and trimming prose does not shrink a document.** Lesson 16 proved
+lesson 14's finding again from the other direction — a full rewording pass over the whole entry
+removed 1.2 KB, while deleting one Hands-On exercise and condensing one subsection removed 1.4 KB
+in two edits. **If the next run wants 48 KB, decide BEFORE writing that it gets five sections and
+four Hands-On exercises, not six and five.** The things that actually cost KB, cumulative: Sources
+blocks with per-function line ranges (~7 KB at one line per file — collapse the ranges to bare
+`L..-L..` lists), Mermaid diagrams at ~2.5 KB each (**two is right**; lesson 16 used two in the
+lesson and one in the digest), and measurement tables repeated between a section and the Hands-On.
+**The real constraint on a run is output**: every file pushed must be emitted in full as a tool
+argument, so edit large pre-existing files **in place on local disk with small scripted
+replacements** — the root `README.md` index is one row per line, **edit the row, do not rebuild the
+table.** Lessons 11-16 all did this and it works.
 
-**Entry size: LESSON 15 CAME IN AT 48.7 KB WITH A 13.7 KB DIGEST, THE FIRST RUN ON TARGET IN FIVE.**
-Against 64 KB (14), 56 KB (13), 64 KB (12), 46 KB (11). What worked was **writing to the structure
-once rather than trimming afterwards** — lesson 14 proved two trimming passes remove only 3 KB,
-because rewording does not shrink a document, deleting sections does. Hold 45-50 KB. The things that
-actually cost KB: per-function Sources annotations (**one line per file**, which lesson 15 held),
-Mermaid diagrams at ~2.5 KB each (**two is right**, and lesson 15 used exactly two), and worked
-measurement tables repeated in both the section and the Hands-On. **The real constraint on a run is
-output**: every file pushed must be emitted in full as a tool argument, so edit large pre-existing
-files **in place on local disk with small scripted replacements** — the root `README.md` index is one
-row per line, **edit the row, do not rebuild the table.** Lessons 11-15 all did this and it works.
+**Reading this file is ONE tool call only if it stays under ~55 KB — IT NO LONGER DOES.** At 61 KB
+it overflowed on 2026-12-03 and had to be recovered via the path above. The lesson 16 run rotated
+**lesson 13's** note out under the NOTE BLOCK POLICY below and still landed at ~58 KB, because
+lesson 16's own note block is long. **KEEP ROTATING ON EVERY RUN, and write the new note as a short
+index into this section rather than a second copy of it** — that is what got lesson 15 from 74 KB
+to 60 KB and it is the only lever that works.
 
-**Reading this file is ONE tool call, with about 20 KB of headroom.** The lesson 15 run rotated
-**lesson 12's** note out under the NOTE BLOCK POLICY below and took this file from ~74 KB to
-**~60 KB** — the smallest it has been in this track. Two things made that work, and both are worth
-repeating: lesson 15's own note block was written as a short *index* into this section rather than a
-second copy of it, and the rotated block was 238 lines. **Keep rotating on every run**; if the file
-grows past ~80 KB, `get_file_contents` fails and saves to a local file — recover with the
-`[1]['text']` path above. The root `README.md` (~61 KB) always fails this way.
+**THERE IS A `WebFetch` TOOL IN THIS ENVIRONMENT — DO NOT SPAWN SUB-AGENTS FOR FETCHING.** Confirmed
+again 2026-12-03: `ToolSearch select:WebFetch,WebSearch` loaded it directly and it handled all five
+fetches (tdd.cat x3, praveenperera, yusufaytas) with no sub-agent. **It paginates:** a long page
+reports `characters N to 100000` and gives you the `offset` to continue with. On 2026-12-03 the
+tdd.cat edition page was 107,545 characters and the second fetch at `offset: 100000` returned only
+the last four headlines plus the closing line — **so pagination recovers the tail but NOT the
+middle**; cross-check the recovered count against the masthead and the archive rather than assuming
+you have every item.
 
-**THERE IS A `WebFetch` TOOL IN THIS ENVIRONMENT AGAIN — DO NOT SPAWN SUB-AGENTS FOR FETCHING.**
-This reverses the 2026-11-26..12-01 note. On 2026-12-02 `WebFetch` was loaded directly with
-`ToolSearch select:WebFetch,WebSearch` and handled all seven fetches (tdd.cat ×4, AWS, danolivo,
-brandur, postgresql.org) with no sub-agent at all, which is far cheaper. **It paginates:** a long
-page reports `characters N to 100000` and gives you the `offset` to continue with. Use that for the
-tail rather than accepting a summarised one, and always cross-check the recovered item count against
-the page's own stated figure and its closing line.
+**Daily Diff procedure — THE DATED URL IS UNRELIABLE IN BOTH DIRECTIONS AND THE ARCHIVE IS THE
+ARBITER.** On 2026-12-03, `https://tdd.cat/2026-12-03/` returned `client_error` (not yet published),
+the front page served the **2026-12-01** edition (61 stories, already covered), and
+`https://tdd.cat/2026-12-02/` fetched fine with **65 stories** — i.e. the front page was STALE by a
+day while a dated URL that had failed the day before now worked. Procedure, now settled: try
+`/{today}/`, then the front page, then **`/archive/`, which lists the newest editions with their
+story counts and is the cheapest way to learn what exists**; take the maximum fetchable UNCOVERED
+edition. **Editions covered to date: 11-08 through 12-02 inclusive.** 12-03 onward are uncovered;
+retry 12-03 first. The remaining unspent single items are from the 2026-11-06 edition (two) and the
+2026-11-18 edition (two).
 
-**Daily Diff procedure — THE FRONT PAGE CAN BE *NEWER* THAN THE DATED URLS. THIS IS NEW AND IT
-CHANGED THE OUTCOME.** On 2026-12-02, `https://tdd.cat/2026-12-02/` AND `https://tdd.cat/2026-12-01/`
-both returned `client_error`, while **the front page served the 2026-12-01 edition, 61 stories**.
-The earlier note called the front page "a floor, never a ceiling"; it is better stated as **the dated
-URL is unreliable in both directions, so always fetch the front page and trust whichever edition is
-newest and uncovered**. Procedure: try `/{today}/`, then the front page, then `/archive/`; take the
-**maximum fetchable UNCOVERED** edition across all three. **Editions covered to date: 11-08 through
-12-01 inclusive.** 12-02 onward are uncovered; retry 12-02 first. The remaining unspent single items
-are from the 2026-11-06 edition (two) and the 2026-11-18 edition (two).
+**A thin page is as dead an end as a JS-only one — pick a different deep-dive item.** Precedent now
+covers three failure modes: a client-rendered page (2026-11-28), a paywalled DOI (same), and a
+content-free product announcement (2026-12-02). **When a page will not yield a mechanism, read the
+code it describes.** 2026-12-03's deep dive (warpspec, TLA+ model checking on a GPU) was the
+opposite problem and worth noting as the good case: the post discloses its own scope mismatch (a
+4,600x figure comparing TLC's TOTAL runtime against GPU SEARCH time), so **say so in the digest
+rather than repeating the headline number unqualified**. The run also analysed a second item
+(yusufaytas, PostgreSQL -> Cassandra) that contains no measurements at all, and the digest says that
+explicitly instead of inventing significance.
 
-**A thin page is as dead an end as a JS-only one — pick a different deep-dive item.** On 2026-12-02
-the edition's biggest *news* was AWS putting DuckDB under Athena, but the announcement is ~400 words
-of product copy with no engine version, no execution detail and no compatibility notes: nothing to
-analyse. The digest **said so explicitly and deep-dived the PostgreSQL `numeric` fast-path item
-instead**, where the mechanism was verifiable against `numeric.c` at the track's own pinned commit.
-Precedent now covers three failure modes: a client-rendered page (2026-11-28), a paywalled DOI
-(same), and a content-free announcement (2026-12-02). **When a page will not yield a mechanism, read
-the code it describes.**
-
-**Mermaid.** Render every diagram with `mmdc` before pushing, then inspect the rendered SVG: grep for
-a literal backslash-n (must be zero) and read the node labels back out of the `nodeLabel` spans. All
-three of 2026-12-02's diagrams passed first time. Accumulated rules: quote every node label
-containing parentheses, commas, `->`, `|`, `|=` or angle brackets; **do not use numeric HTML entities
-such as `&#40;` — they render as literal `&(`** (2026-11-27); use named entities `&lt;`, `&gt;`,
-`&amp;` (`tuple-&gt;t_infomask`, `BufferGetLSNAtomic(buffer) &lt; commitLSN` and
-`&lt;=` all rendered correctly on 2026-12-02); never escape a quote inside a label, drop the inner
-quotes instead; a semicolon inside a `sequenceDiagram` message is a statement separator, so use a
-comma; `<br/>` works in edge and node labels; **quoted edge labels on a decision node
-(`-- "no: commit record already on disk" -->`) render fine and are the cleanest way to label a
-multi-way branch**; `direction TB` inside a `subgraph` works, including inside an outer flowchart.
+**Mermaid.** Render every diagram with `mmdc` before pushing, then inspect the rendered SVG: grep
+for a literal backslash-n (must be zero) and read the node labels back out of the `nodeLabel`
+spans. **The label extraction needs `re.S` and inner-tag stripping** — labels contain `<br/>`-split
+child spans, so a naive `<span class="nodeLabel">[^<]*</span>` grep returns nothing and looks like a
+render failure; replace inner tags with `|` and `html.unescape` the result. All three of
+2026-12-03's diagrams passed first time. Accumulated rules: quote every node label containing
+parentheses, commas, `->`, `|`, `|=` or angle brackets; **do not use numeric HTML entities such as
+`&#40;`** — they render as literal `&(` (2026-11-27); use named entities `&lt;`, `&gt;`, `&amp;`
+(verified again 2026-12-03 with `snapshot-&gt;suboverflowed`, `X &lt; snapshot-&gt;xmin` and
+`state &lt; 64 bits`); never escape a quote inside a label, drop the inner quotes instead; a
+semicolon inside a `sequenceDiagram` message is a statement separator, so use a comma; `<br/>`
+works in edge and node labels; quoted edge labels on a decision node render fine; `direction TB`
+inside a `subgraph` works, including inside an outer flowchart, and lesson 16 used three subgraphs
+across two diagrams with no trouble.
 
 **MEASURING: THE TRAPS, CUMULATIVE.** (1) In a multi-session `psql` harness the end-of-result marker
 MUST be `\echo <marker>`, never `select '<marker>'` — a SELECT marker deadlocks the first time any
-statement errors inside a transaction block. (2) A killed harness leaves `psql` children holding open
-transactions and the next run's `DROP TABLE` blocks forever on AccessExclusiveLock; always start with
-`pkill -f "psql -At -q"` plus `select pg_terminate_backend(pid) from pg_stat_activity where
+statement errors inside a transaction block. **(1b) NEW 2026-12-03 AND IT REPLACES THE WHOLE MARKER
+PROBLEM: do not build a FIFO harness at all.** Put the holding session's script in a file ending
+`select pg_sleep(N); rollback;`, run it with `psql -f ... &`, `sleep 4`, then run the measuring
+session in the foreground and `wait`. Five of lesson 16's seven experiments used this and none of
+the multi-session traps applied. (2) A killed harness leaves `psql` children holding open
+transactions and the next run's `DROP TABLE` blocks forever on AccessExclusiveLock; always start
+with `pkill -f "psql -At"` plus `select pg_terminate_backend(pid) from pg_stat_activity where
 backend_type='client backend' and pid <> pg_backend_pid()`. (3) `pg_stat_*` deltas around a single
 statement read as ZERO unless you wait — `pgstat_report_stat` bails out below
 `PGSTAT_MIN_INTERVAL` = 1000 ms (pgstat.c:121); use `sleep 1.6` + `pg_stat_clear_snapshot()` +
-`stats_fetch_consistency = none`. (4) Read `pg_stat_activity.backend_xmin` for a session FROM A
-DIFFERENT SESSION. **(5) NEW 2026-12-02: prefer `EXPLAIN (ANALYZE, BUFFERS)` over `pg_stat_*`
-wherever it will do** — it reports `pgBufferUsage` directly, so trap (3) does not apply at all.
-**(6) NEW: `dirtied` in `EXPLAIN (BUFFERS)` UNDERCOUNTS hint-bit activity**, because
-`MarkBufferDirtyHint` only counts a page that was not already dirty. Lesson 15's E3 reported
-`dirtied=0` in both the hint-set and hint-declined cases; the evidence had to come from
-`heap_page_items(...).t_infomask` instead. When measuring anything that writes under a shared lock,
-read the bytes, not the counter. **(7) NEW: `pg_walinspect` has two traps.** It fails with
-`could not find a valid record after <lsn>` if the LSN range is not yet FLUSHED — force a flush with
-any `synchronous_commit = on` transaction before querying. And re-running a hinting read on an
-already-hinted table produces a zero-length range and the same error, so **always use a fresh
-table per measurement**. Its column is named `"resource_manager/record_type"`, quoted, and the
-argument names come from `select unnest(proargnames) from pg_proc where proname='pg_get_wal_stats'`.
+`stats_fetch_consistency = none`. **This applies to `pg_stat_slru` too and lesson 16 relied on it.**
+(4) Read `pg_stat_activity.backend_xmin`/`backend_xid` for a session FROM A DIFFERENT SESSION.
+(5) Prefer `EXPLAIN (ANALYZE, BUFFERS)` over `pg_stat_*` wherever it will do — **but NOT for SLRU
+work: `pgBufferUsage` does not cover SLRU at all**, so `pg_stat_slru` plus trap (3) is the only
+route (lesson 16). (6) `dirtied` in `EXPLAIN (BUFFERS)` UNDERCOUNTS hint-bit activity; read the
+bytes, not the counter. (7) `pg_walinspect` needs a FLUSHED LSN range and a FRESH table per
+measurement. **(8) NEW 2026-12-03: `latestCompletedXid` will eat your experiment.** Anything that
+depends on a reader examining another backend's in-progress xid needs an **unrelated third-session
+commit ("the bump") after that xid is assigned**, or `XidInMVCCSnapshot`'s `xid >= xmax` test (and
+`TransactionIdIsInProgress`'s equivalent at `procarray.c` L1475) answers first and the effect
+vanishes entirely. Lesson 14 found this as snapshot "skip rule 3"; it bit again here and the
+measurement reads as a flat zero, which looks like the mechanism not existing. **(9) NEW: to read
+an uncommitted xid from ANOTHER session, use `pageinspect`:**
+`select t_xmin from heap_page_items(get_raw_page('t',0))` bypasses MVCC entirely. This is how
+lesson 16 learned a held-open subxid's value without any side channel, and it is far simpler than
+`backend_xid` (which only ever reports the TOP-level xid — `pg_current_xact_id()` likewise, see
+`xid8funcs.c` L366-L399). **(10) NEW: a row's `xmin` system column IS the subxid that inserted it**,
+which is the cheapest way to enumerate a savepoint chain's xids from inside the session.
+**(11) NEW: `pg_visible_in_snapshot` IS WRONG FOR SUBXIDS BY DESIGN** — the SQL `pg_snapshot` type
+has no `subxip` field (`xid8funcs.c` L60-L75), so it reports a running subtransaction as finished.
+Documented in `func.sgml` in three places. Use `pg_xact_status` for anything that might be a subxid.
 
 ## Syllabus
 
@@ -262,7 +296,7 @@ argument names come from `select unnest(proargnames) from pg_proc where proname=
 - [x] 13 — Transaction identifiers: xid assignment, `pg_xact`, and the two status bits per transaction
 - [x] 14 — Snapshots: `SnapshotData`'s `xmin`/`xmax`/`xip`, and `HeapTupleSatisfiesMVCC`'s decision order
 - [x] 15 — Hint bits: why the first read after a commit writes, and what that costs
-- [ ] 16 — Subtransactions: `pg_subtrans`, the subxid cache, and combo CIDs
+- [x] 16 — Subtransactions: `pg_subtrans`, the subxid cache, and combo CIDs
 - [ ] 17 — MultiXacts: `pg_multixact`'s offsets and members, member flags, and multixact freezing
 - [ ] 18 — Freezing and wraparound: `relfrozenxid`, `datfrozenxid`, and the anti-wraparound VACUUM
 - [ ] 19 — VACUUM: the two heap passes, the dead-TID store, and index bulk deletion
@@ -333,199 +367,18 @@ the lock manager at all -- they are two bits in t_infomask, with a short-lived h
 used only as a fairness ticket. Its entry-size complaint (64 KB, "15 KB too long") is now the
 entry-size note at the top of this file.
 
--- LESSON 13 (2026-11-30) AS TAUGHT ------------------------------------------------------------
-Document: 2026/11/2026-11-30-postgres-xid-assignment-pg-xact/README.md (single README, 56 KB, not
-split -- the counter, the two bits and the SLRU that stores them are one vertical slice, and the
-crashed-vs-rolled-back result only lands once you have both the allocator and the encoding).
-
-SOURCE PROVENANCE: `apt-get source postgresql-16` for the seventh run in a row,
-16.15-0ubuntu0.24.04.1, same build the cluster runs; deb-src had to be re-enabled again
-(`sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources`, apt-get
-update). Series STILL 14, unchanged from 11-28 and 11-29, and the per-file check passed. THEN THE
-BLOB CHECK, ELEVEN FILES, ALL MATCHING upstream REL_16_15 = 7d3e000c5961a544302072058a1184e9a588837b
-BYTE FOR BYTE: varsup.c 334adac0, clog.c 4a431d58, transam.c 7629904b, xact.c 91dbfcc0, slru.c
-71ac70fb, transam/README 6de23787, clog.h d99444f0, transam.h f5af6d30, slru.h a8a424d9,
-procarray.c c81c32d0, lmgr/README.barrier f78e5ac8. FOUR directory listings
-(access/transam, include/access, storage/ipc, storage/lmgr), no file content in context.
-Files read IN FULL: include/access/clog.h (63 lines), include/access/transam.h (375 lines). Read in
-part: access/transam/varsup.c (678 lines: GetNewTransactionId 49-255, ReadNextFullTransactionId
-260-270, AdvanceNextFullTransactionIdPastXid 276-300, SetTransactionIdLimit 344-424),
-access/transam/clog.c (1028 lines: macros 47-82, TransactionIdSetTreeStatus 112-227,
-set_status_by_pages 235-265, TransactionIdSetPageStatus 267-330, ...Internal 332-396,
-TransactionGroupUpdateXidStatus 398-561, TransactionIdSetStatusBit 563-620, TransactionIdGetStatus
-622-661, CLOGShmemBuffers 663-700, ExtendCLOG 830-859, TruncateCLOG 862-911, CLOGPagePrecedes
-913-935), access/transam/transam.c (405 lines: 30-300), access/transam/xact.c (6279 lines:
-GetTopTransactionId/GetCurrentTransactionId and IfAny variants 405-475, AssignTransactionId
-616-770), access/transam/slru.c (1615 lines: SlruFileName 60-95 and the segno arithmetic),
-include/access/slru.h (174 lines: 16-50), access/transam/README (913 lines: 246-300),
-storage/ipc/procarray.c (5263 lines: 70, 1510-1535), storage/lmgr/README.barrier (197 lines:
-120-136).
-
-*** THIS RUN HAD A CLUSTER AND EVERY number is measured. *** PostgreSQL 16.15
-(Ubuntu 16.15-0ubuntu0.24.04.1), x86_64, Linux 6.18, ext4, 2 vCPU / 8 GB RAM, ~31 GB free.
-shared_buffers 128 MB = 16,384 blocks => 32 CLOG buffers, block_size 8192,
-autovacuum_freeze_max_age 200000000, wal_level replica, synchronous_commit on. NO EXTENSIONS
-REQUIRED AT ALL (not even pageinspect). Database `pg13lab`.
-ENVIRONMENT FACTS, ALL REUSABLE:
-(a) Recipe C again, SIXTH run in a row: pg_lsclusters showed "16 main" present and DOWN,
-    `pg_ctlcluster 16 main start` was the ONLY setup step. CHECK pg_lsclusters FIRST, ALWAYS.
-(b) *** THE HARNESS FINDING OF THE RUN: A plpgsql PROCEDURE WITH `COMMIT` INSIDE THE LOOP IS THE
-    XID-BURNING TOOL. `CREATE PROCEDURE pg13_burn(n int) ... FOR i IN 1..n LOOP PERFORM
-    pg_current_xact_id(); COMMIT; END LOOP;` then `CALL pg13_burn(1200000)`. 125,082 xids/s for
-    33k, 146,127 xids/s for 1.2M, server-side, no shell loop. This is how you reach a page or
-    segment boundary, or overflow a 32-page SLRU, in seconds. DO is not enough -- it must be a
-    PROCEDURE, because only CALL permits transaction control. ***
-(c) *** nextXid IS READABLE FROM SQL WITH NO EXTENSION: `pg_snapshot_xmax(pg_current_snapshot())`.
-    Sample it before and after a statement to get its exact xid consumption. This is how the §2
-    table was built and it needs no debugger, no pageinspect, no pg_control. ***
-(d) *** pg_read_binary_file('pg_xact/0000', offset, 1) READS THE CLOG BYTE DIRECTLY and works for
-    any file under the data directory as superuser. THE OFFSET IS page*8192 + byteno, NOT byteno --
-    forgetting the page term silently returns a different byte and cost this run two wrong
-    readings. CHECKPOINT first or the page is still only in the SLRU buffer. ***
-(e) *** TO GET A BACKGROUNDED psql's xid, READ pg_stat_activity.backend_xid FROM ANOTHER SESSION.
-    Its stdout is buffered and `kill -9` discards it -- the first attempt got empty strings. ***
-(f) `kill -9` on a backend takes the WHOLE postmaster into crash-restart (~8 s here, "redo done at"
-    in the log). That is the cheap way to produce a crashed-but-not-aborted xid.
-(g) Scripts must live in /var/tmp/lab chmod 777 AND be chown'd to postgres. ALSO: anything calling
-    `pg_ctlcluster` must run as ROOT, not via `sudo -u postgres` -- splitting one script into a
-    postgres half and a root half cost a wasted run.
-(h) `ORDER BY datfrozenxid` FAILS ("could not identify an ordering operator for type xid"). Cast:
-    `datfrozenxid::text::bigint`. Same for arithmetic on xid in SQL.
-(i) Bit decoding in SQL needs explicit int casts: `(get_byte(...) >> bshift) & 3` errors with
-    "operator does not exist: integer >> bigint" if bshift came from an xid expression.
-
-TOOK, and must not be re-taught:
-- *** THE HEADLINE, AND IT IS A MEASURED NEGATIVE: TRANSACTION_STATUS_IN_PROGRESS (0x00) MEANS BOTH
-  "RUNNING" AND "CRASHED", PERMANENTLY, AND THE TWO ARE BYTE-IDENTICAL. xid 33765 did an explicit
-  ROLLBACK -> bits 10. xid 33766 was `kill -9`'d mid-transaction -> bits 00 after crash recovery,
-  forever. BOTH share byte 0x09 at file offset 8441 (page 1, byte 249) with xid 33764 committed
-  (01) and 33767 unassigned (00). pg_xact_status() reports BOTH as 'aborted' -- that answer is
-  DERIVED (not in ProcArray + not committed => aborted), not stored. Two consequences: crash abort
-  costs ZERO writes, and no visibility check can use clog alone. THAT IS LESSON 14'S PREMISE AND IT
-  IS NOW MEASURED RATHER THAN QUOTED. transam.c:181-185's comment says it; this run proved it. ***
-- *** THE BYTE, PREDICTED THEN READ: align nextXid to a multiple of 4 (landed on 756), run
-  commit/rollback/commit/rollback, CHECKPOINT, read ONE byte at offset 189 -> 0x99 = 0b10011001,
-  decoding to COMMITTED/ABORTED/COMMITTED/ABORTED for 756/757/758/759 in bindex order. Byte at
-  page-1 offset 8192 (xids 32768-32771) read 0x55 = four commits. FOUR TRANSACTIONS' ENTIRE DURABLE
-  FATE IS ONE BYTE, and hex prints it backwards relative to xid order. ***
-- LAZY ASSIGNMENT, MEASURED AS A TABLE (nextXid delta per statement, each autocommit):
-  SELECT 1 = 0; SELECT count(*) = 0; FOR SHARE = 1; FOR UPDATE = 1; UPDATE one row = 1;
-  *** UPDATE matching ZERO rows = 0 and DELETE matching ZERO rows = 0 *** (the xid is taken per
-  MODIFIED TUPLE inside heap_update/heap_delete, not per statement that could modify one);
-  CREATE TEMP TABLE = 2; VACUUM = 0; VACUUM FREEZE = 0; ANALYZE = 1; SET = 0;
-  *** BEGIN; LOCK TABLE; COMMIT = 1 *** (AccessExclusiveLock must be logged for the standby at
-  wal_level>=replica, and that record needs an xid); pg_current_xact_id() = 1; INSERT+ROLLBACK = 1;
-  CHECKPOINT = 0; 200 separate read-only psql sessions = 0.
-  The VACUUM = 0 is a property of THIS table (nothing to truncate), NOT of VACUUM -- varsup.c's own
-  comment at 368-377 warns it needs one if it truncates at wal_level!=minimal. NOT CONSTRUCTED.
-- WAL: *** 200 read-only transactions = EXACTLY 0 BYTES *** (first measurement said 7,936 bytes =
-  39.7/txn, which was AUTOVACUUM on a table that had just taken 335k inserts; with
-  autovacuum='off' it is 0. ALWAYS DISABLE AUTOVACUUM BEFORE MEASURING A WAL FLOOR.) 10,000
-  xid-only transactions = 393,296 bytes = 39.3 bytes/xact, the bare XLOG_XACT_COMMIT floor.
-- *** pg_xact COSTS 0.25 BYTES/XACT OF DISK AND 0.00092 BYTES/XACT OF WAL. Burning 33,000 xids
-  across the page-0/1 boundary produced EXACTLY ONE pg_waldump line: `rmgr: CLOG len 30/30, tx: 0,
-  desc: ZEROPAGE page 1`. tx: 0 BECAUSE ExtendCLOG RUNS INSIDE GetNewTransactionId BEFORE THE XID
-  IS PUBLISHED TO MyProc -- the zeroing is attributed to nobody. File grew 8192 -> 16384 at the
-  same instant: SLRU segments extend ONE PAGE AT A TIME, not preallocated. ***
-- THE SLRU GEOMETRY, CONFIRMED FROM THE FILESYSTEM: CLOG_XACTS_PER_PAGE = 8192*4 = 32,768;
-  SLRU_PAGES_PER_SEGMENT = 32; so 262,144 bytes = 256 KB = 1,048,576 xids per file -- pg_xact/0000
-  stopped at EXACTLY 262144 and 0001 opened. Whole space = 1 GB across 4,096 files. CLOGShmemBuffers
-  = Min(128, Max(4, NBuffers/512)) = 32 here; you need shared_buffers >= 64 GB to reach the cap.
-- *** THE SLRU BEHAVES AS A WRITE BUFFER, NOT A CACHE, AND pg_stat_slru PROVES IT WITH NO DEBUGGER:
-  over 1.2M xids, Xact blks_zeroed 10->47 (37 new pages for 1.2M xids = 36.6, matches), blks_hit
-  681,008->1,881,008, blks_read 4->4, blks_written 2->8. Then pg_xact_status(756) -- an xid 1.5M
-  behind, so page 0 cannot be resident -- moved blks_read 4->5, and pg_xact_status(757) on the SAME
-  page moved it 0. ONE READ PER COLD PAGE, 1.88M HITS AGAINST 5 READS LIFETIME. Reads only miss for
-  OLD xids, which is exactly the workload freezing exists to delete. GENERALISE: pg_stat_slru is the
-  observability surface for all six SLRUs and needs no extension. ***
-- THE WRAPAROUND ARITHMETIC, PREDICTED THEN READ BACK FROM THE SERVER: wrap = oldest + 0x7FFFFFFF,
-  stop = wrap - 3,000,000, warn = wrap - 40,000,000, vac = oldest + autovacuum_freeze_max_age. With
-  all four DBs at datfrozenxid 722: predicted wrap 2147484369; `log_min_messages=debug1` + restart
-  printed "transaction ID wrap limit is 2147484369, limited by database with OID 1". EXACT MATCH.
-  OID 1 = template1 is just catalog scan order when all DBs tie -- do not go hunting in it.
-  *** THE 3M STOP MARGIN IS SIZED IN SLRU SEGMENTS (91.5 pages, just under three), per varsup.c's
-  own comment, and at this box's measured 146k xids/s it is TWENTY SECONDS of headroom. ***
-- THE ASSIGNMENT PATH'S TWO CORRECTNESS ORDERINGS, both from varsup.c's own comments: ExtendCLOG/
-  ExtendCommitTs/ExtendSUBTRANS run BEFORE FullTransactionIdAdvance ("We cannot assign more XIDs
-  until there is CLOG space for them", 181-186), and the ProcArray store happens INSIDE XidGenLock
-  (transam/README:280-284: otherwise latestCompletedXid could pass an xid not yet visible in the
-  ProcArray). The wraparound-warning path RELEASES XidGenLock before get_database_name() and
-  re-reads nextXid on re-acquire (162-166); the autovac signal is throttled to (xid % 65536) == 0.
-- THE FOUR-LAYER WRITE PATH: TransactionIdCommitTree/AbortTree (transam.c:240/270) ->
-  TransactionIdSetTreeStatus (page split + the SUB_COMMITTED three-phase dance, clog.c:131-152 has
-  the worked example) -> TransactionIdSetPageStatus (conditional lock, else group update, else
-  block) -> TransactionIdSetStatusBit (8 lines of read-modify-write, and its Assert requires
-  curval==0 or SUB_COMMITTED->final or already-equal: A pg_xact ENTRY IS WRITTEN AT MOST TWICE AND
-  NEVER GOES BACKWARDS).
-- THE ONE-ELEMENT STATUS CACHE (transam.c:33-35, three statics) is correct ONLY because it refuses
-  to cache IN_PROGRESS and SUB_COMMITTED ("We only cache status that is guaranteed not to change",
-  85-91), and useful only for the bulk-load access pattern its own header names. That is lesson
-  15's motivation, measured.
-- TransactionIdPrecedes is int32 subtraction with an escape for non-normal xids (transam.c:288-292);
-  FrozenTransactionId=2 short-circuits to COMMITTED in TransactionLogFetch BEFORE touching the SLRU
-  (transam.c:67-74), which is the whole trick of freezing and is LESSON 18'S to spend.
-
-NOT VERIFIED THIS RUN, stated as such in the lesson:
-(1) *** TransactionGroupUpdateXidStatus NEVER FIRED AND I COULD NOT MAKE IT. 24 pgbench clients,
-    335,496 single-INSERT transactions, 20,984 tps, 3,425 wait-event samples at 40 ms: WALWrite
-    2,619 (76.5%), null 535, WALSync 154, ClientRead 102, BufferContent 12, SpinDelay 2, ProcArray
-    1, *** XactGroupUpdate 0, XactSLRU 0 ***. The commit path is serialised by WAL flush long
-    before XactSLRULock can contend. The optimisation is dead code on 2 vCPU with
-    synchronous_commit=on. THE 40 ms SAMPLING FLOOR NOW BLOCKS FOUR LESSONS (10, 11, 12, 13) -- the
-    ABSENCE of samples is weak evidence; the 2,619 WALWrite samples are the strong finding. ***
-(2) A PERSISTED TRANSACTION_STATUS_SUB_COMMITTED (0x03) was NOT observed. It is written then
-    overwritten under one lock per page inside a single TransactionIdSetPageStatus call, so it is a
-    crash-window-only value. The recipe is in Next Steps #4: a transaction whose subxids land on a
-    DIFFERENT clog page than the parent (so >32,768 xids must be burned inside its lifetime), killed
-    between set_status_by_pages phase 1 and phase 2.
-(3) The truncating-VACUUM case that makes VACUUM consume an xid was not constructed.
-(4) LESSON 12'S OPEN ITEM (1) -- THE UPDATE-CHAIN WAL MULTIPLIER -- WAS NOT DONE AND HERE IS WHY,
-    so the next run does not re-discover it: reaching heap_lock_updated_tuple_rec requires locking
-    an INTERMEDIATE version of a chain, but a REPEATABLE READ session that can see an old version
-    gets "could not serialize access due to concurrent update" instead, and a READ COMMITTED session
-    is walked forward to the latest version by EvalPlanQual before heap_lock_tuple sees it. The rig
-    needs a three-party interleaving on the two-fifo setup, not the simple two-session one. IT IS
-    NOT A ONE-HOUR EXPERIMENT and it does not belong in an xid lesson. REASSIGN IT TO LESSON 33
-    (row locking in the executor, LockRows/EvalPlanQual), where the rig is the subject matter.
-
-NO SYLLABUS REVISION THIS RUN. Lesson 13's title was taught exactly as written -- xid assignment,
-pg_xact, and the two status bits -- plus the two things lesson 12's handover assigned by name (the
-xid namespace half of t_xmax, and pg_xact/TransactionIdDidCommit, which lesson 12 had used as black
-boxes). Lesson 14's title needs no change. Part III is one of seven done.
-
-OPEN ITEMS HANDED FORWARD, in priority order:
-(1) *** For lesson 15, and it is now THE oldest reservation in the track: rule 4 of
-    storage/buffer/README (hint bits need only a shared content lock) is STILL unspent -- lessons
-    10, 11, 12 and 13 all left it. Lesson 15 is TWO lessons away. Lesson 13 produced its motivating
-    numbers (1.88M blks_hit, one-element cache, one guaranteed read per cold page); do not let
-    lesson 15 re-measure them, let it measure the WRITE. ***
-(2) INSTRUMENT THE GROUP CLOG UPDATE DECLINE. TransactionGroupUpdateXidStatus returns false on a
-    page mismatch (clog.c:457-459) and nothing counts it. *** THIS IS NOW THE FIFTH INSTANCE OF THE
-    SAME ACCOUNTING GAP: lesson 09's GetVictimBuffer retries, 10's skipped cleanup locks, 11's
-    wasted DeadLockChecks, 12's multixact expansion, 13's declined group updates. FIVE IS A PATCH --
-    a pg_stat_database or pg_stat_slru patch adding work-done-vs-work-useful counters across these
-    five sites is a coherent, bounded first contribution, and it is the strongest contribution
-    candidate the PostgreSQL track has produced. Write it up before it grows a sixth member. ***
-(3) CONSTRUCT THE PERSISTED 0x03. Recipe in "NOT VERIFIED" (2) above. This is the only way to see
-    SUB_COMMITTED on disk and it is a genuinely novel observation if it works. Fits lesson 16
-    (subtransactions), which owns pg_subtrans anyway.
-(4) MEASURE A BARRIER'S COST. Today's Daily Diff deep-dive (Nidzwetzki on memory ordering) gives no
-    cycle counts for `dmb` or `lock addl`, and on x86-64 both weak barriers are no-ops, so the cost
-    of the pg_write_barrier in GetNewTransactionId is UNMEASURABLE ON THIS BOX BY CONSTRUCTION. It
-    would need an aarch64 machine. Park it unless one appears.
-(5) THE 40 ms SAMPLING FLOOR, NOW BLOCKING FOUR LESSONS (10, 11, 12, 13). -DLWLOCK_STATS or eBPF on
-    TRACE_POSTGRESQL_LWLOCK_*; both need a rebuild. Lessons 22-23 will need it too, and lesson 23
-    (commit/XLogFlush/group commit) is where the WALWrite domination measured here becomes the
-    subject rather than the confound -- SO THE REBUILD IS BEST DONE AT LESSON 22.
-(6) Carried from lesson 12, still open: quantify the FOR KEY SHARE starvation against arrival rate;
-    reach skip_tuple_lock and see if an upgrader overtakes a waiting exclusive locker.
-(7) Carried from lesson 11, still open: confirm the lock partition assignment is content-addressed
-    (needs a compiled probe calling LockTagHashCode); force a genuine DS_SOFT_DEADLOCK; measure
-    FastPathTransferRelationLocks vs max_connections.
-
-Throwaway tables left by this run (cluster does not persist; names listed only to avoid collisions
-within a future run), all correctly prefixed: pg13_t, pg13_x, pg13_crash, pg13_bench, pg13_tmp, and
-procedure pg13_burn, in database `pg13lab`. Lesson 14 should use pg14_*.
+-- LESSON 13 (2026-11-30) NOTE ARCHIVED ON 2026-12-03 -------------------------------------------
+Lesson 13's full "AS TAUGHT" note was rotated out by the lesson 16 run to keep this block at the
+three most recent lessons. It is preserved verbatim in this file's git history: read TRACK.md at
+commit 16dbce10ae67524217d51284c608b306dca00899, blob 893083f959daf4f41fae6239538332e8b1bc2eea
+(60,655 bytes, 767 lines), lines 336-528. See TRACK-ARCHIVE.md, row "PG 13" -- at 60 KB that blob
+still reads in ONE get_file_contents call, which the newer ones do not. Its durable findings are
+carried forward above: TRANSACTION_STATUS_IN_PROGRESS (0x00) means both "running" and "crashed",
+byte-identically and permanently; and the whole reusable measurement recipe (pre-installed cluster,
+pg_snapshot_xmax(pg_current_snapshot()) as a no-extension nextXid probe, pg_read_binary_file with
+offset page*8192+byteno, and the plpgsql PROCEDURE-with-COMMIT xid burner, re-used by lesson 16 at
+134,318 xids/s). Its still-open item -- construct a persisted 0x03 SUB_COMMITTED on disk -- is
+carried in lesson 16's note below and is now three lessons old.
 
 -- LESSON 14 (2026-12-01) AS TAUGHT ------------------------------------------------------------
 Document: 2026/12/2026-12-01-postgres-snapshots-mvcc-visibility/README.md (single README, 64 KB,
@@ -710,6 +563,130 @@ production. The accumulated case is strong enough to take to pgsql-hackers.
 TRAPS THIS RUN HIT, all now in the notes section above: EXPLAIN (BUFFERS) `dirtied` UNDERCOUNTS
 hint activity; pg_walinspect needs a FLUSHED LSN range and a FRESH table per measurement; and
 `grep '^+++ b/'` silently misses the one Debian patch that uses i/ and w/ prefixes.
+
+
+-- LESSON 16 (2026-12-03) AS TAUGHT ------------------------------------------------------------
+Document: 2026/12/2026-12-03-postgres-subtransactions-subxid-cache-combocid/README.md (single
+README, 54.9 KB, not split -- pg_subtrans, the PGPROC cache and combo CIDs are one vertical slice:
+all three exist because ONE transaction tree can act on a tuple more than once, and the cost
+argument needs the page layout, the 64-slot cache and the walk all in view). Daily Diff 15.1 KB.
+Two Mermaid diagrams: the full resolution ladder from a tuple's t_xmin down to pg_subtrans, and the
+t_cid / combo-CID indirection with its parallel-query copy. Read the operational detail at the top
+of this file first; this block is the index to it.
+
+SOURCE PROVENANCE: `apt-get source postgresql-16` 16.15-0ubuntu0.24.04.1, tenth run in a row, same
+build the cluster runs. Series STILL 14, unchanged since 2026-11-28, and touches NONE of this
+lesson's files. TWELVE files byte-verified equal to upstream REL_16_15 across SIX directory
+listings (access/transam, include/access, utils/time, storage/ipc, include/storage, include/utils):
+subtrans.c 62bb6101, subtrans.h 46a473c7, combocid.c 0e94bc93, combocid.h 2b496ee6, xact.c
+91dbfcc0, proc.h e16ab4a2, procarray.c c81c32d0, transam/README 6de23787, varsup.c 334adac0,
+transam.c 7629904b, htup_details.h e01f4f35, slru.h a8a424d9. Read IN FULL: subtrans.c (374 lines),
+subtrans.h (29), combocid.c (364). Read in part: xact.c (AssignTransactionId 626-774,
+SubTransactionIsActive 779-810, TransactionIdIsCurrentTransactionId 926-1010,
+AtSubCommit_childXids 1622-1698), procarray.c (XIDCACHE_DEBUG 312-347, TransactionIdIsInProgress
+1371-1620, XidCacheRemoveRunningXids 3931-4020), varsup.c (195-255), transam.c (125-245),
+proc.h (25-51, 260-262, 374-377), transam/README (148-188, 190-221, 270-294, 342-396),
+snapmgr.c (XidInMVCCSnapshot 2287-2381), heapam_visibility.c (962-1050),
+slru.c (SlruFileName 63-64, SimpleLruReadPage_ReadOnly 481-526), slru.h (34),
+htup_details.h (122-132, 195, 386-414), xid8funcs.c (60-75, 222-254, 366-445),
+doc/src/sgml/func.sgml (the three subxid caveats).
+
+*** EVERY NUMBER IS MEASURED. *** PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1), x86_64,
+Linux 6.18, ext4, 2 vCPU / 8 GB RAM. block_size 8192, shared_buffers 128 MB,
+NUM_SUBTRANS_BUFFERS 32, data_checksums off, wal_log_hints off, synchronous_commit on.
+pageinspect ONLY. Seven experiments; the harness pattern is note (1b) at the top of this file and
+it is the single biggest process improvement of the run.
+
+AS TAUGHT, section by section:
+(0) The hint-bit hinge, stated first because lesson 15 asked for it: hint bits DO eliminate the
+    walk permanently once HEAP_XMIN_COMMITTED is set (heapam_visibility.c L970 gates the whole
+    in-progress branch, so XidInMVCCSnapshot is never reached), and eliminate NOTHING while the
+    writing transaction is open, because SetHintBits needs a settled verdict. That is the whole
+    window in which the cost is paid.
+(1) The three records of one fact -- TransactionState stack (local, unbounded), PGPROC.subxids
+    (shared, 64 HARD), pg_subtrans (disk, unbounded) -- with the `/* XXX guessed-at value */`
+    quoted and transam/README L276-L280's weaker guarantee for subxids ("present OR the overflow
+    flag is set") identified as the cliff. Then AssignTransactionId's five steps and the
+    ancestors-first parents[] loop.
+(2) pg_subtrans layout: SUBTRANS_XACTS_PER_PAGE = 2048, 65,536 xids per 262,144-byte segment,
+    SlruFileName %04X, and the exact byte offset formula. Then WHY the chain is walked and not
+    flattened (TransactionIdDidCommit needs the IMMEDIATE parent recursively; the entry is
+    write-once by assertion), and the "allowed to lie" licence that also buys no-WAL.
+(3) The resolution ladder: XidInMVCCSnapshot's suboverflowed fork AND
+    TransactionIdIsInProgress's four steps, including that cachedXidIsNotInProgress memoises only
+    NEGATIVE answers -- which is exactly why a scan over N tuples written by a running subxid pays
+    N full walks.
+(4) Combo CIDs end to end: the t_field3 union, HEAP_COMBOCID 0x0020, HeapTupleHeaderAdjustCmax
+    (including that it tests the hint bit first "because it's cheaper", and is separate from
+    SetCmax because it can palloc and must not fail in a critical section), the hash+array reuse,
+    the 92,682-command worst case, TopTransactionContext lifetime, and the
+    serialize/restore for parallel workers. The REASON lives in heapam_visibility.c L1016/L1037.
+(5) The pg_visible_in_snapshot subxid blind spot, measured -- and correctly framed as a DOCUMENTED
+    caveat (func.sgml states it in three places), not a discovery.
+(6) The cost assembled: 4 bytes + 1 cache slot + 1 WAL record per 64, versus the per-tuple walk.
+
+MEASUREMENTS THAT REPRODUCED:
+ - E1 THE BEST ONE FOR UNDERSTANDING: eight nested writing savepoints -> top 743, subxids 744-750,
+   and reading pg_subtrans off disk gives the chain 750->749->...->744->743->0 one entry at a time.
+   Ordinary top-level xids 742 and 751 read 0 because NOTHING writes their entries.
+   pg_subtrans/0000 was exactly 8192 bytes = one page = 2048 entries.
+ - E3 THE HEADLINE AND IT IS AN EXACT LAW: 500 invisible rows, all written at the deepest level.
+   depth 60 -> 0 blks_hit. 70 -> 35,500. 140 -> 70,500. 210 -> 105,500. That is exactly
+   500*(D+1), i.e. D+1 SubTransGetParent calls: D to walk to the top, plus one on the top xid that
+   returns InvalidTransactionId and ends the loop. blks_read 0 in ALL FOUR. The step at 65 is a
+   step, not a slope.
+ - E6: after burning 200,000 xids (1.489 s, 134,318 xids/s) past the 65,536-xid window, the same
+   scan took blks_hit 35,499 / blks_read 1 / blks_written 1. ONE read, because a transaction's xids
+   are consecutive so the whole chain is on one page. pg_subtrans was then 0000/0001/0002 at
+   262,144 bytes + 0003 at 24,576 = 99 pages for 202,335 xids, matching xid/2048 exactly.
+ - E7: wall clock, same 500 rows, three runs each. depth 60: 0.584 / 0.090 / 0.184 ms.
+   depth 210: 2.145 / 2.071 / 1.936 ms. ~14x, and (2.05-0.14)ms / 105,500 = ~18 ns per SLRU hit.
+   SO THE CLIFF IS LOCK TRAFFIC, NOT I/O -- 35,500 shared SubtransSLRULock acquisitions, each
+   followed by a linear scan of up to 32 slots, for one count(*).
+ - E5: 1,000 SAVEPOINTs with no writes consumed ZERO xids (pg_current_xact_id_if_assigned returned
+   NONE); 1,000 with one INSERT each consumed 1,001 (top 752, deepest subxid 1752, nextXid 1753).
+   Also: D bare SAVEPOINTs plus ONE insert at the deepest level assigns all D+1 xids at once.
+ - E4: one transaction, 4 commands. Rows deleted by the same command SHARE combo CID 0; the next
+   distinct (cmin,cmax) pair got 1; the control row (inserted by committed xid 1754) carried its
+   RAW cmax 3 with HEAP_COMBOCID clear. E4b: insert in savepoint a (subxid 1759), delete in
+   savepoint b (subxid 1760) -> still HEAP_COMBOCID, because the array is per TOP transaction.
+ - E2: snapshot 1762:1766:1762 with ONE subxid (cache NOT overflowed). pg_visible_in_snapshot(1762)
+   = f (correct), (1763) = t (WRONG, it is running), pg_xact_status both "in progress", and a plain
+   count(*) correctly returned 0. The SQL pg_snapshot type has no subxip field at all.
+
+STILL OPEN AFTER LESSON 16:
+(1) *** THE CONTRIBUTION CANDIDATE IS NOW RIPE AND IT SHOULD BE WRITTEN BEFORE LESSON 20. *** The
+    missing-counter tally is EIGHT instances of one shape -- a cheap correct optimisation whose
+    failure is invisible in production: 09 GetVictimBuffer retries, 10 skipped cleanup locks,
+    11 wasted DeadLockChecks, 12 multixact expansion, 13 declined group clog update,
+    14 GetSnapshotDataReuse hits, 15 declined hint bits, 16 subxid overflow. THE SUBXID CASE IS THE
+    STRONGEST SINGLE EXAMPLE BECAUSE THE INSTRUMENTATION ALREADY EXISTS AND IS COMPILED OUT:
+    procarray.c L312-L347 defines xc_by_recent_xmin, xc_by_main_xid, xc_by_child_xid,
+    xc_no_overflow, xc_slow_answer and DisplayXidCache, all behind #ifdef XIDCACHE_DEBUG, which no
+    distribution ships. The ask is therefore small (expose them through pg_stat_* instead of a
+    #define) and the operational case is measured above.
+(2) The CONCURRENCY shape of SubtransSLRULock is entirely unmeasured -- everything was
+    single-threaded. N readers against one overflowed transaction, find where shared-lock
+    acquisition stops scaling. This is the number operators actually need.
+(3) Does a RELEASEd savepoint ever free its PGPROC cache slot? AtSubCommit_childXids passes xids UP
+    the stack but nothing removes them from PGPROC.subxids, and XidCacheRemoveRunningXids only runs
+    on ABORT. Predict: 100 sequential SAVEPOINT/RELEASE pairs overflow exactly as 100 nested ones
+    do. UNTESTED.
+(4) PL/pgSQL EXCEPTION blocks are internal subtransactions (transam/README L179-L186). A loop with
+    one per iteration should overflow at iteration 65 if they nest and never if they are released.
+    Untested, and it is the most likely real-world trigger of the whole cliff.
+(5) usedComboCids is invisible from SQL; a one-line function exposing it would make the quadratic
+    case observable.
+(6) Carried from lesson 13, STILL open: a persisted 0x03 SUB_COMMITTED on disk.
+(7) Carried from lesson 14, still open: GetSnapshotDataReuse hit rate (needs gdb or a patched
+    build); pg_visible_in_snapshot's bsearch threshold of 30.
+(8) Carried from lesson 12, still open: quantify FOR KEY SHARE starvation; reach skip_tuple_lock.
+(9) Carried from lesson 11, still open: confirm the lock partition assignment is content-addressed;
+    force a genuine DS_SOFT_DEADLOCK; measure FastPathTransferRelationLocks vs max_connections.
+
+Throwaway tables left by this run, all in the default database: pg16_e1, pg16_e2, pg16_e2_probe,
+pg16_e3_60, pg16_e3_70, pg16_e3_140, pg16_e3_210, pg16_e4, pg16_e4b, pg16_e5, pg16_e6, plus the
+procedures pg13_burn and pg16_burn. Lesson 17 should use pg17_*.
 
 -->
 
