@@ -42,6 +42,23 @@ Every lesson is written to be *runnable*: it carries a hands-on exercise you can
   **2026-12-02 onward are uncovered and 12-02 should be retried first.** Four unspent single items
   remain, two from 2026-11-06 and two from 2026-11-18.)
 
+  **2026-12-03 is the 2026-12-02 shape again with the roles swapped, and `/archive/` settled it in
+  one fetch.** `/2026-12-03/` returned `client_error` (not yet published at 09:04 IST); the front
+  page served **2026-12-01** at 61 stories, an edition the previous run had already digested; and
+  `https://tdd.cat/2026-12-02/` — a dated URL that had failed the day before — returned **HTTP 200
+  with 65 stories**. So within two runs the front page was a day *ahead* of every dated URL and then
+  a day *behind* one, which is the strongest evidence yet that **there is no ordering to learn**.
+  The practical addition is about cost rather than rules: **`/archive/` lists the newest editions
+  with their story counts, so one fetch of it tells you what exists before any probing**, and it
+  confirmed 12-02/65 as the newest edition in existence and named no 12-03. The maximum-fetchable
+  rule needed no amendment. The tail recovery behaved differently and it is worth recording: the
+  12-02 page was 107,545 characters and the offset re-fetch at 99,000 returned only the final four
+  headlines plus the *"End of Edition — Wednesday, December 2, 2026"* line, so **pagination recovers
+  the tail but not the middle** — cross-check the recovered count against the masthead rather than
+  assuming completeness. (Editions covered to date: **2026-11-08 through 2026-12-02 inclusive**.
+  **2026-12-03 onward are uncovered and 12-03 should be retried first.** Four unspent single items
+  remain, two from 2026-11-06 and two from 2026-11-18.)
+
   **2026-11-29: a sixth disagreement shape, and the front page carried the edition itself.** All
   three dated pages — `/2026-11-29/`, `/2026-11-28/`, `/2026-11-27/` — returned `client_error`, yet
   the **front page served the 2026-11-27 edition** at 41 stories while `/archive/` still named
@@ -95,37 +112,40 @@ Every lesson is written to be *runnable*: it carries a hands-on exercise you can
 
 ## Current Track
 
-**PostgreSQL Internals**: **Lesson 16 of 35** next · mode `lesson` · 15 shipped · [syllabus and
+**PostgreSQL Internals**: **Lesson 17 of 35** next · mode `lesson` · 16 shipped · [syllabus and
 progress &rarr;](TRACK.md)
 
 The track was paused on 2026-10-30 after lesson 10 so that JanusGraph could be the active subject.
 That track completed on 2026-11-26 and its capstone shipped on 2026-11-27, so PostgreSQL resumed at
 lesson 11 on 2026-11-28 after a 29-day gap. **Lesson 12 closed Part II on 2026-11-29, lesson 13
-opened Part III on 2026-11-30, and lessons 14 and 15 followed on 2026-12-01 and 2026-12-02.**
+opened Part III on 2026-11-30, and lessons 14, 15 and 16 followed on 2026-12-01, 2026-12-02 and
+2026-12-03.**
 
 The source is **pinned in `TRACK.md`'s front matter**: Ubuntu source package `postgresql-16`
 16.15-0ubuntu0.24.04.1, re-fetched and checked per file. Lesson 12 introduced a stronger check than
 reading the Debian patch series, and it is now the standard: **compute each local file's git blob
 SHA and compare it against upstream's, which a GitHub directory listing returns for free.** Lesson
 13 verified **eleven** files equal to upstream `REL_16_15` byte for byte across four directory
-listings, lesson 14 **fourteen** across eight, and lesson 15 **eleven** more across five — which is
-why those entries' source links are permalinks to the exact bytes read rather than to a branch.
+listings, lesson 14 **fourteen** across eight, lesson 15 **eleven** more across five, and lesson 16
+**twelve** across six — which is why those entries' source links are permalinks to the exact bytes
+read rather than to a branch.
 Lesson 15 added the two refinements the method still needed: for a file Debian *does* patch
 (`bufmgr.c`, 2 bytes apart), the cited line numbers are argued from the single patch hunk being
 line-count preserving and sitting past the code in question; and for a file too large to argue about
 (`numeric.c`, 302,599 bytes), the whole file is fetched from upstream and hashed, which proves
 byte-equality outright and lets the cited line numbers be checked against the upstream text itself.
 
-**Next: lesson 16 — subtransactions: `pg_subtrans`, the subxid cache, and combo CIDs.** It is the
-fourth of **Part III — MVCC and transaction management**, a seven-lesson run to lesson 19.
+**Next: lesson 17 — MultiXacts: `pg_multixact`'s offsets and members, member flags, and multixact
+freezing.** It is the fifth of **Part III — MVCC and transaction management**, a seven-lesson run to
+lesson 19.
 
-The first thirteen lessons covered physical storage and the heap (the cluster on disk, the page,
+The first sixteen lessons covered physical storage and the heap (the cluster on disk, the page,
 `HeapTupleHeaderData`, attribute storage and TOAST, the FSM, the VM, HOT updates and pruning, `smgr`
 and `md.c`), all of the locking layer (the buffer manager and clock sweep, pins versus content
 locks and the LWLock implementation, the heavyweight lock manager — `LOCKTAG`, the eight-mode
 conflict table, 16 hash partitions, the 16-slot fast path and `deadlock.c` — and row locks, which
 turn out not to live in the lock manager at all: they are two bits in `t_infomask`, with a
-short-lived heavyweight lock used only as a fairness ticket), and now the first two of MVCC: where a
+short-lived heavyweight lock used only as a fairness ticket), and now the first four of MVCC: where a
 transaction id comes from, that one is not allocated until the first write, and that a transaction's
 entire durable outcome is **two bits** in `pg_xact` — where `00` means both "still running" and
 "crashed", permanently and indistinguishably — then the second oracle that ambiguity forces you
@@ -133,7 +153,14 @@ to keep, the snapshot: three numbers and an array built in one pass under a shar
 which answers "was this transaction running when I looked" and refuses to say anything at all about
 whether it committed — and finally the cache that stops the fallback from being paid twice, hint
 bits, which is the reason a read-only `SELECT` is also a write, and, with checksums enabled, writes
-WAL roughly equal to the size of the table it reads.
+WAL roughly equal to the size of the table it reads. Lesson 16 then followed the one fork those
+three left open — subtransactions — down to the bytes: `pg_subtrans` is a flat array of 4-byte
+*immediate*-parent pointers, 2,048 per page, and once any backend's 64-slot subxid cache overflows,
+every reader pays exactly **nesting depth + 1** SLRU lookups per tuple examined, on every scan, for
+as long as that transaction stays open. It is lock traffic rather than I/O — a transaction's xids
+are consecutive, so the whole chain lands on one page — and hint bits erase it completely, but only
+after the transaction commits. The same lesson covers combo CIDs, the array index smuggled into
+`t_cid` so that one transaction tree can hold both a `cmin` and a `cmax` in a single 4-byte field.
 
 ## Paused Tracks
 
@@ -311,3 +338,4 @@ Entries before 2026-09-16 predate the track model. They came from a five-slot to
 | 2026-11-30 | 13 | [Transaction identifiers: xid assignment, `pg_xact`, and the two status bits per transaction](2026/11/2026-11-30-postgres-xid-assignment-pg-xact/README.md) | PostgreSQL | [digest (2026-11-29 edition)](2026/11/2026-11-30-postgres-xid-assignment-pg-xact/daily-diff.md) |
 | 2026-12-01 | 14 | [Snapshots: `SnapshotData`'s `xmin`/`xmax`/`xip`, and `HeapTupleSatisfiesMVCC`'s decision order](2026/12/2026-12-01-postgres-snapshots-mvcc-visibility/README.md) | PostgreSQL | [digest (2026-11-28 edition)](2026/12/2026-12-01-postgres-snapshots-mvcc-visibility/daily-diff.md) |
 | 2026-12-02 | 15 | [Hint bits: why the first read after a commit writes, and what that costs](2026/12/2026-12-02-postgres-hint-bits/README.md) | PostgreSQL | [digest (2026-12-01 edition)](2026/12/2026-12-02-postgres-hint-bits/daily-diff.md) |
+| 2026-12-03 | 16 | [Subtransactions: `pg_subtrans`, the subxid cache, and combo CIDs](2026/12/2026-12-03-postgres-subtransactions-subxid-cache-combocid/README.md) | PostgreSQL | [digest (2026-12-02 edition)](2026/12/2026-12-03-postgres-subtransactions-subxid-cache-combocid/daily-diff.md) |
