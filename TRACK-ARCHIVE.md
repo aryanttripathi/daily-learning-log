@@ -76,8 +76,23 @@ rather than exceptional.
 | **PG 11** | **PostgreSQL Internals** | commit `b496a87cdd0915ae13a692e5552d99f00796dad9` (2026-12-01, the last commit before the eighteenth trim) | `1e9d7be5bf53cc075921c51ca9568de4a1f2c4a3` |
 | **PG 12** | **PostgreSQL Internals** | commit `e3e8dd516c18012f8eb1b598335f4fca540cbb5d` (2026-12-02, the last commit before the nineteenth trim) | `d0efb83cb92b6bb2f536c989f3bef0c80d1e08cc` |
 | **PG 13** | **PostgreSQL Internals** | commit `16dbce10ae67524217d51284c608b306dca00899` (2026-12-02, the lesson 15 commit — the last before the twentieth trim) | `893083f959daf4f41fae6239538332e8b1bc2eea` |
+| **PG 14** | **PostgreSQL Internals** | commit `a6918e7ed6d81fb4c7d49d56b591b20f6ee28cab` (2026-12-03, the lesson 16 commit — the last before the twenty-first trim) | `c37ef50f0d1907b6dcbf5cdd986fcfcbf553db8c` |
 
 Notes on the rows:
+
+- The **PG 14** blob (58,208 bytes, 745 lines) contains the notes for PostgreSQL lessons 14, 15 and
+  16, with lesson 14's at lines 383-489 — `SnapshotData` field by field, `GetSnapshotData`'s four
+  skip rules, `XidInMVCCSnapshot`'s three-step test and the full `HeapTupleSatisfiesMVCC` ladder.
+  Its durable findings are carried forward in prose at the top of `TRACK.md`: snapshot `xmax` ==
+  `latestCompletedXid + 1` exactly; **skip rule 3**, that an open writer whose xid *equals* `xmax`
+  appears nowhere in the snapshot and needs an unrelated "bump" commit to materialise, which is now
+  measurement trap (8) and has bitten three separate runs; that an unclosed cursor in an idle READ
+  COMMITTED session pins the xmin horizon as hard as REPEATABLE READ does; and that 98% of a
+  32,208-byte `SnapshotData` is a `subxip` array that is empty in almost every real workload.
+  **This blob is the first archived row that does NOT read in one `get_file_contents` call** — at
+  58 KB it overflows and needs the recovery path above, including the trailing-newline fix the
+  lesson 17 run found (`jq -r` and `json.load`+`write` both append a newline the original lacks, so
+  strip it before hashing or the SHA will not match).
 
 - The **PG 13** blob (60,655 bytes, 767 lines) contains the notes for PostgreSQL lessons 13, 14 and
   15, with lesson 13's at lines 336-528 — xid assignment, `GetNewTransactionId`, `pg_xact`'s two
@@ -319,12 +334,15 @@ Notes on the rows:
   and added the one control the method was missing: one of the fourteen was *also* fetched directly
   through `get_file_contents`, and its reported blob SHA agreed with the locally computed one.
   Do that once per track and the whole method is anchored rather than assumed.
+  **Lesson 17 (2026-12-04) made the opposite refinement and it is the cheaper one:** eleven files
+  verified across **four** listings rather than lesson 16's six, by grouping the files by directory
+  before fetching. The listing count, not the file count, is what a run pays for.
 - Lessons 01–12 of the SQLite track predate the note block; those lessons have no handover notes,
   only their documents.
 
 After the 2026-10-19 run, `TRACK.md` describes a **new track — PostgreSQL Internals, 35 lessons** —
-and after the 2026-12-03 run its note block holds the notes for PostgreSQL lessons **14, 15 and
-16** plus the handover to lesson 17. Every SQLite note, and now PostgreSQL lessons 01–13's, lives
+and after the 2026-12-04 run its note block holds the notes for PostgreSQL lessons **15, 16 and
+17** plus the handover to lesson 18. Every SQLite note, and now PostgreSQL lessons 01–14's, lives
 in git history, indexed by the table above.
 
 **The 29-day pause changed nothing about this file's contract.** The PostgreSQL track was paused on
@@ -333,7 +351,11 @@ the fifteenth trim exactly as the procedure below requires — archive row first
 does not rotate the note block, so the `PG 08` row was the first archival in **30 days** and the
 block it trimmed had sat unchanged throughout. The sixteenth trim followed one day later, on
 2026-11-29, the seventeenth on 2026-11-30, the eighteenth on 2026-12-01, the nineteenth on
-2026-12-02 and the twentieth on 2026-12-03; the cadence is back to one per run.
+2026-12-02, the twentieth on 2026-12-03 and the twenty-first on 2026-12-04; the cadence is back to
+one per run. **The twenty-first trim is the first one that did NOT shrink the file**: rotating
+lesson 14 out removed 107 lines, and lesson 17's own note plus a rewritten "Notes For The Next Run"
+section added more, taking `TRACK.md` from 58 KB to **64 KB**. Rotation alone no longer pays for a
+run's additions, so the next trim must cut the forward-looking section as well as rotate.
 
 ## Procedure for the next trim
 
