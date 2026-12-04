@@ -6,14 +6,18 @@ started: 2026-10-19
 paused: 2026-10-30 (after lesson 10, to make JanusGraph the active track)
 resumed: 2026-11-27 (JanusGraph track completed; capstone 2026-11-27)
 lessons-total: 35
-lessons-done: 16
-resume-at: 17
+lessons-done: 17
+resume-at: 18
 paused-tracks: none
 source-pin: Ubuntu source package postgresql-16 16.15-0ubuntu0.24.04.1, re-fetched and
-  BLOB-VERIFIED per file on 2026-12-03 by the lesson 16 run. Lessons 07-16 all read this same
+  BLOB-VERIFIED per file on 2026-12-04 by the lesson 17 run. Lessons 07-17 all read this same
   release. Cumulative byte-verified-equal to upstream REL_16_15 =
   7d3e000c5961a544302072058a1184e9a588837b: lesson 13 eleven files, lesson 14 fourteen, lesson 15
-  eleven, lesson 16 TWELVE across six directory listings -- subtrans.c 62bb6101, subtrans.h
+  eleven, lesson 16 TWELVE across six, lesson 17 ELEVEN across FOUR (access/transam, access/heap,
+  include/access, commands): multixact.c 0778a7c9, multixact.h 246f757f, README.tuplock 16f7d78b,
+  heapam.c b2516535, heapam_visibility.c a7160013, slru.c 71ac70fb, vacuum.c 3185062b,
+  vacuumlazy.c 9fa88960, heapam.h edf8ec69, clog.c 4a431d58 -- plus, from earlier runs,
+  subtrans.c 62bb6101, subtrans.h
   46a473c7, combocid.c 0e94bc93, combocid.h 2b496ee6, xact.c 91dbfcc0, proc.h e16ab4a2,
   procarray.c c81c32d0, transam/README 6de23787, varsup.c 334adac0, transam.c 7629904b,
   htup_details.h e01f4f35, slru.h a8a424d9. Lesson 15 additionally proved the strong variant
@@ -21,14 +25,14 @@ source-pin: Ubuntu source package postgresql-16 16.15-0ubuntu0.24.04.1, re-fetch
   bufmgr.c is STILL the ONE file read so far that Debian patches: local 3a8e7f56 / 168,391 vs
   upstream 9c8ff00f / 168,389, line numbers argued from its single hunk @@ -4923,8 +4923,8 @@
   being line-count preserving and 166 lines past MarkBufferDirtyHint.
-  RE-VERIFY THE PATCH SERIES AT EACH PART BOUNDARY: as of 2026-12-03 there are STILL 14 patches in
+  RE-VERIFY THE PATCH SERIES AT EACH PART BOUNDARY: as of 2026-12-04 there are STILL 14 patches in
   debian/patches/series, unchanged since 2026-11-28, and the per-file check passed again.
   THE NEXT BOUNDARY RE-VERIFICATION IS DUE AT PART IV (lesson 20). Extract the series file list
   with '^\+\+\+ ' and strip ANY prefix -- '^+++ b/' silently misses
   pgstat-report-conflicts-immediately.patch, which uses i/ and w/ prefixes. WARNING FOR THE deb-src
   STEP: the usual `sed 's/^Types: deb$/Types: deb deb-src/'` guarded by `grep -q deb-src` DOES
   NOTHING, because the stanza comment in ubuntu.sources contains the string "deb-src" and the guard
-  passes. Edit lines 32 and 40 by number -- confirmed again 2026-12-03, still exactly lines 32/40.
+  passes. Edit lines 32 and 40 by number -- confirmed again 2026-12-04, still exactly lines 32/40.
   ONE CORRECTION TO THE RECORD: lesson 14's note gave subtrans.c as 391 lines; it is 374 at this
   commit. The blob SHA it recorded (62bb6101) was right; the line count was not. Trust blob SHAs,
   not remembered line counts
@@ -41,7 +45,7 @@ previous-track: JanusGraph, 28 lessons 2026-10-30 .. 2026-11-26, capstone 2026-1
 
 Sequential deep dive. One lesson per day, each building on the last.
 
-**STATUS: active. Lesson 16 shipped 2026-12-03; the next run takes lesson 17, MultiXacts.**
+**STATUS: active. Lesson 17 shipped 2026-12-04; the next run takes lesson 18, freezing and wraparound.**
 The syllabus was written on 2026-10-19, the day the SQLite track's capstone shipped. The track was
 paused on 2026-10-30 at Aryant's request so that JanusGraph could be the active subject; that track
 ran 28 lessons and closed with its capstone on 2026-11-27, and **this file was restored from commit
@@ -81,195 +85,219 @@ readable as the other answer to a question SQLite already answered.
 
 ## Notes For The Next Run — READ THIS FIRST
 
-**The next item is lesson 17 — MultiXacts: `pg_multixact`'s offsets and members, member flags, and
-multixact freezing.** It is the first unchecked item and nothing was skipped: lessons 01-10 shipped
-2026-10-20 to 2026-10-29, the track was paused for 29 days, then 11 on 2026-11-28, 12 on 2026-11-29,
-13 on 2026-11-30, 14 on 2026-12-01, 15 on 2026-12-02 and 16 on 2026-12-03. All sixteen are indexed
-in the root [`README.md`](README.md). **Lesson 16 was the fourth of Part III's seven; lesson 17 is
-the fifth, and Part III runs to lesson 19.**
+**The next item is lesson 18 — Freezing and wraparound: `relfrozenxid`, `datfrozenxid`, and the
+anti-wraparound VACUUM.** It is the first unchecked item and nothing was skipped: lessons 01-10
+shipped 2026-10-20 to 2026-10-29, the track was paused for 29 days, then 11 on 2026-11-28 through
+17 on 2026-12-04, one per day. All seventeen are indexed in the root [`README.md`](README.md).
+**Lesson 17 was the fifth of Part III's seven; lesson 18 is the sixth, and Part III ends at 19.**
 
-**Lesson 17 inherits three debts and one gift.**
+**Lesson 18 inherits an unusually well-prepared position — three gifts and three debts.**
 
-- **THE GIFT: lesson 16 leaves the SLRU measurement harness fully worked out, and `pg_multixact` is
-  the same shape.** `pg_subtrans` is 4 bytes per xid, 2,048 entries per 8 KB page,
-  `NUM_SUBTRANS_BUFFERS` 32 -> a 65,536-xid resident window. `pg_multixact` has TWO SLRUs (offsets
-  and members) with different entry widths, so **the first thing lesson 17 should do is the same
-  page/entry arithmetic and read the bytes off disk with `pg_read_binary_file`** — the exact recipe
-  is in lesson 16 §2 and Hands-On 1, including that the offset is
-  `((xid/2048)%32)*8192 + (xid%2048)*4` and that a `CHECKPOINT` is required first or you read stale
-  bytes. The multixact file name is also `%04X` of the segment (`slru.c` L63-L64, one macro for all
-  SLRUs). Reuse `pg_stat_slru` with `pg_stat_reset_slru('MultiXactOffset')` /
-  `('MultiXactMember')` exactly as lesson 16 used `('Subtrans')`.
-- **Lesson 12's multixact debt is now TWO lessons old and lesson 17 owns it.** Lesson 12 taught the
-  four tuple-lock strengths and said row locks live in `t_infomask`, with multixact *expansion*
-  deliberately unopened and flagged as having no counter. Lesson 16 then showed
-  `HeapTupleSatisfiesMVCC` L1025-L1041 taking the `HEAP_XMAX_IS_MULTI` branch and calling
-  `HeapTupleGetUpdateXid` — that is the entry point lesson 17 should open from.
-- **Lesson 16 left the two-SLRU question explicitly open:** why does `pg_multixact` need an offsets
-  file at all when `pg_subtrans` and `pg_xact` are both flat arrays indexed directly by xid?
-  Answer it in §1, because it is the whole reason multixacts are the expensive SLRU.
-- **Carried from lesson 13 and STILL open after three lessons:** construct a persisted `0x03`
-  `SUB_COMMITTED` state on disk. Lesson 16 read the two-phase protocol
-  (`transam/README` L352-L368 — the sub-commit phase only happens when a transaction's status
-  spreads across more than one CLOG page, 32,768 xids) but did not catch it persisted. If lesson 17
-  wants it, the construction is a transaction whose subxids straddle a CLOG page boundary, killed
-  between phase 1 and phase 2.
+- **GIFT 1: lesson 17 did the multixact half of freezing already.** `FreezeMultiXactId`'s five
+  FRM_* verdicts, the ladder, `cutoffs->OldestMxact = GetOldestMultiXactId()` (vacuum.c L1146) and
+  the `MultiXactCutoff` clamp (vacuum.c L1212-L1218) are all in lesson 17 §5 with measurements.
+  **Do not re-derive them. Build the xid half alongside and point at them.**
+- **GIFT 2: the measured law lesson 18 must not contradict.** ONE live shared locker pins
+  `relminmxid` for the whole table and `VACUUM (FREEZE)` CANNOT move it (because `VACUUM (FREEZE)`
+  only sets `multixact_freeze_min_age = 0` at vacuum.c L392, which moves `MultiXactCutoff`, and
+  `MultiXactCutoff` is then clamped down to `OldestMxact`). Once the locker goes, a PLAIN `VACUUM`
+  drops the multi immediately. The xid side is expected to be the same shape with `OldestXmin` in
+  place of `OldestMxact` — **check that, because it is the obvious thing to assume and get wrong.**
+- **GIFT 3: the whole harness is proven.** The pre-installed cluster, `pg_read_binary_file` SLRU
+  reads, `pageinspect`, the background-`psql -f` holder pattern, and the `pg_stat_slru` trap list
+  below. Lesson 17 ran six experiments and needed only `pageinspect` + `pg_walinspect`.
+- **DEBT 1, carried from lesson 15 and now THREE lessons old:** the frozen-tuple EXCEPTION to
+  `buffer/README` rule 4; what `FREEZE_PAGE`'s 227 bytes per page actually contain; and why lesson
+  15's E5 `fpi_size` was 0 only because no CHECKPOINT intervened. **Lesson 18 owns all three.**
+- **DEBT 2, new from lesson 17:** `FRM_RETURN_IS_MULTI` was NOT observed. It needs a multi
+  straddling `FreezeLimit` with two or more members worth keeping. Also unexamined: what a
+  `FREEZE_PAGE` record contains for a MULTIXACT xmax as opposed to a plain one.
+- **DEBT 3, carried from lesson 13 and FOUR lessons old:** construct a persisted `0x03`
+  `SUB_COMMITTED` state on disk (a transaction whose subxids straddle a CLOG page boundary, 32,768
+  xids, killed between phase 1 and phase 2 of `transam/README` L352-L368).
 
-**Do not re-teach (lesson 16 took these in full, with measurements):** `pg_subtrans`'s page/entry
-arithmetic and the on-disk parent-pointer layout; `SubTransSetParent` and its write-once assertion;
-`SubTransGetParent`; `SubTransGetTopmostTransaction` and the **D+1 law**; `PGPROC_MAX_CACHED_SUBXIDS`
-= 64 and the `XidCacheStatus` struct; `AssignTransactionId`'s ancestors-first `parents[]` loop and
-its five-step ordering; `varsup.c` L234-L250's subxid-cache registration and `pg_write_barrier`;
-`TransactionIdIsInProgress`'s four steps and `cachedXidIsNotInProgress`'s negative-only memoisation;
-`XidInMVCCSnapshot`'s `suboverflowed` fork; `TransactionIdDidCommit`/`DidAbort`'s `SUB_COMMITTED`
-recursion; `XidCacheRemoveRunningXids`; **combo CIDs in full** (`combocid.c` end to end,
-`HEAP_COMBOCID` 0x0020, the hash-plus-array reuse, `TopTransactionContext` lifetime, the parallel
-serialize/restore); `SimpleLruReadPage_ReadOnly` L481-L526; and the `pg_visible_in_snapshot` subxid
-blind spot with its three documentation citations. **Lesson 18 inherits** lesson 15's frozen-tuple
-exception to `buffer/README` rule 4, what `FREEZE_PAGE`'s 227 bytes per page contain, and now also
-**multixact freezing's interaction with `relfrozenxid`** if lesson 17 does not finish it.
+**Do not re-teach (lesson 17 took these in full, with measurements):** the two-SLRU design and why
+the offsets file exists at all; the offsets array as a prefix-sum with a ONE-entry lookahead and
+`nmembers` as a subtraction; the 20-byte member group (4 flag bytes + 4 xids, 409 groups per page,
+1636 members per page, 12 bytes wasted) and every address macro; the reserved MXID 0 / offset 0 /
+member-slot-0 special cases; the six `MultiXactStatus` values and that the on-disk flag byte IS the
+enum; `GetMultiXactIdHintBits` reducing the member array to four infomask bits; **that
+`HEAP_XMAX_LOCK_ONLY` at heapam_visibility.c L1082 short-circuits BEFORE the `IS_MULTI` test at
+L1085, so readers never touch `pg_multixact`**; `MultiXactIdExpand` copying rather than mutating
+and the quadratic consequence; `mXactCacheGetBySet` / `GetById` / `Put` and `MAX_CACHE_ENTRIES` 256;
+`GetMultiXactIdMembers` taking BOTH SLRU locks `LW_EXCLUSIVE`; `SetMultiXactIdLimit`'s four limits
+and the separate member-space thresholds; and `FreezeMultiXactId` end to end.
+**Lesson 19 (VACUUM) inherits** the dead-TID store, the two heap passes, and index bulk deletion —
+plus lesson 17's observation that only VACUUM can advance `relminmxid`, which makes a new multi
+allocated during VACUUM a special risk (heapam.c L6570-L6574).
 **Lesson 24 inherits** `GetRedoRecPtr()`, `DELAY_CHKPT_START` and the FPI-volume question.
 **Lesson 26 inherits** the hot-standby halves of BOTH subtransaction paths — `KnownAssignedXids`,
-`lastOverflowedXid` (`procarray.c` L1365-L1366, L1573-L1574), the
-`snapshot->takenDuringRecovery` branch of `XidInMVCCSnapshot` (L2345-L2378), and the
-`XLOG_XACT_ASSIGNMENT` record (`xact.c` L740-L773), none of which were observed.
+`lastOverflowedXid` (`procarray.c` L1365-L1366, L1573-L1574), the `snapshot->takenDuringRecovery`
+branch of `XidInMVCCSnapshot` (L2345-L2378), and the `XLOG_XACT_ASSIGNMENT` record (`xact.c`
+L740-L773), none of which were ever observed.
+**Lessons 29-30 inherit** nbtree's `LP_DEAD` index hint and the `kill_prior_tuple` protocol.
 
-**Lesson 16's headline numbers, for anyone who needs to cite them:** the per-tuple cost of an
-overflowed subxid cache is **exactly nesting depth + 1** SLRU lookups — 500 invisible rows gave
-0 / 35,500 / 70,500 / 105,500 `Subtrans` `blks_hit` at depths 60 / 70 / 140 / 210, i.e. 0 / 71.0 /
-141.0 / 211.0 per tuple, with **`blks_read` = 0 in every run**. Wall clock ~2.0 ms vs ~0.14 ms
-(14x), which puts one `SimpleLruReadPage_ReadOnly` hit at **~18 ns**. After burning 200,000 xids
-past the 65,536-xid window, the same scan took **exactly 1** `blks_read` and 1 `blks_written` —
-the chain lives on ONE page because ancestors are assigned xids before children, so a transaction's
-xids are consecutive. 1,000 dry `SAVEPOINT`s consumed **0** xids; 1,000 writing ones consumed 1,001.
-Combo CIDs: two rows deleted by the same command shared combo CID 0, a third got 1, and a tuple
-inserted by subxid 1759 / deleted by subxid 1760 still carried `HEAP_COMBOCID`.
+**Lesson 17's headline numbers, for anyone who needs to cite them:** N concurrent lockers on ONE
+row cost **exactly N-1 MultiXactIds and exactly N(N+1)/2 - 1 member slots** — measured at N=20 as
+19 mxids (8 -> 27) and 209 member slots (22 -> 231), both exact. By contrast TWO transactions
+locking **2,000 rows** cost **ONE** mxid and TWO member slots, because `mXactCacheGetBySet` keys on
+the member SET. The 256-entry per-transaction cache is a cliff, not a slope: a cyclic working set of
+200 distinct mxids re-read for FREE (200 `blks_hit` whether 1 pass or 2), 400 paid FULL price on
+every pass (400 / 800 / 1200 at 1 / 2 / 3 passes), `blks_read` 0 throughout. Four thousand MVCC
+visibility checks against LIVE lock-only multixacts cost **ZERO** MultiXact SLRU lookups; a plain
+`VACUUM` over the identical 25 pages cost **exactly 1 and 1**. Wall clock could NOT separate the
+cached from the uncached case (~2.4 us per resolution either way) because at lesson 16's measured
+~18 ns per SLRU hit the difference is 0.7% of the pass — **the counter was the only instrument with
+the resolution, and that is worth remembering before building a timing experiment.**
 
 **THE postgresql-16 CLUSTER IS PRE-INSTALLED IN THIS CONTAINER AND THIS IS THE BIGGEST TIME SAVER
-AVAILABLE.** Confirmed again 2026-12-03 (eighth run in a row): `pg_lsclusters` showed `16 main`
+AVAILABLE.** Confirmed again 2026-12-04 (ninth run in a row): `pg_lsclusters` showed `16 main`
 present and **down**, `pg_ctlcluster 16 main start` (as ROOT) brought it up in under two seconds,
-and `select version()` reported exactly `16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)` — the same build as
-the source pin. CHECK `pg_lsclusters` FIRST, ALWAYS. `apt-get source postgresql-16` is still needed
-separately for the source tree (33 MB, ~2 s). Lesson 16 needed **only `pageinspect`**.
+and `psql -V` reported exactly `16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)` — the same build as the
+source pin. CHECK `pg_lsclusters` FIRST, ALWAYS. `apt-get source postgresql-16` is still needed
+separately for the source tree (33 MB, ~2 s). **NEW 2026-12-04 AND IT COSTS A MINUTE IF YOU MISS
+IT: the `postgres` user cannot read the scratchpad directory**, so `psql -f` on a script written
+there fails with `Permission denied`. Write every harness script to `/var/tmp/pglab` and
+`chmod 755` it.
 
-**Source provenance: the blob-SHA method is proven seven runs deep.** Compute
+**Source provenance: the blob-SHA method is proven eight runs deep.** Compute
 `sha1("blob <len>NUL" + bytes)` locally and compare against upstream's, read out of
 `mcp__github__get_file_contents` DIRECTORY listings with `fields:["name","sha"]` — no upstream file
-content enters the context. Lesson 16 verified **twelve** files across six listings
-(`access/transam`, `include/access`, `utils/time`, `storage/ipc`, `include/storage`,
-`include/utils`). USE IT EVERY RUN. Part III's boundary check is done; **the next due is Part IV
-(lesson 20)**. Two refinements from lesson 15 still stand and are worth reusing: for a file Debian
-patches, argue the line numbers from the hunk header rather than dropping the file; and for a file
-too big for a listing to be convincing, fetch it whole and hash the fetched bytes.
+content enters the context. Lesson 17 verified **eleven** files across FOUR listings
+(`access/transam`, `access/heap`, `include/access`, `commands`) and all passed first time; four
+listings is cheaper than lesson 16's six and covers the same ground, so **group the files by
+directory before fetching**. Series STILL 14 patches, unchanged since 2026-11-28, and it touched
+NONE of lesson 17's files. **THE NEXT BOUNDARY RE-VERIFICATION IS DUE AT PART IV (lesson 20).**
+Two refinements from lesson 15 still stand: for a file Debian patches, argue the line numbers from
+the hunk header rather than dropping the file (`bufmgr.c` is STILL the only such file the track has
+hit: local `3a8e7f56` / 168,391 vs upstream `9c8ff00f` / 168,389, single hunk `@@ -4923,8 +4923,8 @@`
+which is line-count preserving); and for a file too big for a listing to convince, fetch it whole
+and hash the fetched bytes. Extract the series file list with `^\+\+\+ ` and strip ANY prefix —
+`^+++ b/` silently misses `pgstat-report-conflicts-immediately.patch`, which uses `i/` and `w/`.
+WARNING FOR THE deb-src STEP: the usual `sed 's/^Types: deb$/Types: deb deb-src/'` guarded by
+`grep -q deb-src` DOES NOTHING, because the stanza comment in `ubuntu.sources` contains the string
+"deb-src" and the guard passes. Edit lines 32 and 40 BY NUMBER — confirmed again 2026-12-04, still
+exactly lines 32/40.
 
-**THE BIG-FILE RECOVERY PATH, USED TWICE THIS RUN AND IT WORKS.** `get_file_contents` on anything
-over ~55 KB overflows the token limit and saves the raw JSON to a local file. Recover with
-`json.load(f)[0]['text']` and strip the leading `[Resource from github at ...]` prefix with a regex
-— **note this is `[0]`, not the `[1]['text']` path the older note gave**; element 0 is the prefixed
-content and element 1 is the raw JSON envelope. Both `TRACK.md` (60 KB) and the root `README.md`
-(66 KB) now need this, and `TRACK-ARCHIVE.md` (34 KB) is close. After recovery, verify by computing
-the blob SHA and comparing against the listing — lesson 16 did this for all three files.
+**THE BIG-FILE RECOVERY PATH, USED TWICE AGAIN THIS RUN AND IT WORKS — WITH ONE NEW TRAP.**
+`get_file_contents` on anything over ~55 KB overflows the token limit and saves the raw JSON to a
+local file. Recover with `json.load(f)[0]['text']` and strip the leading
+`[Resource from github at ...] ` prefix with a regex — element 0 is the prefixed content, element 1
+is the raw JSON envelope. **NEW: `jq -r` (and `json.load` + `write`) ADDS A TRAILING NEWLINE the
+original does not have, so the recovered file is ONE BYTE LONG and its blob SHA does not match.
+Strip the final `\n` before hashing.** Lesson 17 hit this on `TRACK.md` (recovered 58,209 vs repo
+58,208) and fixed it, then verified `c37ef50f` exactly. Both `TRACK.md` (58 KB) and the root
+`README.md` (68 KB) now need this path, and `TRACK-ARCHIVE.md` (34 KB) also overflowed this run —
+**all three are now big files.**
 
-**Entry size: LESSON 16 CAME IN AT 54.9 KB AGAINST THE 45-50 KB TARGET, WITH A 15.1 KB DIGEST.**
-Against 48.7 KB (15), 64 KB (14), 56 KB (13), 64 KB (12). The overrun is honest and the cause is
-known: **seven experiments, and trimming prose does not shrink a document.** Lesson 16 proved
-lesson 14's finding again from the other direction — a full rewording pass over the whole entry
-removed 1.2 KB, while deleting one Hands-On exercise and condensing one subsection removed 1.4 KB
-in two edits. **If the next run wants 48 KB, decide BEFORE writing that it gets five sections and
-four Hands-On exercises, not six and five.** The things that actually cost KB, cumulative: Sources
-blocks with per-function line ranges (~7 KB at one line per file — collapse the ranges to bare
-`L..-L..` lists), Mermaid diagrams at ~2.5 KB each (**two is right**; lesson 16 used two in the
-lesson and one in the digest), and measurement tables repeated between a section and the Hands-On.
-**The real constraint on a run is output**: every file pushed must be emitted in full as a tool
-argument, so edit large pre-existing files **in place on local disk with small scripted
+**Entry size: LESSON 17 CAME IN AT 54.7 KB AGAINST THE 45-50 KB TARGET, WITH A 9.4 KB DIGEST.**
+Against 54.9 KB (16), 48.7 KB (15), 64 KB (14), 56 KB (13). **The structural decision was made
+BEFORE writing exactly as lesson 16's note instructed — five sections, four Hands-On, two Mermaid
+diagrams — and it still came in at 55 KB.** That is now a two-run result and the conclusion is that
+the 45-50 KB target is not reachable at this depth with five sections; the honest options for
+lesson 18 are FOUR sections and three Hands-On, or accepting ~55 KB. Trimming afterwards recovered
+only 0.4 KB from two deliberate cuts, which confirms lessons 14 and 16 from a third direction.
+Cumulative KB sinks: Sources blocks with per-function line ranges (collapse the ranges), Mermaid
+diagrams at ~2.5 KB each (**two is right**), and measurement tables repeated between a section and
+the Hands-On. **The real constraint on a run is output**: every file pushed must be emitted in full
+as a tool argument, so edit large pre-existing files **in place on local disk with small scripted
 replacements** — the root `README.md` index is one row per line, **edit the row, do not rebuild the
-table.** Lessons 11-16 all did this and it works.
+table.** Lessons 11-17 all did this and it works.
 
-**Reading this file is ONE tool call only if it stays under ~55 KB — IT NO LONGER DOES.** At 61 KB
-it overflowed on 2026-12-03 and had to be recovered via the path above. The lesson 16 run rotated
-**lesson 13's** note out under the NOTE BLOCK POLICY below and still landed at ~58 KB, because
-lesson 16's own note block is long. **KEEP ROTATING ON EVERY RUN, and write the new note as a short
-index into this section rather than a second copy of it** — that is what got lesson 15 from 74 KB
-to 60 KB and it is the only lever that works.
+**Reading this file is NOT one tool call any more, and IT GREW THIS RUN.** 58 KB -> **64 KB**,
+even though the lesson 17 run rotated **lesson 14's** note out under the NOTE BLOCK POLICY below.
+The cause is honest and known: this section is longer than lesson 16's and lesson 17's "AS TAUGHT"
+note is 125 lines. **The lesson 18 run MUST rotate lesson 15's note out AND cut this section, not
+just one of the two** -- rotation alone no longer pays for a run's additions. Recover the file via
+the big-file path above and remember the trailing-newline trap.
 
 **THERE IS A `WebFetch` TOOL IN THIS ENVIRONMENT — DO NOT SPAWN SUB-AGENTS FOR FETCHING.** Confirmed
-again 2026-12-03: `ToolSearch select:WebFetch,WebSearch` loaded it directly and it handled all five
-fetches (tdd.cat x3, praveenperera, yusufaytas) with no sub-agent. **It paginates:** a long page
-reports `characters N to 100000` and gives you the `offset` to continue with. On 2026-12-03 the
-tdd.cat edition page was 107,545 characters and the second fetch at `offset: 100000` returned only
-the last four headlines plus the closing line — **so pagination recovers the tail but NOT the
-middle**; cross-check the recovered count against the masthead and the archive rather than assuming
-you have every item.
+again 2026-12-04: `ToolSearch select:WebFetch,WebSearch` loaded it directly and it handled every
+fetch. **It paginates:** a long page reports `characters N to 100000` and gives you the `offset` to
+continue with; pagination recovers the tail but NOT the middle, so cross-check a recovered item
+count against the masthead and the archive. The tdd.cat front page was 107,882 characters again on
+2026-12-04 and the first 100,000 covered 20 of 65 headlines.
 
-**Daily Diff procedure — THE DATED URL IS UNRELIABLE IN BOTH DIRECTIONS AND THE ARCHIVE IS THE
-ARBITER.** On 2026-12-03, `https://tdd.cat/2026-12-03/` returned `client_error` (not yet published),
-the front page served the **2026-12-01** edition (61 stories, already covered), and
-`https://tdd.cat/2026-12-02/` fetched fine with **65 stories** — i.e. the front page was STALE by a
-day while a dated URL that had failed the day before now worked. Procedure, now settled: try
-`/{today}/`, then the front page, then **`/archive/`, which lists the newest editions with their
-story counts and is the cheapest way to learn what exists**; take the maximum fetchable UNCOVERED
-edition. **Editions covered to date: 11-08 through 12-02 inclusive.** 12-03 onward are uncovered;
-retry 12-03 first. The remaining unspent single items are from the 2026-11-06 edition (two) and the
-2026-11-18 edition (two).
+**Daily Diff procedure — THE DATED URL FOR THE CURRENT DAY HAS NOW FAILED TWO DAYS RUNNING.** On
+2026-12-04, `https://tdd.cat/2026-12-04/` AND `https://tdd.cat/2026-12-03/` both returned
+`client_error`, the front page served **2026-12-02** (65 stories), and `/archive/` listed 2026-12-02
+as its newest of 157 editions. So there was **nothing new to cover** and the digest says exactly
+that, with the four attempts tabulated, and then goes deep on an UNSPENT item from the newest
+available edition under an explicit "not today's edition" heading. Procedure, now settled and twice
+confirmed: try `/{today}/`, then `/{yesterday}/`, then the front page, then **`/archive/`, which
+lists dates WITH story counts and is the cheapest way to learn what exists**; take the maximum
+fetchable UNCOVERED edition, and if there is none, say so and spend an unspent item.
+**Editions covered to date: 11-08 through 12-02 inclusive.** 12-03 and 12-04 are both uncovered
+because neither published; **retry 12-03 first, then 12-04.** Remaining unspent single items: two
+from the 2026-11-06 edition, two from 2026-11-18, and now five named at the end of the 2026-12-04
+digest from the 12-02 edition (brooker, kcsrk, unum/usearch, anthropic, zalando, dashbit).
 
 **A thin page is as dead an end as a JS-only one — pick a different deep-dive item.** Precedent now
-covers three failure modes: a client-rendered page (2026-11-28), a paywalled DOI (same), and a
-content-free product announcement (2026-12-02). **When a page will not yield a mechanism, read the
-code it describes.** 2026-12-03's deep dive (warpspec, TLA+ model checking on a GPU) was the
-opposite problem and worth noting as the good case: the post discloses its own scope mismatch (a
-4,600x figure comparing TLC's TOTAL runtime against GPU SEARCH time), so **say so in the digest
-rather than repeating the headline number unqualified**. The run also analysed a second item
-(yusufaytas, PostgreSQL -> Cassandra) that contains no measurements at all, and the digest says that
-explicitly instead of inventing significance.
+covers four failure modes: a client-rendered page (2026-11-28), a paywalled DOI (same), a
+content-free product announcement (2026-12-02), and **a post whose headline misattributes its own
+result (2026-12-04: circleback's "moving off pgvector" turns out to be "we had 1.7 TB and NO vector
+index", which the post states plainly in one sentence and the headline does not carry).** The rule
+that keeps working: **quote the post's own disclosing sentence and let it do the work**, rather than
+either repeating the headline or editorialising. Also: when a post's claim contradicts a mechanism
+this track has already read (circleback said big scans evicted their app's memory; `BAS_BULKREAD`
+exists precisely to stop that, lesson 09), **say it is a hypothesis and that you did not verify it
+against their system.** Do not promote it to a correction.
 
 **Mermaid.** Render every diagram with `mmdc` before pushing, then inspect the rendered SVG: grep
 for a literal backslash-n (must be zero) and read the node labels back out of the `nodeLabel`
-spans. **The label extraction needs `re.S` and inner-tag stripping** — labels contain `<br/>`-split
-child spans, so a naive `<span class="nodeLabel">[^<]*</span>` grep returns nothing and looks like a
-render failure; replace inner tags with `|` and `html.unescape` the result. All three of
-2026-12-03's diagrams passed first time. Accumulated rules: quote every node label containing
-parentheses, commas, `->`, `|`, `|=` or angle brackets; **do not use numeric HTML entities such as
-`&#40;`** — they render as literal `&(` (2026-11-27); use named entities `&lt;`, `&gt;`, `&amp;`
-(verified again 2026-12-03 with `snapshot-&gt;suboverflowed`, `X &lt; snapshot-&gt;xmin` and
-`state &lt; 64 bits`); never escape a quote inside a label, drop the inner quotes instead; a
-semicolon inside a `sequenceDiagram` message is a statement separator, so use a comma; `<br/>`
-works in edge and node labels; quoted edge labels on a decision node render fine; `direction TB`
-inside a `subgraph` works, including inside an outer flowchart, and lesson 16 used three subgraphs
-across two diagrams with no trouble.
+spans. **The label extraction needs inner-tag stripping** — labels contain `<br/>`-split child
+spans, so a naive `<span class="nodeLabel">[^<]*</span>` grep returns nothing and looks like a
+render failure; the regex that works is
+`class="nodeLabel"[^>]*>(.*?)</(?:span|p)>` with `re.S`, then replace inner tags with `|` and
+`html.unescape`. All three of 2026-12-04's diagrams passed first time. Accumulated rules: quote
+every node label containing parentheses, commas, `->`, `|`, `|=` or angle brackets; **do not use
+numeric HTML entities such as `&#40;`** — they render as literal `&(` (2026-11-27); use named
+entities `&lt;`, `&gt;`, `&amp;` (verified again 2026-12-04 with `flagword &gt;&gt; bshift`,
+`&amp; 0xFF` and `oldestMultiXactId &lt;= multi &lt; nextMXact`); never escape a quote inside a
+label, drop the inner quotes instead; a semicolon inside a `sequenceDiagram` message is a statement
+separator, so use a comma; `<br/>` works in edge and node labels; quoted edge labels on a decision
+node render fine; `direction TB` inside a `subgraph` works, including nested, and lesson 17 used
+five subgraphs across three diagrams with no trouble — including a byte-layout diagram built
+entirely out of chained nodes inside subgraphs, which is a pattern worth reusing for on-disk formats.
 
 **MEASURING: THE TRAPS, CUMULATIVE.** (1) In a multi-session `psql` harness the end-of-result marker
 MUST be `\echo <marker>`, never `select '<marker>'` — a SELECT marker deadlocks the first time any
-statement errors inside a transaction block. **(1b) NEW 2026-12-03 AND IT REPLACES THE WHOLE MARKER
-PROBLEM: do not build a FIFO harness at all.** Put the holding session's script in a file ending
-`select pg_sleep(N); rollback;`, run it with `psql -f ... &`, `sleep 4`, then run the measuring
-session in the foreground and `wait`. Five of lesson 16's seven experiments used this and none of
-the multi-session traps applied. (2) A killed harness leaves `psql` children holding open
+statement errors inside a transaction block. **(1b) DO NOT BUILD A FIFO HARNESS AT ALL.** Put each
+holding session's script in a file ending `select pg_sleep(N); rollback;`, run it with
+`psql -f ... &`, `sleep` past the stagger, then run the measuring session in the foreground and
+`wait`. **Lesson 17 scaled this to TWENTY concurrent holders** by giving holder *i* a leading
+`select pg_sleep((i-1)*0.5)` so the lock order is deterministic; it worked first time and is the
+pattern for any N-session experiment. (2) A killed harness leaves `psql` children holding open
 transactions and the next run's `DROP TABLE` blocks forever on AccessExclusiveLock; always start
 with `pkill -f "psql -At"` plus `select pg_terminate_backend(pid) from pg_stat_activity where
 backend_type='client backend' and pid <> pg_backend_pid()`. (3) `pg_stat_*` deltas around a single
 statement read as ZERO unless you wait — `pgstat_report_stat` bails out below
-`PGSTAT_MIN_INTERVAL` = 1000 ms (pgstat.c:121); use `sleep 1.6` + `pg_stat_clear_snapshot()` +
-`stats_fetch_consistency = none`. **This applies to `pg_stat_slru` too and lesson 16 relied on it.**
-(4) Read `pg_stat_activity.backend_xmin`/`backend_xid` for a session FROM A DIFFERENT SESSION.
-(5) Prefer `EXPLAIN (ANALYZE, BUFFERS)` over `pg_stat_*` wherever it will do — **but NOT for SLRU
-work: `pgBufferUsage` does not cover SLRU at all**, so `pg_stat_slru` plus trap (3) is the only
-route (lesson 16). (6) `dirtied` in `EXPLAIN (BUFFERS)` UNDERCOUNTS hint-bit activity; read the
-bytes, not the counter. (7) `pg_walinspect` needs a FLUSHED LSN range and a FRESH table per
-measurement. **(8) NEW 2026-12-03: `latestCompletedXid` will eat your experiment.** Anything that
-depends on a reader examining another backend's in-progress xid needs an **unrelated third-session
-commit ("the bump") after that xid is assigned**, or `XidInMVCCSnapshot`'s `xid >= xmax` test (and
-`TransactionIdIsInProgress`'s equivalent at `procarray.c` L1475) answers first and the effect
-vanishes entirely. Lesson 14 found this as snapshot "skip rule 3"; it bit again here and the
-measurement reads as a flat zero, which looks like the mechanism not existing. **(9) NEW: to read
-an uncommitted xid from ANOTHER session, use `pageinspect`:**
-`select t_xmin from heap_page_items(get_raw_page('t',0))` bypasses MVCC entirely. This is how
-lesson 16 learned a held-open subxid's value without any side channel, and it is far simpler than
-`backend_xid` (which only ever reports the TOP-level xid — `pg_current_xact_id()` likewise, see
-`xid8funcs.c` L366-L399). **(10) NEW: a row's `xmin` system column IS the subxid that inserted it**,
-which is the cheapest way to enumerate a savepoint chain's xids from inside the session.
-**(11) NEW: `pg_visible_in_snapshot` IS WRONG FOR SUBXIDS BY DESIGN** — the SQL `pg_snapshot` type
-has no `subxip` field (`xid8funcs.c` L60-L75), so it reports a running subtransaction as finished.
-Documented in `func.sgml` in three places. Use `pg_xact_status` for anything that might be a subxid.
+`PGSTAT_MIN_INTERVAL` = 1000 ms (pgstat.c:121); use `sleep ~2` + `stats_fetch_consistency = none`.
+**(3b) NEW 2026-12-04 AND IT WILL COST YOU AN EXPERIMENT: a backend INSIDE a transaction never
+idles long enough to flush its pending stats**, so you CANNOT read a `pg_stat_slru` delta between
+two statements of the same transaction, from any session. Run each configuration as its own
+transaction and read the counter after COMMIT. (4) Read `pg_stat_activity.backend_xmin`/
+`backend_xid` for a session FROM A DIFFERENT SESSION. (5) Prefer `EXPLAIN (ANALYZE, BUFFERS)` where
+it will do — **but NOT for SLRU work: `pgBufferUsage` does not cover SLRU at all.** (6) `dirtied`
+in `EXPLAIN (BUFFERS)` UNDERCOUNTS hint-bit activity; read the bytes, not the counter.
+(7) `pg_walinspect` needs a FLUSHED LSN range and a FRESH table per measurement. (8)
+`latestCompletedXid` will eat your experiment: anything depending on a reader examining another
+backend's in-progress xid needs an unrelated third-session commit ("the bump") after that xid is
+assigned, or `XidInMVCCSnapshot`'s `xid >= xmax` test answers first and the effect vanishes.
+(9) To read an uncommitted xid from ANOTHER session use `pageinspect`:
+`select t_xmin from heap_page_items(get_raw_page('t',0))` bypasses MVCC entirely. (10) A row's
+`xmin` system column IS the subxid that inserted it. (11) `pg_visible_in_snapshot` IS WRONG FOR
+SUBXIDS BY DESIGN — the SQL `pg_snapshot` type has no `subxip` field (`xid8funcs.c` L60-L75); use
+`pg_xact_status`. **(12) NEW 2026-12-04: `mxid_age(0)` returns `INT_MAX`, not an error**
+(`xid.c` L124-L125), so a sampled `mxid_age` of 2147483647 means VACUUM already cleared the xmax
+you were reading, NOT that the age is huge. **(13) NEW: `EXECUTE 'savepoint s1'` inside PL/pgSQL
+fails with `EXECUTE of transaction commands is not implemented`** — generate the SAVEPOINT
+statements into a `.sql` file with a shell loop instead. **(14) NEW AND IT SILENTLY PRODUCES
+NOTHING: re-locking a row at an EQUAL-OR-WEAKER strength from a sibling subtransaction creates NO
+multixact and consumes NO xid**, because of `heap_lock_tuple`'s `first_time` self-lock
+short-circuit (heapam.c L4466-L4530). To build a multi from one transaction every lock must be a
+genuine UPGRADE. (15) `count(distinct t_xmax)` fails with `could not identify an ordering operator
+for type xid`; cast to text or use `::text::xid` round trips.
 
 ## Syllabus
 
@@ -297,7 +325,7 @@ Documented in `func.sgml` in three places. Use `pg_xact_status` for anything tha
 - [x] 14 — Snapshots: `SnapshotData`'s `xmin`/`xmax`/`xip`, and `HeapTupleSatisfiesMVCC`'s decision order
 - [x] 15 — Hint bits: why the first read after a commit writes, and what that costs
 - [x] 16 — Subtransactions: `pg_subtrans`, the subxid cache, and combo CIDs
-- [ ] 17 — MultiXacts: `pg_multixact`'s offsets and members, member flags, and multixact freezing
+- [x] 17 — MultiXacts: `pg_multixact`'s offsets and members, member flags, and multixact freezing
 - [ ] 18 — Freezing and wraparound: `relfrozenxid`, `datfrozenxid`, and the anti-wraparound VACUUM
 - [ ] 19 — VACUUM: the two heap passes, the dead-TID store, and index bulk deletion
 
@@ -380,113 +408,19 @@ offset page*8192+byteno, and the plpgsql PROCEDURE-with-COMMIT xid burner, re-us
 134,318 xids/s). Its still-open item -- construct a persisted 0x03 SUB_COMMITTED on disk -- is
 carried in lesson 16's note below and is now three lessons old.
 
--- LESSON 14 (2026-12-01) AS TAUGHT ------------------------------------------------------------
-Document: 2026/12/2026-12-01-postgres-snapshots-mvcc-visibility/README.md (single README, 64 KB,
-not split -- SnapshotData, GetSnapshotData, XidInMVCCSnapshot and HeapTupleSatisfiesMVCC are one
-vertical slice: the decision ladder is unreadable without the struct, and the struct is pointless
-without the ladder. Three Mermaid diagrams: the GetSnapshotData loop with its four skip rules, the
-XidInMVCCSnapshot three-step test with both the overflow and the recovery branches, and the full
-HeapTupleSatisfiesMVCC ladder).
-
-SOURCE PROVENANCE: `apt-get source postgresql-16` for the sixth run in a row, 16.15-0ubuntu0.24.04.1,
-the same build the cluster runs. THE CLUSTER WAS ALREADY INSTALLED AND MERELY DOWN -- see the note
-above, it saves minutes. deb-src re-enable: the grep-guarded sed is a NO-OP (the stanza comment
-contains "deb-src"); edit lines 32 and 40 of /etc/apt/sources.list.d/ubuntu.sources by number.
-PATCH CHECK DONE PER FILE, SERIES STILL 14, and it touches none of this lesson's files. Then
-FOURTEEN files blob-verified equal to upstream REL_16_15 = 7d3e000c5961a544302072058a1184e9a588837b
-across EIGHT directory listings: procarray.c c81c32d0 (5263 lines), snapmgr.c 681ca822 (2381),
-heapam_visibility.c a7160013 (1790), xid8funcs.c 09500e63 (528), subtrans.c 62bb6101 (391),
-varsup.c 334adac0 (678), transam/README 6de23787 (913), postinit.c 35aa077a (1322),
-snapshot.h 583a667a (219), snapmgr.h 980d37a1 (181), transam.h f5af6d30 (375),
-proc.h e16ab4a2 (466), procarray.h d8cae3ce (99), pg_lfind.h 59aa8245 (130). snapshot.h was ALSO
-fetched directly through get_file_contents and its reported blob SHA agreed with the locally
-computed one -- that is the control on the whole method and it is worth repeating once per track.
-
-AS TAUGHT, section by section:
-(1) SnapshotData field by field, with the naming trap (snapshot xmin/xmax are NOT tuple
-    t_xmin/t_xmax) called out once, and the file's own TODO at snapshot.h:135-137 proposing a
-    NodeTag split. All seven SnapshotType values named with their contracts.
-(2) GetSnapshotData: the once-per-backend plain malloc (NOT palloc -- the arrays outlive every
-    memory context because CurrentSnapshotData is a file-scope static); GetMaxSnapshotXidCount =
-    maxProcs and GetMaxSnapshotSubxidCount = (64+1)*maxProcs; MaxBackends from postinit.c:567-568;
-    xmax = latestCompletedXid + 1 with the transam/README:246-294 argument quoted (the formal
-    requirement, then the STRONGER rule actually enforced, then the read-only exemption); the loop
-    and its FOUR skip rules in order; UINT32_ACCESS_ONCE; the subxid memcpy with its pg_read_barrier
-    pairing lesson 13's write barrier; MyProc->xmin published INSIDE the lock.
-(3) The recovery shape in one paragraph, FROM COMMENTS ONLY, explicitly flagged as unmeasured --
-    all xids into subxip, xip left empty, lastOverflowedXid. NEEDS A STANDBY; deferred to lesson 26.
-(4) GetSnapshotDataReuse and snapXactCompletionCount: the one-uint64 test, why it is sufficient
-    (ProcArrayLock held => running set cannot change; count bumped under exclusive lock), and the
-    resolution problem -- the counter is CLUSTER-GLOBAL, so one commit anywhere invalidates every
-    cached snapshot everywhere.
-(5) XidInMVCCSnapshot (which lives in snapmgr.c:2287, NOT heapam_visibility.c -- declared in
-    snapmgr.h:167) and its three-step test; pg_lfind32's four-register SIMD block with the "~40%
-    faster than two registers" comment; then the division of labour made measurable via
-    pg_visible_in_snapshot (= is_visible_fxid, xid8funcs.c:226-254, THREE INTEGER COMPARISONS AND
-    NO CLOG ACCESS AT ALL) against pg_xact_status; then the full HeapTupleSatisfiesMVCC ladder with
-    the polarity inversion between the t_xmin and t_xmax sides spelled out.
-(6) GetTransactionSnapshot's RC-vs-RR policy including the CopySnapshot and the RegisteredSnapshots
-    pairing heap ordered by xmin; SnapshotResetXmin line by line.
-(7) Costs: the 32,208-byte malloc, the suboverflow cliff, and the "rest of the bill".
-
-MEASUREMENTS THAT REPRODUCED (all on the pre-installed 16/main cluster, table pg14_snap):
- - xmax == latestCompletedXid + 1 exactly: A commits xid 1244, B's next snapshot is `1245:1245:`.
- - SKIP RULE 3 IS THE ONE YOU HIT FIRST ON A QUIET CLUSTER. An open writer whose xid EQUALS xmax
-   appears NOWHERE in the snapshot (xcnt 0) and is still correctly invisible. One unrelated commit
-   later the identical open transaction materialises into xip: `1245:1245:` -> `1245:1247:1245`.
-   With three open writers: `1245:1250:1245,1247,1248`. THIS IS THE SINGLE BEST DEMONSTRATION IN
-   THE LESSON and it took three tries to construct, because the obvious experiment (open a
-   transaction, look at another session's snapshot) lands on the skip rule and looks like a bug.
- - The two oracles disagreeing, both directions: an xid at xmax reads `committed` from
-   pg_xact_status and `f` from pg_visible_in_snapshot against a frozen RR snapshot; an ABORTED xid
-   below xmin reads `aborted` and `t`. `t` means FINISHED, not "rows visible".
- - MyProc->xmin lifetime via pg_stat_activity.backend_xmin, READ FROM A THIRD BACKEND: not in a
-   transaction NULL; RC idle-in-xact **NULL**; RR idle-in-xact the horizon; after COMMIT NULL;
-   RC WITH AN OPEN CURSOR the horizon; after CLOSE NULL. The cursor row is the operationally
-   useful one -- an unclosed cursor in an idle RC session pins the horizon as hard as RR does.
- - THE SUBXID CLIFF, THE BEST NUMBER OF THE RUN: identical `select count(*)` over 1069 rows, all
-   invisible either way. Unoverflowed snapshot: **0** Subtrans blks_hit. Overflowed (69 nested
-   SAVEPOINTs, cap is 64): **69,984** blks_hit, repeatable, 0 blks_read, control `select 1` = 0.
-   69,984 / 1069 = **65.5 SLRU page lookups per tuple** -- i.e. the per-tuple cost is the
-   SUBTRANSACTION NESTING DEPTH, not a constant, because un-RELEASEd SAVEPOINTs nest and
-   SubTransGetTopmostTransaction walks one SLRU lookup per level. The `bump()` (an unrelated
-   commit, to push latestCompletedXid past the subxids) is REQUIRED -- without it skip rule 3
-   discharges the subxids for free and the whole effect disappears.
- - Allocation arithmetic from this cluster's GUCs: MaxBackends 122, xip 488 B, subxip 31,720 B,
-   32,208 B per SnapshotData, 98% of it subxip that is empty in almost every real workload.
-
-WHAT WAS CHECKED AND FOUND NOT TO BE AS A SECONDARY SOURCE SAID: jnidzwetzki's 2024 snapshots post
-says the REPEATABLE READ snapshot is taken "when the transaction starts"; interdb §5.5 says at the
-first SQL command. The CODE settles it -- GetTransactionSnapshot is driven by FirstSnapshotSet and
-BEGIN calls nothing -- and E5's first row demonstrates it (BEGIN alone leaves backend_xmin NULL).
-interdb is right. Both pages were fetched this run and both are cited.
-
-ONE THING FOUND IN SOMEONE ELSE'S CODE, reported in the digest without an impact claim:
-S3FIFO.c's insert path ends with `obj->S3FIFO.freq == 0;` -- a COMPARISON, not an assignment. A
-no-op as written. Whether it matters depends on whether the FIFO insert path zeroes the metadata,
-which was NOT verified, and the digest says so.
-
-STILL OPEN AFTER LESSON 14:
-(1) GetSnapshotDataReuse's hit rate is invisible -- no counter. Needs gdb or a patched build.
-(2) Subxid-cache overflow has NO counter anywhere (varsup.c:249 sets the flag and counts nothing),
-    and neither does SubTransGetTopmostTransaction. **This is the SIXTH instance of the same
-    accounting gap in this track** (09 GetVictimBuffer retries, 10 skipped cleanup locks, 11 wasted
-    DeadLockChecks, 12 multixact expansion, 13 declined group clog update, 14 this). SIX IS A
-    PATCH and the accumulated case is now strong enough to write; it is the best contribution
-    candidate the PostgreSQL track has produced.
-(3) The standby snapshot shape (§3) is entirely unmeasured. Needs a streaming replica -> lesson 26.
-(4) pg_visible_in_snapshot's bsearch threshold of 30 needs 31 concurrent writers below xmax to
-    cross; nobody appears to have benchmarked it against pg_lfind32 at that size.
-(5) Carried from lesson 13, still open: construct a persisted 0x03 SUB_COMMITTED on disk; build the
-    truncating-VACUUM case that makes VACUUM consume an xid; instrument the group clog update.
-(6) Carried from lesson 12, still open: quantify FOR KEY SHARE starvation against arrival rate;
-    reach skip_tuple_lock.
-(7) Carried from lesson 11, still open: confirm the lock partition assignment is content-addressed
-    (needs a compiled probe calling LockTagHashCode); force a genuine DS_SOFT_DEADLOCK; measure
-    FastPathTransferRelationLocks vs max_connections.
-
-Throwaway tables left by this run: pg14_snap only, in the default database. Lesson 15 should use
-pg15_*.
+-- LESSON 14 (2026-12-01) NOTE ARCHIVED ON 2026-12-04 -------------------------------------------
+Lesson 14's full "AS TAUGHT" note was rotated out by the lesson 17 run to keep this block at the
+three most recent lessons. It is preserved verbatim in this file's git history: read TRACK.md at
+commit a6918e7ed6d81fb4c7d49d56b591b20f6ee28cab, blob c37ef50f0d1907b6dcbf5cdd986fcfcbf553db8c
+(58,208 bytes, 745 lines), lines 383-489. See TRACK-ARCHIVE.md, row "PG 14". Its durable findings
+are carried forward above and in lessons 15-17's notes: xmax == latestCompletedXid + 1 exactly;
+SNAPSHOT SKIP RULE 3 (an open writer whose xid EQUALS xmax appears nowhere in the snapshot and
+needs an unrelated "bump" commit to materialise) which is now trap (8); the subxid cliff at 65.5
+SLRU lookups per tuple which lesson 16 refined into the exact D+1 law; MyProc->xmin's lifetime
+including that an unclosed cursor in an idle READ COMMITTED session pins the horizon as hard as
+REPEATABLE READ does; and the 32,208-byte SnapshotData of which 98% is an almost-always-empty
+subxip array. Its still-open items (GetSnapshotDataReuse's invisible hit rate;
+pg_visible_in_snapshot's bsearch threshold of 30) are carried in lesson 16's note below.
 
 -- LESSON 15 (2026-12-02) AS TAUGHT ------------------------------------------------------------
 Document: 2026/12/2026-12-02-postgres-hint-bits/README.md (single README, 48.7 KB, not split --
@@ -687,6 +621,142 @@ STILL OPEN AFTER LESSON 16:
 Throwaway tables left by this run, all in the default database: pg16_e1, pg16_e2, pg16_e2_probe,
 pg16_e3_60, pg16_e3_70, pg16_e3_140, pg16_e3_210, pg16_e4, pg16_e4b, pg16_e5, pg16_e6, plus the
 procedures pg13_burn and pg16_burn. Lesson 17 should use pg17_*.
+
+-- LESSON 17 (2026-12-04) AS TAUGHT ------------------------------------------------------------
+Document: 2026/12/2026-12-04-postgres-multixacts-members-freezing/README.md (single README,
+54.7 KB, not split -- the two SLRUs, the member flags, expansion and freezing are one vertical
+slice: the quadratic member cost is unarguable only once the group layout, the 256-entry cache and
+FreezeMultiXactId are all in view). Daily Diff 9.4 KB. Two Mermaid diagrams: the members-page
+20-byte group layout with the address arithmetic beside it, and the full resolution path from
+t_xmax down through the local cache and both SLRUs. Read the operational detail at the top of this
+file first; this block is the index to it.
+
+SOURCE PROVENANCE: `apt-get source postgresql-16` 16.15-0ubuntu0.24.04.1, eleventh run in a row,
+same build the cluster runs. Series STILL 14, unchanged since 2026-11-28, and touches NONE of this
+lesson's files. ELEVEN files byte-verified equal to upstream REL_16_15 =
+7d3e000c5961a544302072058a1184e9a588837b across FOUR directory listings (access/transam,
+access/heap, include/access, commands): multixact.c 0778a7c9 (3601 lines), multixact.h 246f757f
+(165), README.tuplock 16f7d78b (233), heapam.c b2516535 (10793), heapam_visibility.c a7160013,
+htup_details.h e01f4f35, slru.c 71ac70fb, slru.h a8a424d9, vacuum.c 3185062b, vacuumlazy.c
+9fa88960, heapam.h edf8ec69. Also subtrans.c 62bb6101 and clog.c 4a431d58 for the
+SimpleLruReadPage_ReadOnly comparison. Read IN FULL: multixact.h. Read in part (the entry's Sources table has the
+exact ranges): multixact.c 1-68 / 109-180 / 315-325 / 400-565 / 877-1072 / 1180-1260 / 1364-1596 /
+1630-1762 / 2352-2420 / 2646 / 2896-2897 / 3524-3583; heapam.c 149-245 / 4455-4530 / 5129-5290 /
+6532-6830 / 7004-7100 / 7533-7690; heapam_visibility.c 1008-1110; htup_details.h 190-280;
+vacuum.c 392 + 1146 + 1212-1218; README.tuplock 1-30 / 76-153; xid.c 119-128.
+
+*** EVERY NUMBER IS MEASURED. *** PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1), x86_64,
+Linux 6.18, ext4, 2 vCPU / 8 GB RAM. block_size 8192, shared_buffers 128 MB, data_checksums off,
+wal_log_hints off, synchronous_commit on, autovacuum_multixact_freeze_max_age 400000000,
+vacuum_multixact_freeze_min_age 5000000. pageinspect + pg_walinspect. Six experiments; the
+twenty-concurrent-holder pattern is trap (1b) at the top of this file and is the reusable
+process result of the run.
+
+AS TAUGHT, section by section:
+(1) WHY TWO SLRUs -- lesson 16's open question, answered: a multixact is a VARIABLE-LENGTH array,
+    so the offsets file is a prefix sum. Quoted the rejected one-file alternative (L19-L25), the
+    "unlike subtrans.c, we have to preserve state across crashes" line (L43-L49) with
+    README.tuplock L101-L105's reason (a multi may contain an UPDATE), and the deliberately
+    INVERTED WAL rule (L27-L41). Comparison table against pg_xact and pg_subtrans.
+(2) THE BYTE LAYOUT, exactly: 2048 offsets/page, 65,536 mxids per 262,144-byte segment; the 20-byte
+    member group, 409 groups and 1636 members per page, 12 bytes abandoned, all four address
+    macros. A member gets a WHOLE BYTE (MXACT_MEMBER_BITS_PER_XACT 8) of which only 0x00-0x05 is
+    used, bought for an aligned uint32 flag-word write.
+(3) THE MEMBER FLAGS ARE THE ENUM, and readers never read them: the six statuses,
+    ISUPDATE_from_mxstatus as one comparison, the LOSSY reverse map MultiXactStatusLock[],
+    GetMultiXactIdHintBits reducing the array to four bits, and THE HINGE --
+    heapam_visibility.c L1082 short-circuits BEFORE L1085. Then the LW_EXCLUSIVE finding.
+(4) THE WRITE PATH: MultiXactIdExpand does not expand (L440-L443), which makes
+    MultiXactIdIsRunning's false permanent; its three steps including the dead-member filter whose
+    comment says freezing depends on it. Then the quadratic law, mXactCacheGetBySet as the
+    counterweight, the 256-entry cliff.
+(5) FREEZING: five FRM_* verdicts, the five-step ladder, the proof that cutoffs->OldestMxact
+    (vacuum.c L1146) and NOT MultiXactCutoff decides the common case, the two measured laws, and
+    the TWO separate 32-bit wraparound axes.
+
+MEASUREMENTS THAT REPRODUCED:
+ - E1 THE BEST ONE FOR UNDERSTANDING: two FOR SHARE lockers then a FOR KEY SHARE on a virgin
+   cluster. t_xmax went 745 (plain xid, infomask 0x03d2) -> 1 (0x13d2, +HEAP_XMAX_IS_MULTI) -> 2.
+   Offsets entries 0..4 read 0,1,3,6,0 off disk: entry 0 reserved, nmembers(1)=3-1=2,
+   nmembers(2)=6-3=3, entry 4 STILL 0 so the lookahead is EXACTLY ONE. Members group 0 =
+   `00 01 01 01 | 00000000 | e9020000 | ea020000 | e9020000` -- slot 0 is the RESERVED slot with
+   xid 0 and status 0, exactly as GetNewMultiXactId L1222-L1229 and GetMultiXactIdMembers
+   L1573-L1580 describe. Both segment files were exactly 8192 bytes.
+ - E2 ALL SIX STATUSES FROM ONE TRANSACTION, legal per README.tuplock L89-L94: five escalating
+   savepoint locks plus an UPDATE gave mxid 6 = {752:0x00, 753:0x01, 754:0x02, 755:0x03, 756:0x04}
+   and a second row gave mxid 7 = {757:0x00, 758:0x05}, with the on-disk status BYTES matching
+   pg_get_multixact_members member for member. offsets 6/8/11/15/20/22 -> sizes 2,3,4,5,2.
+   TWO UNPLANNED FINDINGS: (a) the new HOT version's t_xmax was a REUSED mxid 5 (the lockers-only
+   subset) -- a measured mXactCacheGetBySet hit on the SET lookup; (b) the first attempt produced
+   NO multixact at all because equal-or-weaker re-locks hit heap_lock_tuple's first_time
+   short-circuit, which is ALSO how lesson 12's open item was closed: skip_tuple_lock = true at
+   heapam.c L4509 is reached when a sibling subxact UPGRADES inside an existing multi.
+ - E3 THE HEADLINE AND IT IS AN EXACT LAW: 20 real concurrent sessions, 0.5 s stagger, all FOR
+   SHARE on ONE row. next_multixact_id 8 -> 27 (19 = N-1) and next_multi_offset 22 -> 231
+   (209 = N(N+1)/2 - 1). Both exact. 1,045 bytes of member storage for one row.
+ - E4 THE 256-ENTRY CLIFF: 200 distinct mxids give blks_hit 200 at ONE pass and 200 at TWO passes
+   (second pass FREE). 400 give 400 / 800 / 1200 at 1 / 2 / 3 passes (every pass FULL price).
+   blks_read 0 in all five runs -- 400 mxids is one offsets page and 800 members is one members
+   page, so this is pure lock-and-scan traffic. Identical on MultiXactOffset and MultiXactMember.
+ - E6 THE BEST PAIR IN THE LESSON: 2,000 rows, every t_xmax a LIVE lock-only multi. Two full
+   sequential scans = 4,000 visibility checks = MultiXactOffset 0 / MultiXactMember 0 / Subtrans 0.
+   A plain VACUUM over the identical 25 pages = EXACTLY 1 and 1, because all 2,000 rows share one
+   mxid and the local cache served the other 1,999. Set against lesson 16's 105,500 Subtrans
+   lookups for 500 tuples, this is the same SLRU primitive with the opposite cost model.
+ - E5 THE PINNING LAW: with two lockers LIVE, both `VACUUM` and `VACUUM (FREEZE)` left relminmxid
+   at 628 and t_xmax at 628/0x13d2 untouched (FRM_NOOP). Once the lockers were gone a PLAIN
+   `VACUUM` set t_xmax to 0 with HEAP_XMAX_INVALID and advanced relminmxid to 629. Also: two
+   transactions locking 2,000 rows consumed ONE mxid (627 -> 628) and TWO member slots.
+ - E4 TIMING, A DELIBERATE NEGATIVE: 400 mxids took 1.394 / 0.914 / 1.014 ms per pass and 200 took
+   0.547 / 0.533 / 0.445 ms -- ~2.4 us per resolution EITHER WAY. At lesson 16's ~18 ns per SLRU
+   hit the 400 extra hits are 0.7% of the pass, so wall clock CANNOT see this cliff and the entry
+   says so instead of inventing a speedup.
+
+STILL OPEN AFTER LESSON 17:
+(1) *** THE CONTRIBUTION CANDIDATE IS NOW RIPE AND SHOULD BE WRITTEN BEFORE LESSON 20. *** The
+    missing-counter tally is NINE instances of one shape -- a cheap correct optimisation whose
+    failure is invisible in production: 09 GetVictimBuffer retries, 10 skipped cleanup locks,
+    11 wasted DeadLockChecks, 12 multixact expansion, 13 declined group clog update,
+    14 GetSnapshotDataReuse hits, 15 declined hint bits, 16 subxid overflow, and NOW 17 --
+    NEITHER mXactCache hit rate (by id or by set) has a counter, and neither does the eviction.
+    The subxid case remains the strongest single example because procarray.c L312-L347's
+    instrumentation already exists behind #ifdef XIDCACHE_DEBUG, which no distribution ships; the
+    multixact case is the strongest OPERATIONAL example because the 256-entry cliff is a hard
+    discontinuity that no view exposes.
+(2) THE CONCURRENCY SHAPE OF THE TWO MULTIXACT SLRU LOCKS IS ENTIRELY UNMEASURED and it is the
+    number operators actually need. Everything in lesson 17 was single-threaded. N backends each
+    resolving distinct mxids in a loop, N = 1..32, find where aggregate throughput stops rising.
+    Borodin's 2020 pgsql-hackers thread reports 80% MultiXactOffsetLock / 20% IO DataFileRead from
+    a real production cluster and that raising NUM_MXACTOFFSET_BUFFERS from 8 helped; reproducing
+    that on 2 vCPUs would make the case for a GUC or a per-page lock.
+(3) FRM_RETURN_IS_MULTI was NOT observed. Needs a multi straddling FreezeLimit with two or more
+    members worth keeping. -> lesson 18.
+(4) Does a RELEASEd savepoint's lock survive in the multixact? MultiXactIdExpand keeps members that
+    are TransactionIdIsInProgress, and a released subxid of a running transaction still answers
+    true. Predict: releasing does NOT shrink the member array. UNTESTED, and it pairs with lesson
+    16's open item (3) about PGPROC cache slots.
+(5) PL/pgSQL EXCEPTION blocks are internal subtransactions (transam/README L179-L186). A loop with
+    one per iteration taking an UPGRADED lock on one row should grow a multixact quadratically, and
+    is the most plausible accidental route to member-space exhaustion in real application code.
+    Untested from BOTH the subxid side (lesson 16) and the multixact side (now).
+(6) The ERROR: multixact "members" limit exceeded path (GetNewMultiXactId L1231-L1260,
+    OFFSET_WARN_SEGMENTS 20) has never been triggered; the quadratic law makes it reachable with
+    ~65,000 lockers on one row.
+(7) Carried from lesson 15, now THREE lessons old and lesson 18 OWNS it: the frozen-tuple exception
+    to buffer/README rule 4; FREEZE_PAGE's 227 bytes per page; why lesson 15's E5 fpi_size was 0.
+(8) Carried from lesson 13, FOUR lessons old: a persisted 0x03 SUB_COMMITTED on disk.
+(9) Carried from lesson 14: GetSnapshotDataReuse hit rate (needs gdb or a patched build);
+    pg_visible_in_snapshot's bsearch threshold of 30.
+(10) Carried from lesson 12: quantify FOR KEY SHARE starvation against arrival rate. NOTE that
+    lesson 12's OTHER open item -- reach skip_tuple_lock -- IS NOW CLOSED (E2, heapam.c L4509).
+(11) Carried from lesson 11: confirm the lock partition assignment is content-addressed (needs a
+    compiled probe calling LockTagHashCode); force a genuine DS_SOFT_DEADLOCK; measure
+    FastPathTransferRelationLocks vs max_connections.
+
+Throwaway tables left by this run, all in the default database: pg17_e1, pg17_e2, pg17_e3,
+pg17_e4, pg17_c200, pg17_c400, pg17_f, plus the le32() helper function. Harness scripts live in
+/var/tmp/pglab (NOT the scratchpad -- the postgres user cannot read it). Lesson 18 should use
+pg18_*.
 
 -->
 
