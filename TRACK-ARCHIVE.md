@@ -77,8 +77,30 @@ rather than exceptional.
 | **PG 12** | **PostgreSQL Internals** | commit `e3e8dd516c18012f8eb1b598335f4fca540cbb5d` (2026-12-02, the last commit before the nineteenth trim) | `d0efb83cb92b6bb2f536c989f3bef0c80d1e08cc` |
 | **PG 13** | **PostgreSQL Internals** | commit `16dbce10ae67524217d51284c608b306dca00899` (2026-12-02, the lesson 15 commit — the last before the twentieth trim) | `893083f959daf4f41fae6239538332e8b1bc2eea` |
 | **PG 14** | **PostgreSQL Internals** | commit `a6918e7ed6d81fb4c7d49d56b591b20f6ee28cab` (2026-12-03, the lesson 16 commit — the last before the twenty-first trim) | `c37ef50f0d1907b6dcbf5cdd986fcfcbf553db8c` |
+| **PG 15** | **PostgreSQL Internals** | commit `ad5b0903a85056b3761fd2716e070b9f129095cc` (2026-12-05, the last commit before the twenty-second trim) | `d2b23e73093b3015d3f347358d4a95ff33c6698c` |
 
 Notes on the rows:
+
+- The **PG 15** blob (64,387 bytes, 814 lines) contains the notes for PostgreSQL lessons 15, 16 and
+  17, with lesson 15's at lines 425-501 — hint bits end to end, from the `t_infomask` bit through
+  `MarkBufferDirtyHint` to `XLOG_FPI_FOR_HINT`. **All three items it reserved for lesson 18 were
+  discharged on 2026-12-05** and are written up in
+  `2026/12/2026-12-05-postgres-freezing-wraparound/README.md`: the frozen-tuple exception to
+  `buffer/README` rule 4 (why `0x0100` is a cache and `0x0300` is an assertion); what
+  `XLOG_HEAP2_FREEZE_PAGE`'s 227 bytes contain (one freeze plan and 81 offset numbers, reproduced
+  exactly as a prediction from the measured formula `53 + 12*nplans + 2*ntuples`); and why its E5
+  `fpi_size` was 0 (no `CHECKPOINT` intervened, so the pages had already been imaged in that
+  checkpoint cycle and `lazy_scan_prune`'s third disjunct never armed). Its still-open reservations
+  are `initdb --data-checksums` / torn-page DETECTION, the unmeasured standby claims (→ lesson 26),
+  and `GetRedoRecPtr` / `DELAY_CHKPT_START` / FPI volume (→ lesson 24). Its two reusable techniques
+  — arguing line numbers from a Debian patch's hunk header, and fetch-whole-file-and-hash for a file
+  too big to verify from a directory listing — are carried forward in `TRACK.md`'s `source-pin`.
+  **CORRECTION TO THE PG 14 ROW BELOW, established by the lesson 18 run:** the recovery-path hash
+  mismatch is NOT caused by a trailing newline. The saved tool-result JSON has **two** elements —
+  element 0 is the prefixed file content, element 1 is the raw JSON envelope — and joining both
+  doubles the file (129,990 bytes instead of 64,387). Take element 0 only, strip the
+  `[Resource from github at ...] ` prefix, write with `newline=''`, and the blob SHA matches with
+  the trailing newline intact. Verified on this very blob: `d2b23e73`, 64,387 bytes, first try.
 
 - The **PG 14** blob (58,208 bytes, 745 lines) contains the notes for PostgreSQL lessons 14, 15 and
   16, with lesson 14's at lines 383-489 — `SnapshotData` field by field, `GetSnapshotData`'s four
@@ -341,8 +363,8 @@ Notes on the rows:
   only their documents.
 
 After the 2026-10-19 run, `TRACK.md` describes a **new track — PostgreSQL Internals, 35 lessons** —
-and after the 2026-12-04 run its note block holds the notes for PostgreSQL lessons **15, 16 and
-17** plus the handover to lesson 18. Every SQLite note, and now PostgreSQL lessons 01–14's, lives
+and after the 2026-12-05 run its note block holds the notes for PostgreSQL lessons **16, 17 and
+18** plus the handover to lesson 19. Every SQLite note, and now PostgreSQL lessons 01–15's, lives
 in git history, indexed by the table above.
 
 **The 29-day pause changed nothing about this file's contract.** The PostgreSQL track was paused on
@@ -351,11 +373,22 @@ the fifteenth trim exactly as the procedure below requires — archive row first
 does not rotate the note block, so the `PG 08` row was the first archival in **30 days** and the
 block it trimmed had sat unchanged throughout. The sixteenth trim followed one day later, on
 2026-11-29, the seventeenth on 2026-11-30, the eighteenth on 2026-12-01, the nineteenth on
-2026-12-02, the twentieth on 2026-12-03 and the twenty-first on 2026-12-04; the cadence is back to
-one per run. **The twenty-first trim is the first one that did NOT shrink the file**: rotating
-lesson 14 out removed 107 lines, and lesson 17's own note plus a rewritten "Notes For The Next Run"
-section added more, taking `TRACK.md` from 58 KB to **64 KB**. Rotation alone no longer pays for a
-run's additions, so the next trim must cut the forward-looking section as well as rotate.
+2026-12-02, the twentieth on 2026-12-03, the twenty-first on 2026-12-04 and the twenty-second on
+2026-12-05; the cadence is back to one per run. **The twenty-first trim is the first one that did
+NOT shrink the file**: rotating lesson 14 out removed 107 lines, and lesson 17's own note plus a
+rewritten "Notes For The Next Run" section added more, taking `TRACK.md` from 58 KB to **64 KB**.
+Rotation alone no longer pays for a run's additions, so the next trim must cut the forward-looking
+section as well as rotate.
+
+**The twenty-second trim (2026-12-05) did both and STILL did not shrink the file**, which settles
+the question. It rotated lesson 15 out *and* cut "Notes For The Next Run" from 216 lines to ~105,
+and `TRACK.md` went 64,387 → ~68,300 bytes regardless. The arithmetic is simple and does not close:
+a rotated note is replaced by a ~1.5 KB stub, while each new AS TAUGHT note costs 9–12 KB. **So the
+twenty-third trim must change the policy, not just apply it.** Two options, and the second is
+better: (a) keep only the **two** most recent notes instead of three, or (b) cap an AS TAUGHT note
+at ~6 KB and let it be a pure index into the entry. Option (b) is preferable because the entries are
+permanent, indexed and far more readable than a note that restates them — which is the same argument
+the "What this file is not" section below already makes.
 
 ## Procedure for the next trim
 
@@ -416,5 +449,5 @@ track is likely to need, in increasing order of cost.
 It is not the record of what was taught. **The lesson documents are**, and they are indexed in the
 root [`README.md`](README.md). These notes are working memory between runs: a fresh session reads
 them to avoid re-teaching something or contradicting an earlier day. If you want to know what
-lesson 18 covered, read lesson 18; read its note only if you need to know what lesson 18 decided
+lesson 19 covered, read lesson 19; read its note only if you need to know what lesson 19 decided
 *not* to cover and why.
