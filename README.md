@@ -73,6 +73,23 @@ Every lesson is written to be *runnable*: it carries a hands-on exercise you can
   2026-11-06, two from 2026-11-18, and six named at the end of the 2026-12-04 digest from the
   12-02 edition.)
 
+  **2026-12-05 corrects the 2026-12-04 entry above, and the correction is the useful part.** That
+  run concluded that no 2026-12-03 or 2026-12-04 edition existed, because all four endpoints agreed
+  and `/archive/` named 2026-12-02 as its newest across 157 editions. On 2026-12-05 `/archive/`
+  lists **159 editions including 2026-12-03 (58 stories) and 2026-12-04 (68)**. They had not
+  published *at 09:00 IST*; they published later the same day. **So "nothing published" is a claim
+  no run is in a position to make at fire time, and no run should record it.** Record "not yet
+  published at fire time" and leave the edition uncovered — a later run will find it. This run took
+  the maximum fetchable *uncovered* edition, which was 2026-12-04, exactly as the standing rule
+  says; `/2026-12-05/` returned `client_error` as usual, and one fetch of `/archive/` settled what
+  existed before any further probing. **The cheap procedure is now: `/archive/` first, every run.**
+  (Editions covered to date: **2026-11-08 through 2026-12-02 inclusive, plus 2026-12-04**.
+  **2026-12-03 — 58 stories, fetchable — is uncovered and is the only gap in the range.** Unspent
+  single items: two from 2026-11-06, two from 2026-11-18, five from 12-02, and five named at the
+  end of the 2026-12-05 digest from the 12-04 edition.) **One new operational fact, and it is about
+  the tool rather than the site:** two `WebFetch` calls to the *same host* in one turn get one of
+  them `RATE_LIMIT_EXCEEDED`. Fetch one page per host per turn, or pair fetches across hosts.
+
   **2026-11-29: a sixth disagreement shape, and the front page carried the edition itself.** All
   three dated pages — `/2026-11-29/`, `/2026-11-28/`, `/2026-11-27/` — returned `client_error`, yet
   the **front page served the 2026-11-27 edition** at 41 stories while `/archive/` still named
@@ -122,19 +139,20 @@ Every lesson is written to be *runnable*: it carries a hands-on exercise you can
   | 2026-11-30 | The 2026-11-29 rule, one run after it was written: the front page served 2026-11-28 / 36 stories, `/archive/` named 2026-11-29 as *"Latest"* across 154 editions, and **`/2026-11-29/` served all 42 stories with HTTP 200** | **Try the archive's `Latest >` link before preferring the front page's own date.** The front-page preference applies only when the archive's advertised edition cannot be fetched; the maximum *fetchable* edition remains the rule, and the skipped-but-readable 2026-11-28 edition goes into the fallback pool (2026-11-22's sub-rule) |
   | 2026-12-02 | The direction of every front-page rule: `/2026-12-02/` **and** `/2026-12-01/` both returned `client_error` while the front page served **2026-12-01 / 61 stories** — newer than any dated URL would answer | **The front page is not a laggard either; the dated URL is unreliable in both directions.** Stop ranking endpoints: fetch the front page every run and take whichever edition is newest *and* uncovered, from whichever endpoint has it. The maximum-fetchable rule is unchanged — the front page is simply one of the things it maximises over, and can be the winner |
   | 2026-12-04 | Nothing — and that is the entry. All four endpoints **agreed** that 2026-12-02 was the newest edition in existence, and it was already covered, so for the first time there was no uncovered edition anywhere | **No rule changed.** The 2026-11-08 fallback was applied one step further out: state the gap with every endpoint and timestamp, then spend one item from the newest available edition under a heading that says it is not today's news. A run with nothing to cover should say so in a table, not reach for an older edition silently |
+  | 2026-12-05 | The 2026-12-04 entry's own conclusion: `/archive/` now lists 2026-12-03 (58 stories) and 2026-12-04 (68), both of which that run recorded as never published. They published *after* 09:00 IST | **A run cannot observe non-publication, only non-publication-yet.** Never write "no edition published"; write "not yet published at fire time" and leave it uncovered for a later run to pick up. And since `/archive/` is the one endpoint that lists dates *with* story counts, fetch it **first** every run — it costs one call and tells you what exists before any dated-URL probing. Separately: two `WebFetch` calls to one host in a single turn get one `RATE_LIMIT_EXCEEDED` |
 - **Tracks end with a capstone.** When every lesson is checked, that day's document is a capstone assembling the whole system end to end. The subject moves to *Completed Subjects* in `TRACK.md`, and a new track begins.
 - **Some tracks are reading sessions, not lessons.** A track whose `mode` is `contributor-reading` targets a codebase the reader intends to contribute to. Those entries do not explain the code; they point at the exact files to open at a pinned commit, give the minimum map needed to read them efficiently, pose questions whose answers are in the code, and list live upstream issues the reading touches. The other half of each entry is a **`## My Notes`** section written by the reader, and the next session opens by answering the open questions left there. An entry whose `My Notes` stays empty did not count, and the next run says so. **A track can change mode mid-flight**, and the JanusGraph track did on 2026-11-03: a reading-session track whose `My Notes` stays empty for several consecutive sessions is generating guides nobody reads, so the mode flips to `lesson` and the entries start answering their own questions. Entries keep whatever shape they shipped with; the mode only governs what comes next.
 
 ## Current Track
 
-**PostgreSQL Internals**: **Lesson 18 of 35** next · mode `lesson` · 17 shipped · [syllabus and
+**PostgreSQL Internals**: **Lesson 19 of 35** next · mode `lesson` · 18 shipped · [syllabus and
 progress &rarr;](TRACK.md)
 
 The track was paused on 2026-10-30 after lesson 10 so that JanusGraph could be the active subject.
 That track completed on 2026-11-26 and its capstone shipped on 2026-11-27, so PostgreSQL resumed at
 lesson 11 on 2026-11-28 after a 29-day gap. **Lesson 12 closed Part II on 2026-11-29, lesson 13
-opened Part III on 2026-11-30, and lessons 14, 15, 16 and 17 followed on 2026-12-01, 2026-12-02,
-2026-12-03 and 2026-12-04.**
+opened Part III on 2026-11-30, and lessons 14 through 18 followed one per day on 2026-12-01 to
+2026-12-05. Lesson 19, VACUUM itself, is the last item of Part III.**
 
 The source is **pinned in `TRACK.md`'s front matter**: Ubuntu source package `postgresql-16`
 16.15-0ubuntu0.24.04.1, re-fetched and checked per file. Lesson 12 introduced a stronger check than
@@ -142,8 +160,9 @@ reading the Debian patch series, and it is now the standard: **compute each loca
 SHA and compare it against upstream's, which a GitHub directory listing returns for free.** Lesson
 13 verified **eleven** files equal to upstream `REL_16_15` byte for byte across four directory
 listings, lesson 14 **fourteen** across eight, lesson 15 **eleven** more across five, lesson 16
-**twelve** across six, and lesson 17 **eleven** across four — which is why those entries' source
-links are permalinks to the exact bytes read rather than to a branch.
+**twelve** across six, lesson 17 **eleven** across four, and lesson 18 **thirteen** across seven —
+which is why those entries' source links are permalinks to the exact bytes read rather than to a
+branch.
 Lesson 15 added the two refinements the method still needed: for a file Debian *does* patch
 (`bufmgr.c`, 2 bytes apart), the cited line numbers are argued from the single patch hunk being
 line-count preserving and sitting past the code in question; and for a file too large to argue about
@@ -153,11 +172,13 @@ Lesson 17 added the cheap refinement in the other direction: the **listing** cou
 count, is what a run pays for, so grouping the files by directory before fetching got eleven files
 verified in four listings rather than six.
 
-**Next: lesson 18 — Freezing and wraparound: `relfrozenxid`, `datfrozenxid`, and the
-anti-wraparound VACUUM.** It is the sixth of **Part III — MVCC and transaction management**, a
-seven-lesson run to lesson 19. Lesson 17 already did the multixact half of freezing, so lesson 18
-inherits `FreezeMultiXactId` as settled ground and owns the xid half plus lesson 15's three
-open questions about what a `FREEZE_PAGE` record actually contains.
+**Next: lesson 19 — VACUUM: the two heap passes, the dead-TID store, and index bulk deletion.**
+It is the **last** item of **Part III — MVCC and transaction management**, a seven-lesson run that
+began on 2026-11-30; lesson 20 opens Part IV (Serializable Snapshot Isolation) and is a clean break.
+Lesson 18 reached VACUUM's wraparound failsafe from the outside and recorded what it switches *off*
+— index vacuuming, index cleanup, heap truncation, the buffer strategy ring and the cost delays —
+so lesson 19 arrives owning what those do when they are on, with a 20,000-row table already sitting
+there carrying 5,000 dead line pointers whose index entries were never cleaned up.
 
 The first seventeen lessons covered physical storage and the heap (the cluster on disk, the page,
 `HeapTupleHeaderData`, attribute storage and TOAST, the FSM, the VM, HOT updates and pruning, `smgr`
@@ -201,6 +222,32 @@ SLRU locks exclusively, every time, backed by eight buffers — the only hot SLR
 that does not try a shared lock first, which is why a production cluster can spend 80% of its wait
 time on one lock. Operationally the lesson's sharpest result is a negative one: **one live shared
 locker pins a table's `relminmxid` and `VACUUM (FREEZE)` cannot move it.**
+
+Lesson 18 then built the xid half of freezing beside it, and the first thing it settles is what
+"frozen" physically *is*: **two bits in `t_infomask`**, `HEAP_XMIN_COMMITTED | HEAP_XMIN_INVALID` =
+`0x0300`, a combination honest hint-bit setting can never produce. `t_xmin` itself is never
+rewritten — the same 743 reads out of the page before and after — which is why that one pair of bits
+is the single commit-status write `buffer/README` rule 4 exempts from its shared-lock licence: every
+other hint bit *caches* a `pg_xact` lookup, while `0x0300` *asserts that `pg_xact` need not exist*
+for that xid, and after `TruncateCLOG` the bit is the only record left. There are then **two
+cutoffs doing two different jobs**, and getting them backwards is the easy mistake: `OldestXmin` —
+the number `VACUUM VERBOSE` prints as `removable cutoff` — decides what *can* be frozen, while
+`FreezeLimit` only decides whether the page *must* be, and is always clamped to be no newer. The
+visible consequence is that one unchanged `VACUUM` has three behaviours: at age 2 it prepares freeze
+plans and **throws them away**, advancing `relfrozenxid` only to the oldest xmin physically on the
+page; past `vacuum_freeze_min_age` it freezes every page it visits while still being free to skip
+all-visible ones; and past `vacuum_freeze_table_age` it goes aggressive and may skip nothing. Both
+of those GUCs are silently clamped to `autovacuum_freeze_max_age / 2` and `× 0.95`. The write is
+exactly `53 + 12·nplans + 2·ntuples` bytes, verified at seven points — which identifies lesson 15's
+unexplained 227-byte `FREEZE_PAGE` record as one plan and 81 offset numbers — **unless a checkpoint
+happened recently, in which case the same record carries a full page image and costs ~8 KB**, and
+that same FPI is what decides whether an opportunistic freeze happens at all. Above the table the
+ladder is `relfrozenxid` → `datfrozenxid` → `oldestXid` → four shared-memory limits, with `pg_xact`
+truncated a whole 1,048,576-xid segment at a time. And the result an operator most needs: **`autovacuum = off`
+does not disable anti-wraparound vacuuming, and neither does `autovacuum_enabled = off` on a table
+or `datallowconn = false` on a database** — 29,238 anti-wraparound autovacuums ran in 2m26s with the
+GUC reading `off` the whole time, 444 of them on tables that had asked to be left alone and 540
+inside `template0`.
 
 ## Paused Tracks
 
@@ -379,4 +426,5 @@ Entries before 2026-09-16 predate the track model. They came from a five-slot to
 | 2026-12-01 | 14 | [Snapshots: `SnapshotData`'s `xmin`/`xmax`/`xip`, and `HeapTupleSatisfiesMVCC`'s decision order](2026/12/2026-12-01-postgres-snapshots-mvcc-visibility/README.md) | PostgreSQL | [digest (2026-11-28 edition)](2026/12/2026-12-01-postgres-snapshots-mvcc-visibility/daily-diff.md) |
 | 2026-12-02 | 15 | [Hint bits: why the first read after a commit writes, and what that costs](2026/12/2026-12-02-postgres-hint-bits/README.md) | PostgreSQL | [digest (2026-12-01 edition)](2026/12/2026-12-02-postgres-hint-bits/daily-diff.md) |
 | 2026-12-03 | 16 | [Subtransactions: `pg_subtrans`, the subxid cache, and combo CIDs](2026/12/2026-12-03-postgres-subtransactions-subxid-cache-combocid/README.md) | PostgreSQL | [digest (2026-12-02 edition)](2026/12/2026-12-03-postgres-subtransactions-subxid-cache-combocid/daily-diff.md) |
-| 2026-12-04 | 17 | [MultiXacts: `pg_multixact`'s offsets and members, member flags, and multixact freezing](2026/12/2026-12-04-postgres-multixacts-members-freezing/README.md) | PostgreSQL | [digest (no edition published)](2026/12/2026-12-04-postgres-multixacts-members-freezing/daily-diff.md) |
+| 2026-12-04 | 17 | [MultiXacts: `pg_multixact`'s offsets and members, member flags, and multixact freezing](2026/12/2026-12-04-postgres-multixacts-members-freezing/README.md) | PostgreSQL | [digest (none published at fire time)](2026/12/2026-12-04-postgres-multixacts-members-freezing/daily-diff.md) |
+| 2026-12-05 | 18 | [Freezing and wraparound: `relfrozenxid`, `datfrozenxid`, and the anti-wraparound VACUUM](2026/12/2026-12-05-postgres-freezing-wraparound/README.md) | PostgreSQL | [digest (2026-12-04 edition)](2026/12/2026-12-05-postgres-freezing-wraparound/daily-diff.md) |
