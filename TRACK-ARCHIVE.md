@@ -78,6 +78,7 @@ rather than exceptional.
 | **PG 13** | **PostgreSQL Internals** | commit `16dbce10ae67524217d51284c608b306dca00899` (2026-12-02, the lesson 15 commit — the last before the twentieth trim) | `893083f959daf4f41fae6239538332e8b1bc2eea` |
 | **PG 14** | **PostgreSQL Internals** | commit `a6918e7ed6d81fb4c7d49d56b591b20f6ee28cab` (2026-12-03, the lesson 16 commit — the last before the twenty-first trim) | `c37ef50f0d1907b6dcbf5cdd986fcfcbf553db8c` |
 | **PG 15** | **PostgreSQL Internals** | commit `ad5b0903a85056b3761fd2716e070b9f129095cc` (2026-12-05, the last commit before the twenty-second trim) | `d2b23e73093b3015d3f347358d4a95ff33c6698c` |
+| **PG 16 – 17** | **PostgreSQL Internals** | commit `27c00a706bac76b76618df23c763ae26966f3a9e` (2026-12-06, the last commit before the twenty-third trim — **the first trim to archive TWO notes at once**, under the amended policy) | `ea19a22605393a5c199455ba0296c135043c9da3` |
 
 Notes on the rows:
 
@@ -363,8 +364,8 @@ Notes on the rows:
   only their documents.
 
 After the 2026-10-19 run, `TRACK.md` describes a **new track — PostgreSQL Internals, 35 lessons** —
-and after the 2026-12-05 run its note block holds the notes for PostgreSQL lessons **16, 17 and
-18** plus the handover to lesson 19. Every SQLite note, and now PostgreSQL lessons 01–15's, lives
+and after the 2026-12-06 run its note block holds the notes for PostgreSQL lessons **18 and 19**
+only, plus the handover to lesson 20. Every SQLite note, and now PostgreSQL lessons 01–17's, lives
 in git history, indexed by the table above.
 
 **The 29-day pause changed nothing about this file's contract.** The PostgreSQL track was paused on
@@ -380,23 +381,39 @@ rewritten "Notes For The Next Run" section added more, taking `TRACK.md` from 58
 Rotation alone no longer pays for a run's additions, so the next trim must cut the forward-looking
 section as well as rotate.
 
-**The twenty-second trim (2026-12-05) did both and STILL did not shrink the file**, which settles
+**The twenty-second trim (2026-12-05) did both and STILL did not shrink the file**, which settled
 the question. It rotated lesson 15 out *and* cut "Notes For The Next Run" from 216 lines to ~105,
-and `TRACK.md` went 64,387 → ~68,300 bytes regardless. The arithmetic is simple and does not close:
-a rotated note is replaced by a ~1.5 KB stub, while each new AS TAUGHT note costs 9–12 KB. **So the
-twenty-third trim must change the policy, not just apply it.** Two options, and the second is
-better: (a) keep only the **two** most recent notes instead of three, or (b) cap an AS TAUGHT note
-at ~6 KB and let it be a pure index into the entry. Option (b) is preferable because the entries are
-permanent, indexed and far more readable than a note that restates them — which is the same argument
-the "What this file is not" section below already makes.
+and `TRACK.md` went 64,387 → 68,296 bytes regardless. The arithmetic is simple and did not close:
+a rotated note is replaced by a ~1.5 KB stub, while each new AS TAUGHT note cost 9–12 KB.
+
+**The twenty-third trim (2026-12-06, the lesson 19 run) changed the policy rather than applying it,
+and it is the first trim that actually shrank the file: 68,296 → ~49,200 bytes.** It did three
+things at once, and all three are now the standing policy:
+
+1. **Two notes, not three.** Lessons 16 and 17 were archived together — the `PG 16 – 17` row above,
+   and the reason that row covers a range rather than a single lesson.
+2. **An AS TAUGHT note is capped at ~6 KB and must be an index into its entry, not a restatement.**
+   The entries are permanent, indexed and far more readable than a note that repeats them, which is
+   the same argument the "What this file is not" section below already makes.
+3. **Operational knowledge was moved out of `TRACK.md` entirely**, into
+   `tracks/postgresql-run-playbook.md`: the pre-installed cluster, the blob-SHA provenance method,
+   the big-file recovery path, `WebFetch`'s behaviour, the verified Mermaid rules, and the twenty
+   cumulative measurement traps. That material is a property of the container and the tools, not of
+   the syllabus, and it was what had made "Notes For The Next Run" 214 lines long on its own.
+   **The playbook's trap numbering is append-only**, because notes and archived blobs cite traps by
+   number. A later track should create its own playbook on day one rather than growing one inside
+   `TRACK.md`.
 
 ## Procedure for the next trim
 
-When `TRACK.md`'s note block holds more than three lessons' notes:
+When `TRACK.md`'s note block holds more than **two** lessons' notes (it was three until
+2026-12-06 — see the twenty-third trim above):
 
 1. Note the current `TRACK.md` blob SHA and the current commit SHA **before** editing.
-2. Remove the oldest notes from `TRACK.md`, keeping the three most recent.
+2. Remove the oldest notes from `TRACK.md`, keeping the **two** most recent.
 3. Add a row here with the lesson range, that commit, and that blob SHA.
+4. Keep your own new note under ~6 KB, and put anything you learned about the container, the tools
+   or a measurement trap in `tracks/postgresql-run-playbook.md` instead of in the note.
 
 Never delete a note without adding its row here first.
 
