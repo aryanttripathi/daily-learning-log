@@ -145,14 +145,15 @@ Every lesson is written to be *runnable*: it carries a hands-on exercise you can
 
 ## Current Track
 
-**PostgreSQL Internals**: **Lesson 19 of 35** next · mode `lesson` · 18 shipped · [syllabus and
-progress &rarr;](TRACK.md)
+**PostgreSQL Internals**: **Lesson 20 of 35** next · mode `lesson` · 19 shipped · [syllabus and
+progress &rarr;](TRACK.md) · [run playbook &rarr;](tracks/postgresql-run-playbook.md)
 
 The track was paused on 2026-10-30 after lesson 10 so that JanusGraph could be the active subject.
 That track completed on 2026-11-26 and its capstone shipped on 2026-11-27, so PostgreSQL resumed at
 lesson 11 on 2026-11-28 after a 29-day gap. **Lesson 12 closed Part II on 2026-11-29, lesson 13
-opened Part III on 2026-11-30, and lessons 14 through 18 followed one per day on 2026-12-01 to
-2026-12-05. Lesson 19, VACUUM itself, is the last item of Part III.**
+opened Part III on 2026-11-30, and lessons 14 through 19 followed one per day on 2026-12-01 to
+2026-12-06. Lesson 19, VACUUM itself, closed Part III; lesson 20 is Part IV — Serializable Snapshot
+Isolation — on its own.**
 
 The source is **pinned in `TRACK.md`'s front matter**: Ubuntu source package `postgresql-16`
 16.15-0ubuntu0.24.04.1, re-fetched and checked per file. Lesson 12 introduced a stronger check than
@@ -160,9 +161,12 @@ reading the Debian patch series, and it is now the standard: **compute each loca
 SHA and compare it against upstream's, which a GitHub directory listing returns for free.** Lesson
 13 verified **eleven** files equal to upstream `REL_16_15` byte for byte across four directory
 listings, lesson 14 **fourteen** across eight, lesson 15 **eleven** more across five, lesson 16
-**twelve** across six, lesson 17 **eleven** across four, and lesson 18 **thirteen** across seven —
-which is why those entries' source links are permalinks to the exact bytes read rather than to a
-branch.
+**twelve** across six, lesson 17 **eleven** across four, lesson 18 **thirteen** across seven, and
+lesson 19 **nine** across five — which is why those entries' source links are permalinks to the
+exact bytes read rather than to a branch. Lesson 19 also noted the detail that makes the method pay
+twice: asking a directory listing for `html_url` alongside `name` and `sha`, with `sha` set to the
+upstream commit, hands back the exact permalink to cite, so one call both proves byte-equality and
+supplies the link.
 Lesson 15 added the two refinements the method still needed: for a file Debian *does* patch
 (`bufmgr.c`, 2 bytes apart), the cited line numbers are argued from the single patch hunk being
 line-count preserving and sitting past the code in question; and for a file too large to argue about
@@ -172,13 +176,14 @@ Lesson 17 added the cheap refinement in the other direction: the **listing** cou
 count, is what a run pays for, so grouping the files by directory before fetching got eleven files
 verified in four listings rather than six.
 
-**Next: lesson 19 — VACUUM: the two heap passes, the dead-TID store, and index bulk deletion.**
-It is the **last** item of **Part III — MVCC and transaction management**, a seven-lesson run that
-began on 2026-11-30; lesson 20 opens Part IV (Serializable Snapshot Isolation) and is a clean break.
-Lesson 18 reached VACUUM's wraparound failsafe from the outside and recorded what it switches *off*
-— index vacuuming, index cleanup, heap truncation, the buffer strategy ring and the cost delays —
-so lesson 19 arrives owning what those do when they are on, with a 20,000-row table already sitting
-there carrying 5,000 dead line pointers whose index entries were never cleaned up.
+**Next: lesson 20 — Serializable Snapshot Isolation: SIREAD locks, the dangerous-structure test,
+and false positives.** It is the whole of **Part IV** on its own and a clean break: it reads
+`storage/lmgr/README-SSI` and `predicate.c`, neither of which this track has opened. It arrives with
+one thing already established — lesson 19's TID-recycling interlock, which bounds what VACUUM may
+recycle and therefore interacts with the granularity at which `SIREAD` locks are held.
+
+**Part III closed on 2026-12-06.** Seven lessons, 2026-11-30 to 2026-12-06: transaction ids,
+snapshots, hint bits, subtransactions, multixacts, freezing and wraparound, and VACUUM itself.
 
 The first seventeen lessons covered physical storage and the heap (the cluster on disk, the page,
 `HeapTupleHeaderData`, attribute storage and TOAST, the FSM, the VM, HOT updates and pruning, `smgr`
@@ -249,10 +254,41 @@ or `datallowconn = false` on a database** — 29,238 anti-wraparound autovacuums
 GUC reading `off` the whole time, 444 of them on tables that had asked to be left alone and 540
 inside `template0`.
 
+Lesson 19 closed Part III with the other half of VACUUM — removal rather than freezing — and its
+first result is that **the second heap pass is not about space.** A line pointer may not be set
+`LP_UNUSED` while any index entry still points at it, because the next `INSERT` will reuse that slot
+and the stale entry would then resolve to a different row. So pass 1 prunes the tuple's storage away
+and leaves a 4-byte `LP_DEAD` tombstone, the index phase deletes every entry whose TID is in the
+batch, and only then does pass 2 retire the tombstones — an ordering the WAL stream shows directly,
+`Heap2/PRUNE` then `Btree/VACUUM` then `Heap2/VACUUM`, every time. One consequence is a `VERBOSE`
+line that reads wrong until you know this: a VACUUM can report `tuples: 0 removed` while discharging
+a hundred thousand dead item identifiers, because `tuples removed` counts pruning. The batch between
+the passes is a flat array, `VacDeadItems`, eight bytes of header plus **six** per TID, sized once
+from `maintenance_work_mem` and then clamped by `rel_pages × 291` — so `max_items` is a function of
+the *table*, not just of the GUC, and `pg_stat_progress_vacuum.max_dead_tuples` reports it verbatim
+(174,761 at 1 MB on a 6,173-page table; 29,100 on a 100-page one). When it fills, VACUUM runs an
+extra round, and the cost of a round was measured exactly: **`ceil(ndead / max_items)` predicted
+3, 2, 1, 1 index scans at 1, 2, 4 and 16 MB with no error, and each extra round cost 1,378 buffer
+accesses against a 1,374-page index — one complete physical scan — while WAL volume stayed flat to
+within 100 bytes of 4.3 MB.** Raising `maintenance_work_mem` buys fewer index *reads*, not fewer
+index writes. The lesson also measured the three exits: the bypass fires at strictly under 2% of
+pages carrying tombstones (19 pages of 1,000 bypassed, 20 did not), `INDEX_CLEANUP OFF` leaves the
+tombstones on the heap forever and the pages out of the visibility map, and the failsafe can abandon
+a round after bulk-deleting some indexes but not others. And the surprise: **`should_attempt_truncation`
+computes its `rel_pages/16` heuristic from *scanned* pages only**, so when the visibility map lets
+VACUUM skip the live part of a table the heuristic passes everything, and correctness comes from the
+backwards re-scan under `AccessExclusiveLock` rather than from the filter.
+
 ## Paused Tracks
 
 **None.** The PostgreSQL track was the only paused subject and it has been active again since
 2026-11-27, with its first post-pause entry on 2026-11-28.
+
+The `tracks/` folder therefore holds no paused syllabus at the moment. What it does hold is
+[`tracks/postgresql-run-playbook.md`](tracks/postgresql-run-playbook.md) — the active track's
+operational knowledge: the pre-installed cluster, how source provenance is proved, how to recover a
+file too large for one tool call, and twenty cumulative measurement traps — plus the JanusGraph
+track's two frozen PR-candidate registers. None of those are tracks.
 
 ### Previous track: JanusGraph Codebase — complete
 
@@ -428,3 +464,4 @@ Entries before 2026-09-16 predate the track model. They came from a five-slot to
 | 2026-12-03 | 16 | [Subtransactions: `pg_subtrans`, the subxid cache, and combo CIDs](2026/12/2026-12-03-postgres-subtransactions-subxid-cache-combocid/README.md) | PostgreSQL | [digest (2026-12-02 edition)](2026/12/2026-12-03-postgres-subtransactions-subxid-cache-combocid/daily-diff.md) |
 | 2026-12-04 | 17 | [MultiXacts: `pg_multixact`'s offsets and members, member flags, and multixact freezing](2026/12/2026-12-04-postgres-multixacts-members-freezing/README.md) | PostgreSQL | [digest (none published at fire time)](2026/12/2026-12-04-postgres-multixacts-members-freezing/daily-diff.md) |
 | 2026-12-05 | 18 | [Freezing and wraparound: `relfrozenxid`, `datfrozenxid`, and the anti-wraparound VACUUM](2026/12/2026-12-05-postgres-freezing-wraparound/README.md) | PostgreSQL | [digest (2026-12-04 edition)](2026/12/2026-12-05-postgres-freezing-wraparound/daily-diff.md) |
+| 2026-12-06 | 19 | [VACUUM: the two heap passes, the dead-TID store, and index bulk deletion](2026/12/2026-12-06-postgres-vacuum-two-passes/README.md) | PostgreSQL | [digest (2026-12-03 edition)](2026/12/2026-12-06-postgres-vacuum-two-passes/daily-diff.md) |
