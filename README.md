@@ -8,152 +8,36 @@ Every lesson is written to be *runnable*: it carries a hands-on exercise you can
 
 - **One subject at a time.** The log follows a multi-week *track*: a sequential deep dive into a single database or systems subject. The track's syllabus and progress live in [`TRACK.md`](TRACK.md), which is the single source of truth for what has been taught and what comes next. For a long track, the append-only registers — PR candidates found along the way, and the ledger of open questions with the lesson that owns each — live beside it under [`tracks/`](tracks/); the JanusGraph track's PR candidates are in [`tracks/janusgraph-registers.md`](tracks/janusgraph-registers.md) (volume 1, candidates 1–64, frozen on 2026-11-22) and [`tracks/janusgraph-registers-2.md`](tracks/janusgraph-registers-2.md) (volume 2, candidates 65 on), with numbering continuous across the two.
 - **One lesson per day, each building on the last.** Every day takes the first unchecked lesson from the syllabus. Lessons assume everything earlier in the track is known and open with a *Where This Fits* section linking the previous lesson. Missed days are never backfilled; the track simply continues.
-- **Scope is handed forward explicitly.** A comment block in `TRACK.md` records, per lesson, what it took, what it deliberately left for a later lesson, which source commit it read, which measurements reproduced, and which did not. That is what keeps a long sequence from re-teaching itself or quietly contradicting an earlier day. `TRACK.md` keeps the notes for the three most recent lessons; older ones roll off into git history, and [`TRACK-ARCHIVE.md`](TRACK-ARCHIVE.md) records the exact commit and blob to read for each lesson range. Nothing is deleted and nothing is duplicated — the lesson documents themselves are the real record.
+- **Scope is handed forward explicitly.** A comment block in `TRACK.md` records, per lesson, what it took, what it deliberately left for a later lesson, which source commit it read, which measurements reproduced, and which did not. That is what keeps a long sequence from re-teaching itself or quietly contradicting an earlier day. `TRACK.md` keeps the notes for the **two** most recent lessons; older ones roll off into git history, and [`TRACK-ARCHIVE.md`](TRACK-ARCHIVE.md) records the exact commit and blob to read for each lesson range. Nothing is deleted and nothing is duplicated — the lesson documents themselves are the real record.
 
-  A note records what that run *believed*, which is why the corrections are worth keeping a list of. On 2026-10-24 lesson 05 found that lesson 04's handover had confidently asserted an identifier that exists in no branch of PostgreSQL, so a specific claim is worth one fetch to check before building on it. On 2026-10-26 the correction ran the other way, against a *measurement* — lesson 06's "59 heap fetches" turned out to be `rows-on-the-dirtied-block + 1` and reproduced as 58. On 2026-11-04 a third kind: lesson 05's handover had described the in-memory backend as "unordered", and `InMemoryStoreManager` declares **both** scan shapes, so a loose adjective in a note is worth one re-read too. On 2026-11-07 a fourth: lesson 08's handover said `count == 0` is unreachable because `addPadding` forbids it, which is true but is the *second* line of defence — `BASE_ID = 1` means the id authority never offers a zero count at all. A correct claim can still be the wrong reason. On 2026-11-08 a fifth, and the most useful kind: two lessons had *accounted* for `TYPE_LEN_RESERVE` and `MAX_PADDING_BITWIDTH` without spending them, and a note that says "owed to lesson N" is what made the third lesson go looking. On 2026-11-09 a sixth, against an *explanation* rather than a fact: two lessons had recorded that the tail ids of a column are written backward *so that a parse can walk in from the end*, which is true and is not the reason — the backward encoding is the only order-preserving one in the package, and the tail is written that way so it can be used as a sort key. On 2026-11-11 a seventh, which closed a debt rather than correcting one: three separate lessons had written down *obligations* for lesson 13, and all three were discharged in one reading. On 2026-11-12 an eighth, the plainest kind: lesson 13's note had listed `attributes.custom.*` as a `FIXED` option, and it is `GLOBAL_OFFLINE`. On 2026-11-14 a ninth, and it is about a mechanism's *layer* rather than its content: lesson 15 had recorded that a property write's `upsert` flag "promises the commit path that a later delete must read the database", and lesson 16 found that the commit path never reads the flag at all — its single consumer is `StandardVertexProperty.remove()`, one layer up. On 2026-11-15 a tenth, and the mildest: lesson 16's "phases 1-4 touch storage only to take locks" is true of three of those four phases and false of the third, which issues slice queries from a parallel stream — a *refinement*, logged as one rather than dressed up as a correction. On 2026-11-16 an eleventh, and the first that corrected a *method* rather than a fact: lesson 17 had handed lesson 18 a falsifiable conjecture **and** a reproduction recipe, and the conjecture turned out to be right while the recipe could not have worked — it named BerkeleyJE, which advertises `locking(true)` and therefore never runs the locking code the conjecture is about. A note can be correct about *what* to check and wrong about *where*, and the second error is the expensive one, because it fails silently as a passing exercise. A handover note is not only a correction channel; it is what makes a lesson arrive with questions instead of a blank page. On 2026-11-29 a twelfth, and the most valuable shape so far — a superseded *method* rather than a fact: lesson 09 had concluded from the missing debug symbols that any lesson needing to read a C-level table must find another way, and lesson 12 found that a static table feeding a `LOCKMODE` is readable straight out of `pg_locks`, while lesson 08's per-file patch check was replaced by comparing git blob SHAs against upstream's. A note that records *how* a run got its evidence outlives one that records only what the evidence was. On 2026-11-30 a thirteenth, and it closed a *premise* rather than a claim: lesson 12 handed lesson 13 the update-chain WAL multiplier as "the cheapest high-value experiment available (one hour, no rebuild)", and lesson 13 established that it is not reachable with a two-session rig at all — a repeatable-read session that can see an old version gets a serialization failure, and a read-committed one is walked forward to the latest version before the lock is taken. The item was reassigned to lesson 33 rather than carried as cheap. **An estimate in a handover is a claim too.** On 2026-12-01 a fourteenth, and it is about a note's *instrument* rather than its content: lesson 13's handover named the `sed` one-liner that re-enables `deb-src`, and on the eighth run the usual `grep -q deb-src` guard in front of it reported success without the edit ever happening, because the stanza *comment* in `ubuntu.sources` contains the string. A recorded command can rot in a way a recorded fact cannot — by still running and silently doing nothing. On 2026-12-02 a fifteenth, of exactly that instrument kind and found the same way: lesson 14's note listed the Debian patch series' file set correctly, but the `grep '^+++ b/'` that produces it silently omits one patch, because `pgstat-report-conflicts-immediately.patch` uses `i/` and `w/` prefixes rather than `a/`/`b/`. The recorded *list* was right and the recorded *command* could not have produced it. On 2026-12-04 a sixteenth, and it is the same instrument kind one layer down: the big-file recovery path that `TRACK-ARCHIVE.md` documents works, but `jq -r` and `json.load`-then-`write` both append a trailing newline the original file does not have, so the recovered copy is one byte long and its blob SHA does not match. A recorded *verification step* can fail for a reason that has nothing to do with the thing being verified.
-- **A separate Daily Diff digest every day.** Alongside the lesson, each day folder has a `daily-diff.md` covering an edition of [The Daily Diff](https://tdd.cat/): a point-wise summary plus a deep dive on the single most significant item, with its source link followed and the underlying thing read. A digest covers the newest edition not yet covered, says which one it is, and records how it was found. When no new edition has published, the digest says so explicitly rather than inventing items.
+  **A handover note records what a run *believed*, which is why the corrections are worth counting.** Sixteen runs have corrected an earlier note, and the taxonomy that emerged is more useful than any single correction: a note can be wrong about a **fact** (lesson 04 asserted an identifier that exists in no branch of PostgreSQL), about a **measurement** (lesson 06's "59 heap fetches" was `rows-on-the-dirtied-block + 1` and reproduced as 58), about an **adjective** ("unordered" for a backend that declares both scan shapes), about the **reason** a correct claim is true (`count == 0` is unreachable because `BASE_ID = 1`, not because `addPadding` forbids it), about a mechanism's **layer** (a flag the commit path never reads, whose only consumer is one layer up), about an **estimate** ("one hour, no rebuild" for an experiment not reachable with a two-session rig at all), about a **method** that a later run supersedes (missing debug symbols did not mean a C-level table was unreadable — `pg_locks` had it), and — the expensive kind — about an **instrument**: a recorded `sed` guard that still runs and silently does nothing, a `grep '^+++ b/'` that silently omits one patch, a recovery step that appends a trailing newline and breaks its own hash check. **An instrument rots in a way a fact cannot: by continuing to pass.** The full dated ledger of all sixteen is preserved in this file's git history; the last commit carrying it in full is `461aba97cb2d5e03bfa17d71baaba3491dab0259`, blob `12b1b73102ab0e3c9c1647335db7fdb2015c2440` (82,407 bytes), in the *How This Works* section.
+- **A separate Daily Diff digest every day.** Alongside the lesson, each day folder has a `daily-diff.md` covering an edition of [The Daily Diff](https://tdd.cat/): a point-wise summary plus a deep dive on the single most significant item, with its source link followed and the underlying thing read. A digest covers the newest uncovered edition, says which one it is, and records how it was found.
 
-  **tdd.cat's endpoints are independently cached and disagree with each other, and thirty consecutive runs produced thirty different lead/lag patterns.** The front page, [`/md`](https://tdd.cat/md), the dated `https://tdd.cat/{YYYY-MM-DD}.md` permalink, the dated `https://tdd.cat/{YYYY-MM-DD}/` page, [`/archive/`](https://tdd.cat/archive/), [RSS](https://tdd.cat/rss.xml) and the per-edition PDF have each been observed leading, lagging, failing or disagreeing while the others worked. **The procedure, as it stands after the 2026-11-16 amendment:**
+  **tdd.cat's endpoints are independently cached and disagree with each other, and thirty-five consecutive runs produced thirty-five different lead/lag patterns.** The front page, `/md`, the dated `.md` permalink, the dated `/{YYYY-MM-DD}/` page, `/archive/`, RSS and the per-edition PDF have each been observed leading, lagging, failing or disagreeing while the others worked. Every rule of the form "poll X first" has been killed on its first or second test. The first-party explanation, found 2026-10-24, predicts the whole pattern: the front page states that *"Editions are published with a 2-day settling window so the highest-signal discussions and insights surface"*, so the indexes surface the *settled* view while RSS and the dated permalinks can expose an edition before it has settled. **What survived thirty-five runs, in five lines:**
 
-  1. Fetch the front page and [`/archive/`](https://tdd.cat/archive/) and take the **maximum** date either names. A *larger* archive maximum is a reason to probe that date; a *smaller* one is no reason to doubt the front page (2026-11-05).
-  2. **Then probe `https://tdd.cat/{today}/` and `https://tdd.cat/{yesterday}/` directly**, because a published edition can be absent from *both* indexes while they agree with each other (2026-11-13, and again 2026-11-15). Try the no-slash form too — the trailing slash is part of the cache key and the two forms have disagreed in one run (2026-10-28).
-  3. **Check the `TRACK.md` session log in both directions** before concluding anything: a floor, so a run does not re-digest the edition the previous entry covered (2026-11-07), and a ceiling, so it does not skip an uncovered one by invoking the fallback mechanically (2026-11-09).
-  4. **Fallback, last resort only:** if the newest available edition is one a previous entry already digested and no newer edition exists, state the gap with timestamps and endpoints checked, then go deep on **one item from that edition the previous digest did not cover**, saying in the document that that is what is happening (2026-11-08).
-  5. Identify editions by **date**, never by the archive's edition number, which has been observed moving backwards. Take the item count from the endpoint you took the items from and say which one that was — the HTML and PDF renderings of one edition have disagreed 43 against 33 (2026-10-24). Edition size carries no information about completeness (2026-11-10). A large edition's page can exceed the ~100 KB one WebFetch returns, so its tail needs a second call with an offset (2026-11-11, used for real on 2026-11-13, and again on 2026-11-29, 2026-11-30, 2026-12-01 and 2026-12-02).
-  6. **If the best item in an edition cannot be verified, pick another and say why** (2026-11-15). XRAID was the most on-topic item in the 2026-11-14 edition and both of its primary sources — the mailing-list archive and the author's slides — are robots-disallowed, with the secondary report stating outright that it does not describe the mechanism. A digest says that and deep-dives something it could actually read, rather than filling the gap with plausible generalities. **2026-11-30 is the cheap version of the same check:** the front page's most on-topic item (a "PostgreSQL lock inspector (WASM)" tool) turned out, once its repository README was actually fetched, to be a Docker-based Rust CLI that starts a `15-alpine` container — no WASM anywhere in the documentation. One fetch before committing to an item is worth more than a paragraph written around its title. **2026-12-01 produced the third variant and the cheapest of the three:** the same Locksmith tool led the 11-28 edition, and its own page returned **110 bytes of head markup with no body at all** — a client-rendered app. The digest said so in one line and deep-dived S3-FIFO instead, where the ACM DOI also refused but the authors' reference implementation was readable on GitHub. **When a paper will not fetch, read its code.** **2026-12-02 added a fourth variant, and it is the one to watch for, because the page loads fine:** the edition's biggest *news* was AWS putting DuckDB under Athena, and the announcement fetched perfectly — roughly 400 words of product copy with two performance figures, a region list, no engine version, no execution detail and no compatibility notes. **A page that loads and says nothing is as dead an end as one that will not load**; the digest said so explicitly and deep-dived a PostgreSQL `numeric` fast-path item instead, whose mechanism was verifiable against `numeric.c` at the track's own pinned commit. **2026-12-04 added a fifth, and it is the subtlest, because the page is substantive and the *headline* is the problem:** circleback.ai's "moving meeting search off Postgres and pgvector" turns out, in its own words, to be "we had 1.7 TB of those and **no vector index**", which makes it a sharding-and-permissions story rather than an engine story. **Quote the post's own disclosing sentence and let it do the work** — do not repeat the headline, and do not editorialise past what the text supports.
+  1. **Fetch `/archive/` first** — it is the one endpoint that lists dates *with* story counts, so one call tells you what exists before any probing.
+  2. **Then probe the dated URLs for today and yesterday directly**, and fetch the front page. A published edition can be absent from both indexes, and the front page has been both a full edition ahead of every dated URL and a full edition behind one, within two runs of each other. **There is no ordering to learn.**
+  3. **Take the maximum *fetchable*, *uncovered* edition, from whichever endpoint has it.** Identify editions by date, never by the archive's edition number, which has been observed moving backwards. An advertised edition that will not serve does not count; a `client_error` is a statement about one minute, never about whether the edition exists.
+  4. **A run cannot observe non-publication, only non-publication-*yet*.** Never record "no edition published" — record "not yet published at fire time" and leave it uncovered for a later run. (This rule exists because 2026-12-04 got it wrong and 2026-12-05 found both editions published later the same day.)
+  5. **If the best item in an edition cannot be verified, pick another and say why.** Six failure modes are on record: robots-disallowed primary sources, a client-rendered page that returns 110 bytes of head markup, a product announcement that loads fine and says nothing, a post whose headline misattributes its own result, a second fetch to one host refused by the rate limiter, and a stale stored copy mistaken for live. **Quote the post's own disclosing sentence and let it do the work.** When a paper will not fetch, read its code.
 
-  **2026-11-30: the archive's `Latest >` link was fetchable, and that changed the answer.** `/2026-11-30/` returned `client_error`; the **front page served 2026-11-28** at 36 stories; `/archive/` named **2026-11-29** as *"Latest"* across 154 editions — and unlike the previous run, **`/2026-11-29/` returned HTTP 200 with the full 42-story edition.** The maximum *fetchable* edition was therefore the one the archive advertised, not the one the front page served. **The addition to the 2026-11-29 rule is narrow but real: the front page's own edition date is preferred over the archive's `Latest >` link only when the archive's link cannot be fetched. Try it before preferring the front page.** The tail rule ran three times out of three in one run, recovering 36 of 36 and 42 of 42 items verbatim at offsets 39975 and 39964. The 11-28 edition went into the fallback pool: fetchable, read in full, uncovered.
+  Operational notes that cost a run each: two `WebFetch` calls to the same host in one turn get one `RATE_LIMIT_EXCEEDED`, so pair fetches across hosts; a large edition exceeds the ~100 KB one `WebFetch` returns, and an offset re-fetch **recovers the tail but not the middle**, so cross-check the recovered count against the masthead rather than assuming completeness.
 
-  **2026-12-01: the fallback pool paid out, and nothing broke.** `/2026-12-01/` and `/2026-11-30/` both returned `client_error`; the front page served **2026-11-29** at 42 stories and `/archive/` **agreed**, naming 2026-11-29 as *"Latest"* across 154 editions — the same edition the 2026-11-30 run had already digested. So the maximum *fetchable* edition was a covered one, and the **2026-11-22 sub-rule fired exactly as written**: digest the whole uncovered edition in the pool (2026-11-28, 36 stories) before falling back to a single spent item. Recovered 36 of 36 verbatim, items 1-22 then 23-36 at offset 39964, terminating on the page's own *"End of Edition"* line. No rule changed, so there is no new table row below. (Editions covered to date: 2026-11-08 through 2026-11-29 inclusive. The pool is empty of whole editions again; four unspent single items remain, two from 2026-11-06 and two from 2026-11-18. **2026-11-30 and 2026-12-01 are uncovered and 11-30 should be retried first.**)
-
-  **2026-12-02: a seventh shape, and it inverts the framing rather than adding to it.** Both dated
-  pages failed — `/2026-12-02/` and `/2026-12-01/` returned `client_error` — while **the front page
-  served the 2026-12-01 edition at 61 stories**, a full edition *newer* than the newest dated URL
-  that would answer. Every earlier rule treats the front page as the laggard to be probed past
-  ("a floor, never a ceiling", 2026-11-27); here it was the only endpoint that had the newest
-  edition at all. The honest generalisation is not another ordering but the absence of one:
-  **the dated URL is unreliable in both directions, so fetch the front page every run and take
-  whichever edition is newest and uncovered, wherever it came from.** The maximum-fetchable rule
-  already produces the right answer; what changes is that the front page can be the thing it
-  maximises over. Recovered 61 of 61 items verbatim — 1-60, then the tail at offset 99000 —
-  matching the page's own stated count and terminating on its *"End of Edition — Tuesday,
-  December 1, 2026"* line. (Editions covered to date: **2026-11-08 through 2026-12-01 inclusive**;
-  11-30 and 12-01 were both closed, 11-30 by the previous run's pool entry and 12-01 by this one.
-  **2026-12-02 onward are uncovered and 12-02 should be retried first.** Four unspent single items
-  remain, two from 2026-11-06 and two from 2026-11-18.)
-
-  **2026-12-03 is the 2026-12-02 shape again with the roles swapped, and `/archive/` settled it in
-  one fetch.** `/2026-12-03/` returned `client_error` (not yet published at 09:04 IST); the front
-  page served **2026-12-01** at 61 stories, an edition the previous run had already digested; and
-  `https://tdd.cat/2026-12-02/` — a dated URL that had failed the day before — returned **HTTP 200
-  with 65 stories**. So within two runs the front page was a day *ahead* of every dated URL and then
-  a day *behind* one, which is the strongest evidence yet that **there is no ordering to learn**.
-  The practical addition is about cost rather than rules: **`/archive/` lists the newest editions
-  with their story counts, so one fetch of it tells you what exists before any probing**, and it
-  confirmed 12-02/65 as the newest edition in existence and named no 12-03. The maximum-fetchable
-  rule needed no amendment. The tail recovery behaved differently and it is worth recording: the
-  12-02 page was 107,545 characters and the offset re-fetch at 99,000 returned only the final four
-  headlines plus the *"End of Edition — Wednesday, December 2, 2026"* line, so **pagination recovers
-  the tail but not the middle** — cross-check the recovered count against the masthead rather than
-  assuming completeness. (Editions covered to date: **2026-11-08 through 2026-12-02 inclusive**.
-  **2026-12-03 onward are uncovered and 12-03 should be retried first.** Four unspent single items
-  remain, two from 2026-11-06 and two from 2026-11-18.)
-
-  **2026-12-04: nothing published for two consecutive days, and all four endpoints agreed about
-  it.** `/2026-12-04/` and `/2026-12-03/` both returned `client_error`; the front page served
-  **2026-12-02** at 65 stories; and `/archive/` named **2026-12-02** as its newest across 157
-  editions. The 12-02 edition was digested by the previous run, so the maximum *fetchable* edition
-  was a covered one and **no uncovered edition existed anywhere** — the first time all four
-  endpoints have agreed on a state that leaves nothing to cover. The digest tabulates the four
-  attempts, says plainly that there is no 2026-12-04 edition, and then spends an unspent item from
-  the newest available edition under an explicit *"not today's edition"* heading, which is the
-  2026-11-08 fallback rule applied one step further out. No rule changed. (Editions covered to
-  date: **2026-11-08 through 2026-12-02 inclusive**. **2026-12-03 and 2026-12-04 are both
-  uncovered because neither published; retry 12-03 first.** Unspent single items: two from
-  2026-11-06, two from 2026-11-18, and six named at the end of the 2026-12-04 digest from the
-  12-02 edition.)
-
-  **2026-12-05 corrects the 2026-12-04 entry above, and the correction is the useful part.** That
-  run concluded that no 2026-12-03 or 2026-12-04 edition existed, because all four endpoints agreed
-  and `/archive/` named 2026-12-02 as its newest across 157 editions. On 2026-12-05 `/archive/`
-  lists **159 editions including 2026-12-03 (58 stories) and 2026-12-04 (68)**. They had not
-  published *at 09:00 IST*; they published later the same day. **So "nothing published" is a claim
-  no run is in a position to make at fire time, and no run should record it.** Record "not yet
-  published at fire time" and leave the edition uncovered — a later run will find it. This run took
-  the maximum fetchable *uncovered* edition, which was 2026-12-04, exactly as the standing rule
-  says; `/2026-12-05/` returned `client_error` as usual, and one fetch of `/archive/` settled what
-  existed before any further probing. **The cheap procedure is now: `/archive/` first, every run.**
-  (Editions covered to date: **2026-11-08 through 2026-12-02 inclusive, plus 2026-12-04**.
-  **2026-12-03 — 58 stories, fetchable — is uncovered and is the only gap in the range.** Unspent
-  single items: two from 2026-11-06, two from 2026-11-18, five from 12-02, and five named at the
-  end of the 2026-12-05 digest from the 12-04 edition.) **One new operational fact, and it is about
-  the tool rather than the site:** two `WebFetch` calls to the *same host* in one turn get one of
-  them `RATE_LIMIT_EXCEEDED`. Fetch one page per host per turn, or pair fetches across hosts.
-
-  **2026-11-29: a sixth disagreement shape, and the front page carried the edition itself.** All
-  three dated pages — `/2026-11-29/`, `/2026-11-28/`, `/2026-11-27/` — returned `client_error`, yet
-  the **front page served the 2026-11-27 edition** at 41 stories while `/archive/` still named
-  2026-11-26 as *"Latest"* across 151 editions. The maximum *fetchable* edition was therefore the
-  front page's own, it was uncovered, and no fallback was needed. **The rule that handled it is
-  already written (2026-11-27: the front page is a floor, take the maximum fetchable edition), and
-  the addition is narrower: prefer the front page's own stated edition date over the archive's
-  `Latest >` link when they disagree, because the 2-day settling window makes the archive the
-  laggard more often than the leader.** The run also solved the large-edition tail problem for good:
-  the page returned 39,975 of 69,309 characters verbatim (items 1–23), and **a second request asking
-  only for positions 24–41, re-fetched at an offset, returned all 18 remaining items verbatim** —
-  41 of 41, matching the page's own stated count. Ask for an offset re-fetch; never accept a
-  summarised tail.
-
-  **2026-11-28 broke nothing and is recorded here for that reason.** Both `/2026-11-28/` and
-  `/2026-11-27/` returned `client_error`; the front page named 2026-11-26 at 46 stories and
-  `/archive/` **agreed**, marking 11-26 as *"Latest"* across 151 editions. The maximum fetchable
-  edition was therefore one the previous run had already digested, and the **fallback-pool rule
-  added on 2026-11-22 fired exactly as written** — digest a whole uncovered edition before falling
-  back to a single spent item — closing the 2026-11-23 edition (54 stories). A rule that works on
-  its first real test is worth one sentence, not a table row.
-
-  **There is no leader endpoint and no usable negative signal.** Every rule of the form "poll X first" has been killed on its first or second test, and a `client_error` on a dated page is a statement about one minute, not about whether the edition exists or will. The first-party explanation, found 2026-10-24, predicts the whole pattern: the front page states that *"Editions are published with a 2-day settling window so the highest-signal discussions and insights surface"* — so the front page and archive surface the *settled* view while RSS and the dated permalinks can expose an edition before it has settled.
-
-  The full 28-row per-run observation log that produced these rules is preserved in this file's **git history**; the last commit carrying it in full is the one immediately preceding the 2026-11-14 entry. It was rolled off here under the same convention `TRACK.md` uses, because its own last five rows recorded nothing new and said future rows were worth writing only when something broke. The twelve runs that actually changed a rule:
-
-  | Run | What it broke | The rule that replaced it |
-  |---|---|---|
-  | 2026-10-19 | `/archive/`, the front page **and** RSS agreed on one edition and were all wrong; the dated `.md` served a 22-item edition none of them knew existed | **Agreement among the cheap endpoints is not evidence of currency.** Probe forward |
-  | 2026-10-24 | RSS was the only one of five endpoints that knew the edition existed; the HTML and PDF for one date printed 43 items and 33 | Item counts are **not** a cross-endpoint correctness test; the trailing-slash dated page is not dead; an unlinked archive date proves nothing. Found the 2-day settling window |
-  | 2026-10-27 | `/archive/` did not mention a date at all while that date's complete 42-story edition was serving | Archive **silence proves nothing**, and the maximum-date procedure alone would have missed it — probe one and two days *forward* |
-  | 2026-10-28 | The trailing-slash form denied a 38-story edition that the identical path **without** the slash served minutes later | **The trailing slash is part of the cache key**; both forms are separate endpoints. The last usable negative signal dies |
-  | 2026-10-30 | Both dated-page forms denied an edition RSS was publishing; the dated `.md`, retired six runs earlier, served it complete | A false-negative history is no reason to distrust an endpoint's *answers*. The `.md` permalink returns as a **last** resort |
-  | 2026-10-31 | A date recorded as non-existent the previous day existed with 47 stories | A `client_error` is a timestamped observation, **never a fact about the date** |
-  | 2026-11-02 | RSS named an edition, with pubDate and story count, whose own permalink 404'd; "poll the archive first" failed on its first test | **RSS's presence is the only positive signal that has never been wrong.** Nothing's absence or error means anything |
-  | 2026-11-03 | The front page's apparent fixed one-day offset, and RSS-as-leader, both died in one run | **Stop deriving an ordering.** Nineteen runs, nineteen patterns. Fetch, state the edition, cross-check |
-  | 2026-11-05 | The archive reported an older maximum than the front page was serving | The cross-check is **one-way**: only the archive's *excess* carries information |
-  | 2026-11-09 | Two dates reported missing the previous day had both published, and a mechanical fallback would have re-read a spent edition | The session-log **floor and ceiling** pair |
-  | 2026-11-13 | The front page and `/archive/` **agreed** and were both a day behind a complete 66-story edition neither indexed | **After taking the maximum, probe the dated URL for today and yesterday directly.** Used in anger on 2026-11-14 and again on 2026-11-15 |
-  | 2026-11-16 | `/archive/` named a 49-story edition as *"Latest"* while the front page served the previous one, and the dated page for the edition the archive named returned a `client_error` — then served it complete on a retry 13 minutes later | **A dated-URL `client_error` is not evidence of non-existence when `/archive/` lists that date with a story count — retry it later in the same run before invoking the fallback.** The two indexes can disagree, and the archive can be the one that is right |
-  | 2026-11-17 | The two indexes disagreed a second consecutive time, with the **front page ahead** both times (front page serving 2026-11-16 / 37 stories, `/archive/` still naming 2026-11-15 as *"Latest"* and unchanged at 140 editions) | **The negative signal has one narrow valid form: `/archive/` not listing the date *at all* while the front page serves an earlier edition means the edition has genuinely not published.** A `client_error` alone still means nothing; a disagreement alone still means take the maximum |
-  | 2026-11-19 | The two indexes **agreed** and were both correct, ending the three-run streak of the front page running ahead: front page 2026-11-18 / 61 stories, `/archive/` naming 2026-11-18 as newest and listing 11-01 through 11-18, and the dated URL for *today* a `client_error` | **Agreement is not itself evidence of either state** — 2026-11-13 recorded agreement that was wrong, this run records agreement that was right. The max-of-both-plus-probe procedure handles both without needing to know which; keep it |
-  | 2026-11-21 | A **third** disagreement shape, and a new one: `/archive/` advertised a complete edition the site would not serve — its `Latest >` link and a calendar cell both pointed at `/2026-11-20/` with the title *"50 stories"*, while the front page served 2026-11-19 / 61 stories and `/2026-11-20/` returned `client_error`. The uncovered 11-19 edition was readable, so no fallback was needed | **Take the maximum *fetchable* edition, not the maximum advertised one.** The archive's excess still carries information (2026-11-05) and a `client_error` still is not proof of non-existence (2026-11-16), but when an uncovered edition is readable *now*, digest that and carry the disagreement forward rather than retrying or falling back |
-  | 2026-11-22 | A **fourth** disagreement shape, and the inverse of the third two runs later: `/archive/` ran **ahead of the front page and was right**. The front page served 2026-11-20 / 50 stories while `/archive/` reported 146 editions with its `Latest >` link on `/2026-11-21/`, listed 11-21 as *"47 stories"*, and `/2026-11-21/` returned **HTTP 200** and served it | **The existing rule already covers it: take the maximum *fetchable* edition.** Four shapes are now on record — archive silent, archive behind, archive advertising an edition the site won't serve, archive ahead and correct — and the max-of-both-plus-probe procedure handles all four without needing to know which. **New sub-rule:** when taking the maximum skips an edition that was readable *now* (2026-11-20 here), record it in the **fallback pool**; a later run with no new edition should digest that whole uncovered edition before falling back to a single spent item |
-  | 2026-11-27 | A **fifth** shape, and the first in which the **front page was simply wrong**: it named 2026-11-25 / 53 stories, while `/archive/` listed 2026-11-26 as *"Latest"* at 46 stories **and** `https://tdd.cat/2026-11-26/` served that edition with HTTP 200. The front page was a full edition behind a page that was loading fine | **The front page is a FLOOR, never a ceiling — this supersedes the 2026-11-25 rule that made it the currency signal.** Procedure: try today's slash form, then fetch *both* the front page and `/archive/`, take the maximum *fetchable* edition across all three, and probe the slash form for any date either index advertises. No single endpoint is authoritative; the probe is |
-  | 2026-11-29 | A **sixth** shape: all three dated pages `client_error` while the **front page served the uncovered 2026-11-27 edition itself** at 41 stories and `/archive/` still named 2026-11-26 as *"Latest"* | **Prefer the front page's own stated edition date over the archive's `Latest >` link when they disagree** — the settling window makes the archive the laggard more often than the leader. And the tail rule became routine: a second request for named item positions, re-fetched at an offset, recovered 41 of 41 items verbatim |
-  | 2026-11-30 | The 2026-11-29 rule, one run after it was written: the front page served 2026-11-28 / 36 stories, `/archive/` named 2026-11-29 as *"Latest"* across 154 editions, and **`/2026-11-29/` served all 42 stories with HTTP 200** | **Try the archive's `Latest >` link before preferring the front page's own date.** The front-page preference applies only when the archive's advertised edition cannot be fetched; the maximum *fetchable* edition remains the rule, and the skipped-but-readable 2026-11-28 edition goes into the fallback pool (2026-11-22's sub-rule) |
-  | 2026-12-02 | The direction of every front-page rule: `/2026-12-02/` **and** `/2026-12-01/` both returned `client_error` while the front page served **2026-12-01 / 61 stories** — newer than any dated URL would answer | **The front page is not a laggard either; the dated URL is unreliable in both directions.** Stop ranking endpoints: fetch the front page every run and take whichever edition is newest *and* uncovered, from whichever endpoint has it. The maximum-fetchable rule is unchanged — the front page is simply one of the things it maximises over, and can be the winner |
-  | 2026-12-04 | Nothing — and that is the entry. All four endpoints **agreed** that 2026-12-02 was the newest edition in existence, and it was already covered, so for the first time there was no uncovered edition anywhere | **No rule changed.** The 2026-11-08 fallback was applied one step further out: state the gap with every endpoint and timestamp, then spend one item from the newest available edition under a heading that says it is not today's news. A run with nothing to cover should say so in a table, not reach for an older edition silently |
-  | 2026-12-05 | The 2026-12-04 entry's own conclusion: `/archive/` now lists 2026-12-03 (58 stories) and 2026-12-04 (68), both of which that run recorded as never published. They published *after* 09:00 IST | **A run cannot observe non-publication, only non-publication-yet.** Never write "no edition published"; write "not yet published at fire time" and leave it uncovered for a later run to pick up. And since `/archive/` is the one endpoint that lists dates *with* story counts, fetch it **first** every run — it costs one call and tells you what exists before any dated-URL probing. Separately: two `WebFetch` calls to one host in a single turn get one `RATE_LIMIT_EXCEEDED` |
+  The full day-by-day endpoint-disagreement log — thirty-five dated entries and the 20-row table of which run broke which rule — is preserved in this file's git history under the same convention the per-lesson narratives use. The last commit carrying it in full is `461aba97cb2d5e03bfa17d71baaba3491dab0259`, blob `12b1b73102ab0e3c9c1647335db7fdb2015c2440` (82,407 bytes). It was rolled off because the five rules above are what remained operative, the live procedure and the coverage ledger belong in [`TRACK.md`](TRACK.md) where each run actually reads them, and at 30 KB the narrative was forcing every run to re-emit the whole README to add one index row.
 - **Tracks end with a capstone.** When every lesson is checked, that day's document is a capstone assembling the whole system end to end. The subject moves to *Completed Subjects* in `TRACK.md`, and a new track begins.
 - **Some tracks are reading sessions, not lessons.** A track whose `mode` is `contributor-reading` targets a codebase the reader intends to contribute to. Those entries do not explain the code; they point at the exact files to open at a pinned commit, give the minimum map needed to read them efficiently, pose questions whose answers are in the code, and list live upstream issues the reading touches. The other half of each entry is a **`## My Notes`** section written by the reader, and the next session opens by answering the open questions left there. An entry whose `My Notes` stays empty did not count, and the next run says so. **A track can change mode mid-flight**, and the JanusGraph track did on 2026-11-03: a reading-session track whose `My Notes` stays empty for several consecutive sessions is generating guides nobody reads, so the mode flips to `lesson` and the entries start answering their own questions. Entries keep whatever shape they shipped with; the mode only governs what comes next.
 
 ## Current Track
 
-**PostgreSQL Internals**: **Lesson 20 of 35** next · mode `lesson` · 19 shipped · [syllabus and
+**PostgreSQL Internals**: **Lesson 21 of 35** next · mode `lesson` · 20 shipped · [syllabus and
 progress &rarr;](TRACK.md) · [run playbook &rarr;](tracks/postgresql-run-playbook.md)
 
 The track was paused on 2026-10-30 after lesson 10 so that JanusGraph could be the active subject.
 That track completed on 2026-11-26 and its capstone shipped on 2026-11-27, so PostgreSQL resumed at
 lesson 11 on 2026-11-28 after a 29-day gap. **Lesson 12 closed Part II on 2026-11-29, lesson 13
-opened Part III on 2026-11-30, and lessons 14 through 19 followed one per day on 2026-12-01 to
-2026-12-06. Lesson 19, VACUUM itself, closed Part III; lesson 20 is Part IV — Serializable Snapshot
-Isolation — on its own.**
+opened Part III on 2026-11-30, and lessons 14 through 20 followed one per day on 2026-12-01 to
+2026-12-07. Lesson 19, VACUUM itself, closed Part III, and lesson 20 was the whole of Part IV —
+Serializable Snapshot Isolation — in a single entry. Lesson 21 opens Part V, WAL and recovery.**
 
 The source is **pinned in `TRACK.md`'s front matter**: Ubuntu source package `postgresql-16`
 16.15-0ubuntu0.24.04.1, re-fetched and checked per file. Lesson 12 introduced a stronger check than
@@ -161,12 +45,15 @@ reading the Debian patch series, and it is now the standard: **compute each loca
 SHA and compare it against upstream's, which a GitHub directory listing returns for free.** Lesson
 13 verified **eleven** files equal to upstream `REL_16_15` byte for byte across four directory
 listings, lesson 14 **fourteen** across eight, lesson 15 **eleven** more across five, lesson 16
-**twelve** across six, lesson 17 **eleven** across four, lesson 18 **thirteen** across seven, and
-lesson 19 **nine** across five — which is why those entries' source links are permalinks to the
-exact bytes read rather than to a branch. Lesson 19 also noted the detail that makes the method pay
-twice: asking a directory listing for `html_url` alongside `name` and `sha`, with `sha` set to the
-upstream commit, hands back the exact permalink to cite, so one call both proves byte-equality and
-supplies the link.
+**twelve** across six, lesson 17 **eleven** across four, lesson 18 **thirteen** across seven,
+lesson 19 **nine** across five and lesson 20 **eleven** across four — which is why those entries'
+source links are permalinks to the exact bytes read rather than to a branch. **Lesson 20 also found
+the second file this track has seen Debian patch**: `guc_tables.c`, local `2f6ac1f2` against
+upstream `5b047b2d`, which is why its GUC defaults are cited as a local read and independently
+confirmed from `pg_settings` rather than linked to an upstream line number. Lesson 19 also noted the
+detail that makes the method pay twice: asking a directory listing for `html_url` alongside `name`
+and `sha`, with `sha` set to the upstream commit, hands back the exact permalink to cite, so one
+call both proves byte-equality and supplies the link.
 Lesson 15 added the two refinements the method still needed: for a file Debian *does* patch
 (`bufmgr.c`, 2 bytes apart), the cited line numbers are argued from the single patch hunk being
 line-count preserving and sitting past the code in question; and for a file too large to argue about
@@ -176,12 +63,13 @@ Lesson 17 added the cheap refinement in the other direction: the **listing** cou
 count, is what a run pays for, so grouping the files by directory before fetching got eleven files
 verified in four listings rather than six.
 
-**Next: lesson 20 — Serializable Snapshot Isolation: SIREAD locks, the dangerous-structure test,
-and false positives.** It is the whole of **Part IV** on its own and a clean break: it reads
-`storage/lmgr/README-SSI` and `predicate.c`, neither of which this track has opened. It arrives with
-one thing already established — lesson 19's TID-recycling interlock, which bounds what VACUUM may
-recycle and therefore interacts with the granularity at which `SIREAD` locks are held.
+**Next: lesson 21 — The WAL record: `XLogRecord`, block references, and the resource manager
+table.** It opens **Part V** and is a clean break: it reads `xlogrecord.h`, `xlogreader.c` and
+`rmgrlist.h`, none of which this track has opened. It arrives with one thing already established —
+lesson 20 found that `PreCommit_CheckForSerializationFailure` runs *before* the commit record is
+written, which is the first time this track has cared about the internal ordering of commit.
 
+**Part IV closed on 2026-12-07**, in one lesson, as the syllabus intended.
 **Part III closed on 2026-12-06.** Seven lessons, 2026-11-30 to 2026-12-06: transaction ids,
 snapshots, hint bits, subtransactions, multixacts, freezing and wraparound, and VACUUM itself.
 
@@ -279,6 +167,29 @@ computes its `rel_pages/16` heuristic from *scanned* pages only**, so when the v
 VACUUM skip the live part of a table the heuristic passes everything, and correctness comes from the
 backwards re-scan under `AccessExclusiveLock` rather than from the filter.
 
+Lesson 20 closed Part IV on its own with the layer that sits on top of all of that and changes
+visibility by not one bit. Serializable Snapshot Isolation watches reads, watches writes, and aborts
+somebody — and the thing to understand first is **why it is a local test**. An anomaly is a cycle in
+the dependency graph, snapshot isolation already blocks every kind of cycle except one, and every
+remaining cycle provably contains two adjacent rw-antidependency edges meeting at a pivot. So SSI
+checks one hop in each direction whenever an edge is added, which costs nothing that grows with the
+number of transactions and is **deliberately not necessary** — `README-SSI` names the price in the
+same paragraph as the theorem. Experiment E3 pays it: a genuine three-transaction chain with no
+cycle anywhere (the serial order T1, T2, T3 reproduces both results exactly) rolls back the pivot —
+and the *same schedule* commits cleanly when T1 is declared **`READ ONLY`**, because a read-only
+`Tin` cannot have the wr-dependency the closing edge would need. `READ ONLY` is a correctness
+argument, not a hint. The other half of the lesson is granularity, and it turned out to be exact
+arithmetic on a backend-local counter: promotion fires at the **3rd** tuple read on a page and the
+**32nd** page in a relation, matching `max_pred_locks_per_page` = 2 and `64/2 − 1` = 31 to the lock,
+with the finer locks *replaced* rather than supplemented. **And promotion cascades** — acquiring the
+promoted page lock is itself an acquire, so it bumps the relation counter again, which is how five
+reads on one page can produce a relation lock. The consequence is the lesson's sharpest measurement:
+two runs touching provably disjoint rows, differing only in one extra `SELECT` that crosses the page
+threshold, and the second one aborts. Also worth knowing before you write your next write-skew demo:
+**a sequential scan takes a relation-level predicate lock before examining a single tuple**, so
+every tiny-table demonstration of SSI is a demonstration of table-granularity detection and teaches
+nothing about any of this.
+
 ## Paused Tracks
 
 **None.** The PostgreSQL track was the only paused subject and it has been active again since
@@ -287,7 +198,7 @@ backwards re-scan under `AccessExclusiveLock` rather than from the filter.
 The `tracks/` folder therefore holds no paused syllabus at the moment. What it does hold is
 [`tracks/postgresql-run-playbook.md`](tracks/postgresql-run-playbook.md) — the active track's
 operational knowledge: the pre-installed cluster, how source provenance is proved, how to recover a
-file too large for one tool call, and twenty cumulative measurement traps — plus the JanusGraph
+file too large for one tool call, and twenty-two cumulative measurement traps — plus the JanusGraph
 track's two frozen PR-candidate registers. None of those are tracks.
 
 ### Previous track: JanusGraph Codebase — complete
@@ -465,3 +376,4 @@ Entries before 2026-09-16 predate the track model. They came from a five-slot to
 | 2026-12-04 | 17 | [MultiXacts: `pg_multixact`'s offsets and members, member flags, and multixact freezing](2026/12/2026-12-04-postgres-multixacts-members-freezing/README.md) | PostgreSQL | [digest (none published at fire time)](2026/12/2026-12-04-postgres-multixacts-members-freezing/daily-diff.md) |
 | 2026-12-05 | 18 | [Freezing and wraparound: `relfrozenxid`, `datfrozenxid`, and the anti-wraparound VACUUM](2026/12/2026-12-05-postgres-freezing-wraparound/README.md) | PostgreSQL | [digest (2026-12-04 edition)](2026/12/2026-12-05-postgres-freezing-wraparound/daily-diff.md) |
 | 2026-12-06 | 19 | [VACUUM: the two heap passes, the dead-TID store, and index bulk deletion](2026/12/2026-12-06-postgres-vacuum-two-passes/README.md) | PostgreSQL | [digest (2026-12-03 edition)](2026/12/2026-12-06-postgres-vacuum-two-passes/daily-diff.md) |
+| 2026-12-07 | 20 | [Serializable Snapshot Isolation: SIREAD locks, the dangerous-structure test, and false positives](2026/12/2026-12-07-postgres-ssi-dangerous-structure/README.md) | PostgreSQL | [digest (2026-12-05 edition)](2026/12/2026-12-07-postgres-ssi-dangerous-structure/daily-diff.md) |
