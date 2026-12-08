@@ -21,6 +21,8 @@ Every lesson is written to be *runnable*: it carries a hands-on exercise you can
   4. **A run cannot observe non-publication, only non-publication-*yet*.** Never record "no edition published" — record "not yet published at fire time" and leave it uncovered for a later run. (This rule exists because 2026-12-04 got it wrong and 2026-12-05 found both editions published later the same day.)
   5. **If the best item in an edition cannot be verified, pick another and say why.** Six failure modes are on record: robots-disallowed primary sources, a client-rendered page that returns 110 bytes of head markup, a product announcement that loads fine and says nothing, a post whose headline misattributes its own result, a second fetch to one host refused by the rate limiter, and a stale stored copy mistaken for live. **Quote the post's own disclosing sentence and let it do the work.** When a paper will not fetch, read its code.
 
+  **The front page can also run *ahead* of this log, which happened for the first time on 2026-12-08** — it served the 2026-12-07 edition while the next uncovered one was 2026-12-06. Rule 3 says take the maximum fetchable uncovered edition, but gap-free coverage has been worth more than currency every time, so that run took 12-06 (which fetched cleanly) and recorded 12-07 and 12-08 as backlog. When the root is ahead, prefer the oldest uncovered edition that still fetches and say so.
+
   Operational notes that cost a run each: two `WebFetch` calls to the same host in one turn get one `RATE_LIMIT_EXCEEDED`, so pair fetches across hosts; a large edition exceeds the ~100 KB one `WebFetch` returns, and an offset re-fetch **recovers the tail but not the middle**, so cross-check the recovered count against the masthead rather than assuming completeness.
 
   The full day-by-day endpoint-disagreement log — thirty-five dated entries and the 20-row table of which run broke which rule — is preserved in this file's git history under the same convention the per-lesson narratives use. The last commit carrying it in full is `461aba97cb2d5e03bfa17d71baaba3491dab0259`, blob `12b1b73102ab0e3c9c1647335db7fdb2015c2440` (82,407 bytes). It was rolled off because the five rules above are what remained operative, the live procedure and the coverage ledger belong in [`TRACK.md`](TRACK.md) where each run actually reads them, and at 30 KB the narrative was forcing every run to re-emit the whole README to add one index row.
@@ -29,24 +31,31 @@ Every lesson is written to be *runnable*: it carries a hands-on exercise you can
 
 ## Current Track
 
-**PostgreSQL Internals**: **Lesson 21 of 35** next · mode `lesson` · 20 shipped · [syllabus and
+**PostgreSQL Internals**: **Lesson 22 of 35** next · mode `lesson` · 21 shipped · [syllabus and
 progress &rarr;](TRACK.md) · [run playbook &rarr;](tracks/postgresql-run-playbook.md)
 
 The track was paused on 2026-10-30 after lesson 10 so that JanusGraph could be the active subject.
 That track completed on 2026-11-26 and its capstone shipped on 2026-11-27, so PostgreSQL resumed at
 lesson 11 on 2026-11-28 after a 29-day gap. **Lesson 12 closed Part II on 2026-11-29, lesson 13
-opened Part III on 2026-11-30, and lessons 14 through 20 followed one per day on 2026-12-01 to
-2026-12-07. Lesson 19, VACUUM itself, closed Part III, and lesson 20 was the whole of Part IV —
-Serializable Snapshot Isolation — in a single entry. Lesson 21 opens Part V, WAL and recovery.**
+opened Part III on 2026-11-30, and lessons 14 through 21 followed one per day on 2026-12-01 to
+2026-12-08. Lesson 19, VACUUM itself, closed Part III, and lesson 20 was the whole of Part IV —
+Serializable Snapshot Isolation — in a single entry. Lesson 21 opened Part V, WAL and recovery, on
+2026-12-08 with the on-disk record format; lesson 22 takes `XLogInsert`.**
 
-The source is **pinned in `TRACK.md`'s front matter**: Ubuntu source package `postgresql-16`
-16.15-0ubuntu0.24.04.1, re-fetched and checked per file. Lesson 12 introduced a stronger check than
+The source is **pinned in `TRACK.md`'s front matter**. Lessons 07-20 read Ubuntu source package
+`postgresql-16` 16.15-0ubuntu0.24.04.1, which was also the build the container's cluster runs.
+**On 2026-12-08 that source package left the Ubuntu archive**, so lesson 21 re-pinned to
+16.16-0ubuntu0.24.04.1 while the installed binary stayed 16.15, and verified every file it cited
+against **both** upstream tags: eight of nine were byte-identical across the two minor releases, and
+the one exception (`xlogreader.c`) is flagged in that entry with the two backpatched commits that
+explain it. Each file is still re-fetched and checked per file. Lesson 12 introduced a stronger check than
 reading the Debian patch series, and it is now the standard: **compute each local file's git blob
 SHA and compare it against upstream's, which a GitHub directory listing returns for free.** Lesson
 13 verified **eleven** files equal to upstream `REL_16_15` byte for byte across four directory
 listings, lesson 14 **fourteen** across eight, lesson 15 **eleven** more across five, lesson 16
 **twelve** across six, lesson 17 **eleven** across four, lesson 18 **thirteen** across seven,
-lesson 19 **nine** across five and lesson 20 **eleven** across four — which is why those entries'
+lesson 19 **nine** across five, lesson 20 **eleven** across four and lesson 21 **nine** across
+three, each against two tags — which is why those entries'
 source links are permalinks to the exact bytes read rather than to a branch. **Lesson 20 also found
 the second file this track has seen Debian patch**: `guc_tables.c`, local `2f6ac1f2` against
 upstream `5b047b2d`, which is why its GUC defaults are cited as a local read and independently
@@ -61,14 +70,20 @@ line-count preserving and sitting past the code in question; and for a file too 
 byte-equality outright and lets the cited line numbers be checked against the upstream text itself.
 Lesson 17 added the cheap refinement in the other direction: the **listing** count, not the file
 count, is what a run pays for, so grouping the files by directory before fetching got eleven files
-verified in four listings rather than six.
+verified in four listings rather than six. **Lesson 21 added the refinement the archive change
+forced**: when the tree and the binary are different releases, compare each file against *both*
+tags from one listing each, and for a file that differs, `list_commits` on its path between the tags
+names the responsible commits in one call — far cheaper than diffing two large files.
 
-**Next: lesson 21 — The WAL record: `XLogRecord`, block references, and the resource manager
-table.** It opens **Part V** and is a clean break: it reads `xlogrecord.h`, `xlogreader.c` and
-`rmgrlist.h`, none of which this track has opened. It arrives with one thing already established —
-lesson 20 found that `PreCommit_CheckForSerializationFailure` runs *before* the commit record is
-written, which is the first time this track has cared about the internal ordering of commit.
+**Next: lesson 22 — `XLogInsert`: WAL insertion locks, registered buffers, and full-page images.**
+It takes the writer path that produces the bytes lesson 21 dissected: the registration API
+(`XLogRegisterBuffer`, `XLogRegisterBlock`, `XLogRegisterData`, `XLogRegisterBufData`), the
+`REGBUF_*` flags whose effects lesson 21 could only observe from the outside, and the insertion
+locks. It arrives with the full-page-image decision already isolated to a single line —
+`needs_backup = (page_lsn <= RedoRecPtr)` — and owes the explanation of where `RedoRecPtr` comes
+from and when a backend's copy of it is stale.
 
+**Part V opened on 2026-12-08** with the on-disk record format.
 **Part IV closed on 2026-12-07**, in one lesson, as the syllabus intended.
 **Part III closed on 2026-12-06.** Seven lessons, 2026-11-30 to 2026-12-06: transaction ids,
 snapshots, hint bits, subtransactions, multixacts, freezing and wraparound, and VACUUM itself.
@@ -190,6 +205,28 @@ threshold, and the second one aborts. Also worth knowing before you write your n
 every tiny-table demonstration of SSI is a demonstration of table-granularity detection and teaches
 nothing about any of this.
 
+Lesson 21 opened Part V by going down to the bytes of a single WAL record, and the result worth
+carrying is that **the format has no terminator anywhere.** A record is 24 bytes of fixed header,
+then a chain of self-describing fragment headers each introduced by one `id` byte, then an
+undelimited payload whose boundaries are implied entirely by lengths already read — so the decoder's
+loop is arithmetic, `while (remaining > datatotal)`, and a parser that keeps reading `id` bytes past
+that point consumes payload as structure and produces *plausible* output rather than an error. Three
+records were hand-parsed out of `pg_wal` with the arithmetic closing exactly: 100 bytes for a
+no-FPI heap insert, **230 for the identical insert carrying a full-page image**, and 128 once
+`wal_compression = pglz` shrank the image — a 2.3× swing on one statement decided by nothing but
+checkpoint timing, via the single line `needs_backup = (page_lsn <= RedoRecPtr)`. Two details pay
+for themselves: the full-page image's hole has a **two-mode length** — derived as `BLCKSZ − length`
+when uncompressed, but explicitly stored in an extra 2-byte header once compressed, because the
+subtraction stops working — and an image *suppresses* the per-block tuple data rather than
+accompanying it, so the row is never logged twice. The dispatch side is a macro trick: the order of
+lines in `rmgrlist.h` **is** the wire protocol, with the file included twice under a redefined
+`PG_RMGR` to number an enum and to populate a 256-slot table of function pointers, which is why
+`xl_rmid = 10` on disk and line 38 of that header are the same fact. The id space has a deliberate
+hole at 22..127, and it buys a diagnostic distinction worth knowing at 3 a.m.: out of range means
+corruption, in the custom range but unregistered means a missing extension. This was also the run on
+which **the pinned source package left the Ubuntu archive**, so every citation is now verified
+against two upstream tags rather than one.
+
 ## Paused Tracks
 
 **None.** The PostgreSQL track was the only paused subject and it has been active again since
@@ -198,7 +235,7 @@ nothing about any of this.
 The `tracks/` folder therefore holds no paused syllabus at the moment. What it does hold is
 [`tracks/postgresql-run-playbook.md`](tracks/postgresql-run-playbook.md) — the active track's
 operational knowledge: the pre-installed cluster, how source provenance is proved, how to recover a
-file too large for one tool call, and twenty-two cumulative measurement traps — plus the JanusGraph
+file too large for one tool call, and twenty-three cumulative measurement traps — plus the JanusGraph
 track's two frozen PR-candidate registers. None of those are tracks.
 
 ### Previous track: JanusGraph Codebase — complete
@@ -377,3 +414,4 @@ Entries before 2026-09-16 predate the track model. They came from a five-slot to
 | 2026-12-05 | 18 | [Freezing and wraparound: `relfrozenxid`, `datfrozenxid`, and the anti-wraparound VACUUM](2026/12/2026-12-05-postgres-freezing-wraparound/README.md) | PostgreSQL | [digest (2026-12-04 edition)](2026/12/2026-12-05-postgres-freezing-wraparound/daily-diff.md) |
 | 2026-12-06 | 19 | [VACUUM: the two heap passes, the dead-TID store, and index bulk deletion](2026/12/2026-12-06-postgres-vacuum-two-passes/README.md) | PostgreSQL | [digest (2026-12-03 edition)](2026/12/2026-12-06-postgres-vacuum-two-passes/daily-diff.md) |
 | 2026-12-07 | 20 | [Serializable Snapshot Isolation: SIREAD locks, the dangerous-structure test, and false positives](2026/12/2026-12-07-postgres-ssi-dangerous-structure/README.md) | PostgreSQL | [digest (2026-12-05 edition)](2026/12/2026-12-07-postgres-ssi-dangerous-structure/daily-diff.md) |
+| 2026-12-08 | 21 | [The WAL record: `XLogRecord`, block references, and the resource manager table](2026/12/2026-12-08-postgres-wal-record/README.md) | PostgreSQL | [digest (2026-12-06 edition)](2026/12/2026-12-08-postgres-wal-record/daily-diff.md) |
