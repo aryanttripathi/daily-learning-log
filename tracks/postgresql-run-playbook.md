@@ -15,21 +15,35 @@ push** when you learn something new about the container, the tools, or a trap. A
 twice is a bug in this file. Numbering is append-only — never renumber a trap, because the AS TAUGHT
 notes and the archived blobs cite them by number.
 
-**THE postgresql-16 CLUSTER IS PRE-INSTALLED IN THIS CONTAINER AND IS THE BIGGEST TIME SAVER
-AVAILABLE.** Confirmed again 2026-12-07 (twelfth run in a row): `pg_lsclusters` showed `16 main`
-present and **down**, `pg_ctlcluster 16 main start` (as ROOT) brought it up in under two seconds,
-`psql -V` reported exactly `16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)` — the source pin's build. CHECK
-`pg_lsclusters` FIRST, ALWAYS. `apt-get source postgresql-16` is still needed separately for the
-source tree (33 MB, ~3 s) and still needs deb-src enabled first. **The `postgres` user cannot read
-the scratchpad directory**, so write every harness script to `/var/tmp/pglab` (`chmod 777`).
+**THE SOURCE PACKAGE MOVED ON 2026-12-08 — READ THIS BEFORE `apt-get source`.** The archive now
+offers **only 16.16-0ubuntu0.24.04.1**; `apt-get source postgresql-16=16.15-0ubuntu0.24.04.1` fails
+with `E: Can not find version`, and `apt-cache policy postgresql-16` shows `Installed: 16.15` /
+`Candidate: 16.16`. **The cluster binary and the source tree are now different minor releases, and
+they will drift further.** Check `apt-cache policy` and `psql -V` every run and state the pair in the
+entry. **The fix that makes citations honest: blob-compare every cited file against BOTH upstream
+tags** (`refs/tags/REL_16_15` and `refs/tags/REL_16_16`) from one directory listing each — a file
+whose blob is equal at both tags has line numbers valid for the running binary, and one that differs
+must be flagged. Lesson 21 did this for nine files: eight equal, `xlogreader.c` not, and
+`mcp__github__list_commits` with `path=<the file>` and `sha=REL_16_16` named the two backpatched
+commits responsible in one cheap call. **Use `list_commits` on a path rather than trying to diff two
+large files** — it is the cheapest way to learn WHAT changed between tags.
 
-**THE deb-src STEP, STILL EXACTLY LINES 32 AND 40.** Confirmed again 2026-12-07. The usual
+**THE postgresql-16 CLUSTER IS PRE-INSTALLED IN THIS CONTAINER AND IS THE BIGGEST TIME SAVER
+AVAILABLE.** Confirmed again 2026-12-08 (thirteenth run in a row), still the 16.15 build:
+`pg_lsclusters` showed `16 main` present and **down**, `pg_ctlcluster 16 main start` (as ROOT)
+brought it up in under two seconds, `psql -V` reported exactly
+`16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)`. CHECK `pg_lsclusters` FIRST, ALWAYS. `apt-get source
+postgresql-16` is still needed separately for the source tree (33 MB, ~3 s) and still needs deb-src
+enabled first. **The `postgres` user cannot read the scratchpad directory**, so write every harness
+script to `/var/tmp/pglab` (`chmod 777`).
+
+**THE deb-src STEP, STILL EXACTLY LINES 32 AND 40.** Confirmed again 2026-12-08. The usual
 `sed 's/^Types: deb$/Types: deb deb-src/'` guarded by `grep -q deb-src` DOES NOTHING, because the
 stanza comment in `/etc/apt/sources.list.d/ubuntu.sources` contains the string "deb-src" and the
 guard passes. Edit lines **32** and **40** by number: `sed -i '32s/^Types: deb$/Types: deb deb-src/'`
 and the same for 40.
 
-**Source provenance: the blob-SHA method is proven eleven runs deep.** Compute
+**Source provenance: the blob-SHA method is proven twelve runs deep.** Compute
 `sha1("blob <len>NUL" + bytes)` locally and compare against upstream's, read out of
 `mcp__github__get_file_contents` DIRECTORY listings with `fields:["name","sha","html_url"]` — no
 upstream file content enters the context, **and `html_url` on a listing taken with `sha=<commit>`
@@ -51,11 +65,27 @@ file you intend to cite, including headers and GUC tables.
   and say so — and better, confirm the default *values* from the running server with
   `select name, setting, source from pg_settings where name like '...'`, where `source = 'default'`
   is stronger evidence than the C anyway.
-As of 2026-12-07 there are STILL **14 patches** in `debian/patches/series`, unchanged since
+As of 2026-12-08 there are STILL **14 patches** in `debian/patches/series`, unchanged since
 2026-11-28, touching 23 files. Extract the series file list with `^\+\+\+ ` and strip ANY
 single-letter prefix — `^+++ b/` silently misses `pgstat-report-conflicts-immediately.patch`, which
-uses `i/` and `w/` prefixes. **THE PART V BOUNDARY RE-VERIFICATION IS DUE AT LESSON 21 AND IS STILL
-OUTSTANDING.** TRUST BLOB SHAs, NOT REMEMBERED LINE COUNTS.
+uses `i/` and `w/` prefixes. Note the extraction yields **24 path lines for 23 real files**: the
+`pg_service.conf` patch carries a legacy `postgresql-9.2-9.2~beta1/` prefix that no single-letter
+strip removes, so do not read 24 as a change. **THE PART V BOUNDARY RE-VERIFICATION IS DONE —
+lesson 21 closed it on 2026-12-08 and none of the 23 touched its files. THE NEXT ONE IS DUE AT
+PART VI, LESSON 28.** TRUST BLOB SHAs, NOT REMEMBERED LINE COUNTS.
+
+**THE PREFIX TRAP BIT ON 2026-12-08 — AND THERE IS NOW A RECOVERY PATH FOR A FILE YOU CANNOT
+RE-FETCH.** Two additions to the paragraph below, both from lesson 21. (a) **Stripping the
+`[Resource from github at ...] ` prefix is not optional and is easy to forget**: lesson 21's first
+`TRACK.md` recovery was exactly **130 bytes too long** for that reason, blob `e553d66e` / 46,911
+against the repo's `44b2c014` / 46,781. The SHA comparison caught it, as it is designed to. Do the
+regex and re-hash, every time. (b) **When a file came back INLINE (under ~55 KB) and you need it on
+disk**, do not retype it: `get_file_contents` embeds the full text as a `resource` object in the
+session transcript at
+`/root/.claude/projects/-home-claude/<session>.jsonl`. Walk the JSON for a `resource` whose `uri`
+contains the path and write `resource['text']` out verbatim — lesson 21 recovered the 16,205-byte
+playbook this way and it hashed to `c404ff20` exactly. This is the cheap path for the playbook
+itself, which is always inline and always needs editing.
 
 **THE BIG-FILE RECOVERY PATH — AND THE DOUBLING TRAP BIT AGAIN ON 2026-12-07.**
 `get_file_contents` on anything over ~55 KB overflows the token limit and saves the raw JSON
@@ -65,33 +95,40 @@ hash. **`''.join(x['text'] for x in d)` DOUBLES THE FILE and the result still lo
 lesson 20 got 99,264 bytes for a 49,238-byte `TRACK.md`, noticed only because the blob SHA did not
 match, and had to redo it. **ALWAYS HASH AND COMPARE AGAINST THE BLOB SHA FROM THE DIRECTORY
 LISTING BEFORE EDITING.** `TRACK.md`, the root `README.md` and `TRACK-ARCHIVE.md` all need this
-path; on 2026-12-07 they came back as `3d942371` / 49,238, `12b1b731` / 82,407 and `b320c211` /
-41,286, all exactly the repo blobs once element 0 was taken alone.
+path; on 2026-12-08 they came back as `44b2c014` / 46,781, `aa23e472` / 59,834 and `854df60f` /
+45,374, all exactly the repo blobs once element 0 was taken alone and the prefix stripped.
 
-**Entry size: LESSON 20 CAME IN AT 62 KB AND A 15 KB DIGEST. BOTH OVERRAN, AGAIN, AND THE CAUSE IS
-NOW IDENTIFIED.** Against 60.5 (19), 52.7 (18), 54.7 (17), 54.9 (16), 48.7 (15). Lesson 20 held to
-four sections and five experiments — the rule lesson 19 wrote — **and still overran, because the
-overrun was not in the experiments. It was in the Sources table's "what was read" column**, which
-listed every line range per file and ran to 4 KB on its own, plus a tenth of the entry in reason-code
-and flag tables. **The rule for the next run: four sections, at most five experiments, AND the
-Sources "what was read" column gets ONE clause per file, not a line-range inventory.** The digest
-overran because the edition had 43 stories; 9-10 KB is still the target and the thing that gets
-there is grouping the link dump by theme AND compressing each "also in the edition" entry to a
-topic phrase rather than its full headline. **The real constraint on a run is output**: every file
+**Entry size: LESSON 21 CAME IN AT 48 KB AND A 14.5 KB DIGEST — THE ENTRY RULE WORKED, THE DIGEST
+RULE DID NOT.** 48 KB against 62 (20), 60.5 (19), 52.7 (18): the best figure since lesson 15, and
+what produced it was exactly the rule lesson 20 wrote — **four sections, five experiments, and ONE
+clause per file in the Sources table instead of a line-range inventory.** Keep all three. The digest
+still overran (14.5 KB against a 9-10 KB target, ~2.3 KB of it the Mermaid diagram), and the honest
+diagnosis is that **a 36-story edition plus a long deep dive does not fit in 10 KB if the deep dive
+earns three sections.** The lever that actually worked was compressing the theme bullets from full
+headlines to topic phrases, which saved ~1.5 KB in one pass; apply it BEFORE writing, not after.
+Where the rule came from, kept because it is the evidence for it: lesson 20 ran 62 KB against
+60.5 (19), 52.7 (18), 54.7 (17), 54.9 (16), 48.7 (15), held to four sections and five experiments,
+**and still overran, because the overrun was not in the experiments — it was the Sources table's
+"what was read" column**, 4 KB of line-range inventory on its own, plus a tenth of the entry in
+reason-code and flag tables. That is the whole reason the ONE-clause rule exists, and lesson 21 is
+the first run to show it works. **The real constraint on a run is output**: every file
 pushed must be emitted in full as a tool argument, so edit large pre-existing files **in place on
 local disk with small scripted replacements** — the root `README.md` index is one row per line,
-**edit the row, do not rebuild the table.** Lessons 11-20 all did this and it works. Use
-`assert t.count(old)==1` on every replacement; it has caught a bad anchor more than once.
+**edit the row, do not rebuild the table.** Lessons 11-21 all did this and it works. Use
+`assert t.count(old)==1` on every replacement; it has caught a bad anchor more than once —
+**and note that a batch of replacements that asserts on its LAST one writes NOTHING, so the earlier
+edits in that batch are silently lost. Re-check the byte count after every batch** (lesson 21 lost
+three edits this way and only noticed because the file size had not moved).
 
 **THERE IS A `WebFetch` TOOL HERE — DO NOT SPAWN SUB-AGENTS FOR FETCHING.** Confirmed again
-2026-12-07: `ToolSearch select:WebFetch,WebSearch` loaded it directly. **It paginates** (`characters
+2026-12-08: `ToolSearch select:WebFetch,WebSearch` loaded it directly. **It paginates** (`characters
 N to 100000` plus an `offset`; pagination recovers the tail but NOT the middle). **One page per host
 per turn** or one of them gets `RATE_LIMIT_EXCEEDED`; pair fetches across different hosts — lesson
-20 ran four fetches across four hosts in two turns with no rate limiting. **WebFetch can serve a
+21 ran four fetches across three hosts in three turns with no rate limiting. **WebFetch can serve a
 STORED COPY and says so** in a trailing note. **Treat a `retrieved_at` older than today as evidence
 of nothing**; probe the dated URL directly before concluding an edition does not exist. On
-2026-12-07 every one of the four fetches was a stored copy, 12 to 21 hours old, and all four were
-still usable — a stored copy is a problem for *existence* questions only.
+2026-12-08 the root `tdd.cat` fetch came back LIVE while three others were stored copies 12 to 21
+hours old, and all four were usable — a stored copy is a problem for *existence* questions only.
 
 **A thin page is as dead an end as a JS-only one — pick a different deep-dive item.** Six failure
 modes on record: a client-rendered page (11-28), a paywalled DOI (same), a content-free product
@@ -104,14 +141,18 @@ benchmark and name the specific reason each multiplier is soft** — and when th
 and the bug class, discount every multiplier, and look for the aggregate the post buried: a 1.65×
 geometric mean sat on top of a 79.24 ms vs 84.35 ms total. **And when the deep-dive item rhymes with
 the day's lesson, close with that pairing**: 12-07 paired a sound-but-incomplete runtime test (SSI)
-with a conservative design-time model, and the pairing is where the digest earns its place.
+with a conservative design-time model; 12-08 paired a lesson on the full-page image with a post
+whose whole correctness argument depends on it, which is the strongest pairing the log has had.
+**The best such pairing is one where the lesson explains WHY the post's trick works**, not one
+where the two merely share a topic.
 
 **Mermaid.** Render every diagram with `mmdc` before pushing, then inspect the SVG: grep for a
 literal backslash-n (must be zero) and read the node labels back out. **Label extraction needs
 inner-tag stripping** — `class="nodeLabel"[^>]*>(.*?)</(?:span|p)>` with `re.S`, then replace inner
-tags with `|` and `html.unescape`. All three of 2026-12-07's diagrams passed first time, as did all
-three of 2026-12-06's. **NOTE: a successful `mmdc` run followed by `grep -c` returning 0 exits
-NONZERO and looks like a failure — check the SVG exists and is >5 KB before believing an error.**
+tags with `|` and `html.unescape`. All three of 2026-12-08's diagrams passed first time, as did all
+three of 2026-12-07's and 2026-12-06's. **NOTE: a successful `mmdc` run followed by `grep -c`
+returning 0 exits NONZERO and looks like a failure — check the SVG exists and is >5 KB before
+believing an error.**
 Rules: quote every node label containing parentheses, commas, `->`, `|`, `|=` or angle brackets;
 **never numeric HTML entities such as `&#40;`** (they render as literal `&(`); named entities
 `&lt;` `&gt;` `&amp;` `&mdash;` `&rarr;` `&minus;` `&times;` `&middot;` all work; never escape a
@@ -120,7 +161,9 @@ statement separator, use a comma; `<br/>` works in edge and node labels; `direct
 `subgraph` works. **A node belongs to whichever subgraph it FIRST APPEARS in, so declare every
 subgraph and its nodes before writing any inter-subgraph edge** — a forward reference in an edge
 silently hoists the node out of its subgraph. A `{"..."}` decision node and a `-- "label" -->` edge
-both work inside a subgraph (verified 12-07).
+both work inside a subgraph (verified 12-07). **Reading the labels back is not a formality: on
+12-08 it caught a factual error in a label** (a node claiming `RmgrIdIsValid` accepts any `uint8`,
+when it rejects 22..127), which `mmdc` renders perfectly happily.
 
 **MEASURING: THE TRAPS, CUMULATIVE.** (1) In a multi-session `psql` harness the end-of-result marker
 MUST be `\echo <marker>`, never `select '<marker>'` — a SELECT marker deadlocks the first time any
@@ -186,3 +229,23 @@ holder parked in `select pg_sleep(N)` inside its transaction, and an observer re
 `count(*)` silently includes the writer session's own locks; and sample while the holder is
 demonstrably still inside its transaction, since `pg_locks` goes empty the instant it commits.
 `pg_safe_snapshot_blocking_pids(pid)` is the only SSI wait that names its blocker.
+**(23) NEW 2026-12-08: to read a WAL record's RAW BYTES out of `pg_wal` you must skip the page
+headers, and a record can straddle pages.** An LSN maps to a file position as segment =
+`LSN / 16MB`, offset-in-segment = `LSN % 16MB`; but **each 8 kB WAL page begins with a header that is
+not part of any record** — `SizeOfXLogShortPHD` = 24 bytes, or `SizeOfXLogLongPHD` = 40 on the FIRST
+page of a segment. Read in per-page chunks, clamp the in-page offset up to the header size, and jump
+to the next page's data area when bytes remain. `select pg_walfile_name('<lsn>')` gives the file.
+Unpack the header with `struct.unpack_from('<IIQBB', b, 0)` plus `'<I'` at offset 20. **And the
+fragment loop MUST be `while (tot - p) > datatotal`, accumulating `data_length` + `bimg_len` +
+`main_data_len`** — the format has no terminator, so a loop that keeps reading id bytes consumes
+payload as structure and produces *plausible* garbage rather than an error (lesson 21's first attempt
+read a 51-byte payload's first byte as block id 51, then invented a block id 2 with `data_length`
+2050). **(23b) to get a clean no-FPI record next to an FPI one, `CHECKPOINT` then do TWO DML
+statements on the same page**: the first carries the image, the second does not. Lesson 21 got 230
+bytes vs 100 for the same insert this way. **(23c) `wal_compression` is PGC_SUSET, so a plain
+session-level `set wal_compression = pglz` is enough to make the `XLogRecordBlockCompressHeader`
+appear — no `ALTER SYSTEM`, no reload, and it reverts when the session ends.** Confirm with
+`select name, setting, source from pg_settings where name = 'wal_compression'` returning
+`off / default`. **(23d) a WAL payload is not shaped like the tuple on the page**: `heap_insert`
+registers from `SizeofHeapTupleHeader` = `offsetof(t_bits)` = **23**, not from `t_hoff` = 24, so
+block data = `SizeOfHeapHeader` (5) + (`lp_len` − 23). Reasoning from `t_hoff` is off by one byte.
