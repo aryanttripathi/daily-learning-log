@@ -48,6 +48,21 @@ for all three files, and **2026-12-07 is the reason it is not optional**: that r
 elements, got 99,264 bytes for a 49,238-byte file, and caught it only on the hash. A doubled file
 looks entirely plausible. Budget two steps, not one.
 
+**2026-12-08 added the other half of that warning: forgetting the prefix strip fails the same way,
+quietly.** That run recovered `TRACK.md` via element 0 but skipped the regex, and got `e553d66e` /
+46,911 bytes against the repo's `44b2c014` / 46,781 — **exactly 130 bytes too long**, which is the
+length of the `[Resource from github at ...] ` marker and nothing else. The file read perfectly well
+and would have been pushed with a corrupt first line. So the hash check catches two distinct
+failures, doubling and prefixing, and neither is visible by eye.
+
+**And there is now a cheaper path for a file that came back INLINE but needs editing on disk.** A
+`get_file_contents` result under ~55 KB is not saved to a local file, so the obvious options are to
+retype it or to re-fetch it. Neither is necessary: the result is embedded verbatim as a `resource`
+object in the session transcript at `/root/.claude/projects/-home-claude/<session>.jsonl`. Walk the
+JSON for a `resource` whose `uri` contains the path and write its `text` out. 2026-12-08 recovered
+the 16,205-byte run playbook that way and it hashed to `c404ff20` first try. This is the standard
+path for the playbook, which is always inline and always needs editing.
+
 **The live `TRACK.md` no longer fits in one tool call, as of 2026-12-03.** The eighteenth trim took
 it from 81 KB to ~72 KB and the nineteenth from ~74 KB to ~60 KB — but at 60 KB it *already*
 overflowed on the 2026-12-03 run and had to be recovered via the path above. The twentieth trim
@@ -87,8 +102,24 @@ rather than exceptional.
 | **PG 15** | **PostgreSQL Internals** | commit `ad5b0903a85056b3761fd2716e070b9f129095cc` (2026-12-05, the last commit before the twenty-second trim) | `d2b23e73093b3015d3f347358d4a95ff33c6698c` |
 | **PG 16 – 17** | **PostgreSQL Internals** | commit `27c00a706bac76b76618df23c763ae26966f3a9e` (2026-12-06, the last commit before the twenty-third trim — **the first trim to archive TWO notes at once**, under the amended policy) | `ea19a22605393a5c199455ba0296c135043c9da3` |
 | **PG 18** | **PostgreSQL Internals** | commit `2019850b8a357d23e42ad6e581b9d4dd27c6c5e5` (2026-12-07, the last commit before the twenty-fourth trim) | `3d94237126bd448a2c0582f052bf4a3992fa1c57` |
+| **PG 19** | **PostgreSQL Internals** | commit `171483125386ec752df00f99f6d1c5d2f36e16c2` (2026-12-08, the last commit before the twenty-fifth trim) | `44b2c014e8c58986437c1798c46b70c1b1f26d81` |
 
 Notes on the rows:
+
+- The **PG 19** blob (46,781 bytes, 596 lines) holds lesson 19's "AS TAUGHT" note at lines 368-449 —
+  VACUUM itself. Open it for the measurement tables, which are the fullest this track has produced:
+  the `ceil(ndead/MAXDEADITEMS)` index-scan law verified exact at four `maintenance_work_mem` points
+  with the per-round buffer and WAL deltas, both `dead_items` sizing branches read live out of
+  `pg_stat_progress_vacuum`, and the exact WAL formulae `PRUNE = 55 + 2N` and
+  `HEAP2 VACUUM = 48 + 2N` at four points each. Its three durable findings are summarised in the
+  pointer that replaced it in `TRACK.md`, so you do not need the blob for those. **The one thing only
+  the blob has** is the full reasoning on the truncation heuristic: that the `continue` at
+  `vacuumlazy.c` L877 makes `nonempty_pages` count only scanned pages, so `possibly_freeable` came
+  out as `160-0` and the `rel_pages/16` threshold waved through a truncation it should not have, with
+  the L196 field comment wrong in the skipping case. That is the contribution-grade finding of the
+  lesson and the argument for a comment or documentation fix if one is ever wanted. Note that its
+  `source-pin` references are **16.15 blobs**, and 16.15 left the Ubuntu archive on 2026-12-08 — see
+  `TRACK.md`'s current `source-pin`, and never reuse one of those SHAs as a 16.16 blob.
 
 - The **PG 18** blob (49,238 bytes, 621 lines) contains the notes for PostgreSQL lessons 18 and 19,
   with lesson 18's at lines 359-484 — freezing and wraparound end to end: `relfrozenxid`,
@@ -264,6 +295,10 @@ Notes on the rows:
   tabulated against their owning lesson and lesson 12 spent: `HEAP_LOCK_MASK` is `0x0050`, two
   non-adjacent bits, and `HEAP_KEYS_UPDATED` `0x2000` in `t_infomask2` is numerically the same
   value as `HEAP_UPDATED` `0x2000` in `t_infomask`.
+  **Lesson 21 (2026-12-08) spent the `SizeofHeapTupleHeader` = 23 fact in a way worth knowing:**
+  `heap_insert` registers a tuple's WAL payload from offset **23**, not from `t_hoff` = 24, so a
+  WAL block-data length is `SizeOfHeapHeader` (5) + (`lp_len` − 23) and the record carries one
+  alignment byte the page itself skips over. Reasoning from `t_hoff` gives an answer one byte short.
 - The **PG 04** blob carries the notes for PostgreSQL lessons **04, 05 and 06** together with the
   handover that was written *to* lesson 07. It is therefore the right place to read lesson 04's
   note — the one on attribute storage: the unifying thesis that `heap_compute_data_size()` is
@@ -356,6 +391,12 @@ Notes on the rows:
   **Lesson 20 (2026-12-07) found the second patched file**, four lessons after the per-file rule was
   reaffirmed: `utils/misc/guc_tables.c`, local `2f6ac1f2` against upstream `5b047b2d`. `bufmgr.c`
   was never the only one — it was the only one anybody had looked at.
+  **And lesson 21 (2026-12-08) found the harder version of the same lesson: the *source package*
+  is not frozen either.** 16.15-0ubuntu0.24.04.1 left the Ubuntu archive entirely, so a run can no
+  longer fetch the release the installed binary was built from. The method that replaces it is to
+  blob-compare each cited file against **both** upstream tags and flag the ones that differ; eight
+  of nine were identical across 16.15 and 16.16, and `list_commits` on the ninth file's path named
+  the two backpatched commits in one call.
 - The **PG 09** blob carries the notes for PostgreSQL lessons **09, 10 and 11** together with the
   handover that was written *to* lesson 12. It is therefore the right place to read lesson 09's
   note — the one on the buffer manager and the clock sweep: the four shared-memory arrays and their
@@ -388,12 +429,16 @@ Notes on the rows:
   **Lesson 20 (2026-12-07) added the one remaining cost saving:** ask the listing for `html_url`
   in the *first* call, alongside `name` and `sha`. A listing taken with `name`+`sha` only has to be
   re-requested to get the permalinks, which is a second call for nothing.
+  **Lesson 21 (2026-12-08) added the two-tag variant the archive change forced**, and it costs one
+  extra listing per directory: compare every cited file against `REL_16_15` *and* `REL_16_16`, since
+  the source tree and the running binary are no longer the same release. A file equal at both tags
+  has line numbers valid for the binary; a file that differs must say so in the entry.
 - Lessons 01–12 of the SQLite track predate the note block; those lessons have no handover notes,
   only their documents.
 
 After the 2026-10-19 run, `TRACK.md` describes a **new track — PostgreSQL Internals, 35 lessons** —
-and after the 2026-12-07 run its note block holds the notes for PostgreSQL lessons **19 and 20**
-only, plus the handover to lesson 21. Every SQLite note, and now PostgreSQL lessons 01–18's, lives
+and after the 2026-12-08 run its note block holds the notes for PostgreSQL lessons **20 and 21**
+only, plus the handover to lesson 22. Every SQLite note, and now PostgreSQL lessons 01–19's, lives
 in git history, indexed by the table above.
 
 **The 29-day pause changed nothing about this file's contract.** The PostgreSQL track was paused on
@@ -426,7 +471,7 @@ things at once, and all three are now the standing policy:
 3. **Operational knowledge was moved out of `TRACK.md` entirely**, into
    `tracks/postgresql-run-playbook.md`: the pre-installed cluster, the blob-SHA provenance method,
    the big-file recovery path, `WebFetch`'s behaviour, the verified Mermaid rules, and the now
-   twenty-two cumulative measurement traps. That material is a property of the container and the
+   twenty-three cumulative measurement traps. That material is a property of the container and the
    tools, not of the syllabus, and it was what had made "Notes For The Next Run" 214 lines long on
    its own. **The playbook's trap numbering is append-only**, because notes and archived blobs cite
    traps by number. A later track should create its own playbook on day one rather than growing one
@@ -442,6 +487,17 @@ handover-correction ledger were rolled into git history at commit
 (82,407 bytes), with their operative rules kept in condensed form. That took the README to ~55 KB,
 of which 28 KB is the index itself and therefore irreducible. **Watch that file: the index grows one
 row a day and nothing else there can be cut.**
+
+**The twenty-fifth trim (2026-12-08, the lesson 21 run) held the line again at roughly flat:
+`TRACK.md` 46,781 → 45,848 bytes**, with lesson 19's note rotated out and lesson 21's added. Two
+things about it are worth recording. First, **the trim is now paying for itself only just**: the
+rotation freed ~82 lines and the new note plus a rewritten `source-pin` consumed nearly all of it,
+because the pin had to absorb a genuine environment change (the 16.15 source package leaving the
+Ubuntu archive) and that is load-bearing for every later run. Second, **that run's "Notes For The
+Next Run" section came in at ~8.6 KB, over the 6 KB cap, and said so in the section itself rather
+than quietly restating the cap** — which is the right handling: the cap is a budget, not a fiction,
+and a run that exceeds it should name the reason and expect the next one to come back under. Do the
+same rather than silently widening the policy.
 
 ## Procedure for the next trim
 
@@ -479,7 +535,10 @@ building on it. When a later lesson overturns an earlier note, record the correc
 **and** annotate the archived row, as the `PG 02`, `PG 03`, `PG 04`, `PG 05`, `PG 06`, `PG 08` and
 `PG 09` rows above now are. The `PG 08` annotation is the mildest kind and worth the precedent: it
 corrects a **count of patches**, not a claim about PostgreSQL, and the lesson it teaches is that an
-environment fact can go stale inside a single upstream version.
+environment fact can go stale inside a single upstream version. **The 2026-12-08 addition to that
+same row is the strongest instance yet**: not the patch count but the *entire source package* went
+stale and became unfetchable, which retires nothing about PostgreSQL and everything about how a run
+proves what it read.
 
 **The `PG 09` annotation is a different and more valuable kind: a superseded *method*.** Lesson 09's
 "no debug symbols, so find another way" and lesson 08's per-file patch check were both correct and
@@ -506,6 +565,14 @@ rather than a line of code — as with `guc_tables.c`'s `max_pred_locks_*` entri
 about hunks and do not cite an upstream permalink. Read the local tree, say in the Sources table
 that you did, and confirm the value from the **running server**: `pg_settings` with
 `source = 'default'` is stronger evidence about what the build actually does than the C is.
+
+**Lesson 21 (2026-12-08) added the fourth, which the other three had all assumed away: the source
+tree and the running binary may be different releases.** When the pinned source package leaves the
+archive, re-pin to what is fetchable and then compare each cited file against **both** upstream
+tags from one directory listing each. A file whose blob is equal at both tags has line numbers valid
+for the binary and needs no caveat; a file that differs gets one, and `list_commits` with the file's
+path and the newer tag names the responsible commits in a single call — far cheaper than fetching
+and diffing two large files. Say in the entry which files carry the caveat and which do not.
 
 ## What this file is not
 
