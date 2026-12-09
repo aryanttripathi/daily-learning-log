@@ -6,13 +6,25 @@ started: 2026-10-19
 paused: 2026-10-30 (after lesson 10, to make JanusGraph the active track)
 resumed: 2026-11-27 (JanusGraph track completed; capstone 2026-11-27)
 lessons-total: 35
-lessons-done: 21
-resume-at: 22
+lessons-done: 22
+resume-at: 23
 paused-tracks: none
 run-playbook: tracks/postgresql-run-playbook.md (container, tooling and measurement traps; created
   2026-12-06 out of the "Notes For The Next Run" section, which had grown to 214 lines. READ IT
   BEFORE MEASURING AND UPDATE IT IN THE SAME PUSH WHEN YOU LEARN SOMETHING ABOUT THE ENVIRONMENT.)
-source-pin: **CHANGED 2026-12-08 BY LESSON 21 — READ THIS BEFORE FETCHING SOURCE.** Ubuntu source
+source-pin: **CHANGED 2026-12-08, RE-CONFIRMED AND SHARPENED 2026-12-09 BY LESSON 22 — READ THIS
+  BEFORE FETCHING SOURCE.** **LESSON 22 PINNED THE xlog.c DRIFT EXACTLY: add 1 to every xlog.c line
+  number taken from a 16.16 tree to get the running 16.15 binary's line, anywhere in the WAL
+  insertion region.** `list_commits` on that path gives `2a04624d` as the newest commit at
+  REL_16_15 and `889df21e` at REL_16_16, so EXACTLY TWO commits separate them: `f0089b76` (+4/-3,
+  hunks at old lines 5410 and 7426, both restartpoint/recovery code) and `889df21e` (+0/-9,
+  removing `static TimeLineID LocalMinRecoveryPointTLI;` and its eight assignments — only ONE
+  deleted line, at old line 631, lies above `XLogInsertRecord`). **Use `get_commit` with
+  `detail: "full_patch"` on a small backpatch commit to locate hunks — it is cheap and it beats
+  guessing.** Lesson 22 re-verified byte-equal at BOTH tags: xloginsert.c `258cbd70`,
+  xloginsert.h `31785dc5`, transam/README `6de23787`, lwlock.c `59bbec7d`; plus xlogrecord.h
+  `f355e08e` and xlog.h `287b8af4` against the REL_16_15 listing, and hashovfl.c `39bb2cb9`
+  against REL_16_16 only. Ubuntu source
   package postgresql-16 **16.16-0ubuntu0.24.04.1**. The old pin, 16.15-0ubuntu0.24.04.1, which
   lessons 07-20 all read and which is still the build the pre-installed cluster runs, **HAS LEFT THE
   UBUNTU ARCHIVE**: `apt-get source postgresql-16=16.15-0ubuntu0.24.04.1` now fails with
@@ -52,7 +64,7 @@ previous-track: JanusGraph, 28 lessons 2026-10-30 .. 2026-11-26, capstone 2026-1
 
 Sequential deep dive. One lesson per day, each building on the last.
 
-**STATUS: active. Lesson 21 shipped 2026-12-08 and OPENED PART V with the on-disk WAL record format; the next run takes lesson 22, `XLogInsert`.**
+**STATUS: active. Lesson 22 shipped 2026-12-09 with the WAL writer path — the construction working area, the full-page-image decision and the eight insertion locks; the next run takes lesson 23, `XLogFlush` and `synchronous_commit`.**
 The syllabus was written on 2026-10-19, the day the SQLite track's capstone shipped. The track was
 paused on 2026-10-30 at Aryant's request so that JanusGraph could be the active subject; that track
 ran 28 lessons and closed with its capstone on 2026-11-27, and **this file was restored from commit
@@ -92,111 +104,98 @@ readable as the other answer to a question SQLite already answered.
 
 ## Notes For The Next Run — READ THIS FIRST
 
-**NOTE BLOCK POLICY, unchanged since 2026-12-06:** rotate the oldest note, keep **two**, and cap your
-own at **~6 KB, written as an index into the entry rather than a restatement of it.** Lesson 19's
-AS TAUGHT note was archived today (TRACK-ARCHIVE.md, row `PG 19`), leaving lessons 20 and 21 in the
-block below, and this file is ~45 KB. **KEEP IT THERE.** **This section is 105 lines / ~8.6 KB — over
-the 6 KB cap, and saying so rather than quietly resetting the cap.** The overrun is the source-pin
-change, which is genuinely load-bearing for the next run; the next one should be back under 6 KB once
-the pin is no longer news. Measurements belong in the entry, which is permanent and indexed;
+**NOTE BLOCK POLICY, unchanged since 2026-12-06:** rotate the oldest note, keep **two**, and cap
+your own at **~6 KB, written as an index into the entry rather than a restatement of it.** Lesson
+20's AS TAUGHT note was archived today (TRACK-ARCHIVE.md, row `PG 20`), leaving lessons 21 and 22
+in the block below, and this file is ~45 KB. **KEEP IT THERE.** **This section is 95 lines / ~7.5 KB
+— still over the 6 KB cap, and saying so rather than quietly resetting the cap.** It is 1.4 KB
+shorter than lesson 21's, and what shrank it was the source-pin news becoming settled fact and
+moving into the front matter; the remaining overrun is the five-bullet gift/debt list plus the
+Daily-Diff unspent-item ledger, and **the next run should cut the pre-12-04 unspent-item lines,
+which no run has used in five days.** Measurements belong in the entry;
 environment and tooling knowledge belongs in the playbook; this section is about the TRACK only.
-Keep it at ~95 lines and cut it when it passes ~110.
+Cut it when it passes ~110 lines.
 
-**The next item is lesson 22 — `XLogInsert`: WAL insertion locks, registered buffers, and full-page
-images.** It is the first unchecked item and nothing was skipped: lessons 01-10 shipped 2026-10-20 to
-2026-10-29, the track was paused 29 days, then 11 on 2026-11-28 through **21 on 2026-12-08**, one per
-day. All twenty-one are indexed in the root [`README.md`](README.md). **Lesson 21 opened Part V with
-the on-disk format and deliberately stayed below `XLogInsert`; lesson 22 is the writer path and is
-the natural continuation** — it owns `XLogRegisterBuffer`, `XLogRegisterBlock`, `XLogRegisterData`,
-`XLogRegisterBufData`, `XLogSetRecordFlags`, the `REGBUF_*` flags, `XLogEnsureRecordSpace`, and the
-WAL insertion locks. Lesson 21 read `xloginsert.c` only for `XLogRecordAssemble`'s output.
+**The next item is lesson 23 — Commit: `XLogFlush`, `synchronous_commit` levels, and group commit.**
+It is the first unchecked item and nothing was skipped: lessons 01-10 shipped 2026-10-20 to
+2026-10-29, the track was paused 29 days, then 11 on 2026-11-28 through **22 on 2026-12-09**, one
+per day. All twenty-two are indexed in the root [`README.md`](README.md). **No syllabus revision
+was needed today — lesson 22's scope matched its title exactly.**
 
-**THE SOURCE PIN CHANGED ON 2026-12-08 — THE MOST IMPORTANT THING ON THIS PAGE.** The 16.15 source
-package is gone from the Ubuntu archive; the tree is now 16.16 while the cluster binary is still
-16.15. **Read the `source-pin` block above in full before citing anything.** Lesson 22 will cite
-`xloginsert.c` heavily — blob `258cbd70`, identical in both tags, so its line numbers are safe.
-`xlog.c`, which 22 and 23 both need, **differs** (`d9a2ce5e` at 16.15, `a3aa997b` at 16.16): verify
-before citing a line number from it.
+**Lesson 23's starting position — three gifts, two debts.**
 
-**Lesson 22's starting position — three gifts, two debts.**
+- **GIFT 1: the handoff is already identified and read.** `WaitXLogInsertionsToFinish` (xlog.c
+  L1441) walks all eight insertion locks with `LWLockWaitForVar` and **must be called before
+  `WALWriteLock`** or an inserter needing to evict a WAL buffer deadlocks against the flusher —
+  the rule is stated at xlog.c L1434-L1439 and lesson 22 read it but did not follow it downstream.
+  That is lesson 23's entry point. Everything about `insertingAt`, the eight locks and the
+  reservation is in §4 of [lesson 22](2026/12/2026-12-09-postgres-xloginsert/README.md); **do not
+  re-teach it.**
+- **GIFT 2: the contention ordering is already measured.** Twelve inserters moved from
+  `LWLock:WALInsert` (9 of 12) to `LWLock:WALWrite` (6 of 12) to `IO:WALSync` across four samples,
+  and `wal_buffers_full` rose 45,824 over ~51,000 WAL pages with `wal_buffers` at 512. Lesson 23
+  owns the *right-hand* end of that: `XLogWrite`, `WALWriteLock`, the walwriter, and why
+  `wal_buffers` was the binding constraint at that write rate.
+- **GIFT 3: the harness has now been cheap for FOUR runs running.** Lesson 22 needed **no
+  `postgresql.conf` edit, no restart and no `ALTER SYSTEM`**. `synchronous_commit` is PGC_USERSET,
+  so `set synchronous_commit = off|local|remote_write` per session covers lesson 23's whole A/B
+  with no reload at all; `commit_delay` and `commit_siblings` are PGC_SUSET, so a session-level
+  `set` is enough for the group-commit experiment. **Prefer this shape; it keeps working.**
+  Current defaults on this cluster, confirmed from pg_settings with `source='default'`:
+  `synchronous_commit=on`, `wal_buffers=512`, `wal_level=replica`, `full_page_writes=on`,
+  `commit_delay=0`, `wal_writer_delay=200`, `data_checksums=off`, `wal_log_hints=off`.
+  `max_wal_size=1024` comes from the configuration file, not the default.
+- **DEBT 1 (from lesson 19, UNCHANGED, now five lessons old): the parallel vacuum path**
+  (`vacuumparallel.c`, `parallel_vacuum_bulkdel_all_indexes`, `parallel_vacuum_get_dead_items`),
+  read only at its call sites. **Lesson 34 (parallel query) is the only sensible home left — assign
+  it there or abandon it in writing, as was done for `FRM_RETURN_IS_MULTI`.** This is the third run
+  in a row that has said this.
+- **DEBT 2: the FPI cost curve** (WAL bytes against pages-touched-since-checkpoint, at a few
+  `checkpoint_timeout` values, with and without `wal_compression`). Lesson 21 designed it; lesson 22
+  added a second data point (61 vs 222 bytes on a 4-row page, where the image is only 168 bytes
+  because `REGBUF_STANDARD` strips the hole). **Still belongs to lesson 24 (checkpoints), not 23.**
 
-- **GIFT: lesson 21 established the format `XLogRecordAssemble` emits**, byte by byte, three records
-  hand-parsed out of `pg_wal` with the arithmetic closing exactly (100, 230, 128 bytes). Lesson 22
-  need not re-explain the block headers, flags, hole or rmgr table — see §1-§4 of
-  [lesson 21](2026/12/2026-12-08-postgres-wal-record/README.md). It owes the *other* side: how the
-  registration calls fill `registered_buffers`, and what the insertion locks serialise.
-- **GIFT 2: the FPI decision is already isolated to one line.** `needs_backup = (page_lsn <=
-  RedoRecPtr)` at xloginsert.c L607, with `needs_data = !needs_backup` at L621 and the measured
-  consequence (230 vs 100 bytes for the same insert). Lesson 22 should explain *where `RedoRecPtr`
-  comes from and when a backend's copy of it is stale*, which is the part lesson 21 could not reach
-  and which connects to lesson 24.
-- **GIFT 3: the harness has now been cheap for THREE runs running.** Lesson 21 needed **no
-  `postgresql.conf` edit, no restart, and no `ALTER SYSTEM`** — `CHECKPOINT` ordering (trap 7b),
-  per-table `with (autovacuum_enabled=off, fillfactor=100)`, and a session-local
-  `set wal_compression = pglz` (PGC_SUSET) covered every experiment, and `pg_settings` confirmed
-  `source = 'default'` afterwards. Prefer this shape.
-- **DEBT 1 (from lesson 19, UNCHANGED, now four lessons old): the parallel vacuum path**
-  (`vacuumparallel.c`, `parallel_vacuum_bulkdel_all_indexes`, `parallel_vacuum_get_dead_items`), read
-  only at its call sites. Does `pg_stat_progress_vacuum.max_dead_tuples` still report the leader's
-  `max_items` when `dead_items` lives in DSM? **Lesson 34 (parallel query) is now the obvious home —
-  assign it there or abandon it in writing, as was done for `FRM_RETURN_IS_MULTI`.**
-- **DEBT 2: the FPI cost curve.** Lesson 21 measured one point (230 vs 100 on a single page) and
-  wrote the experiment design for the curve in its Next Steps: WAL bytes against
-  pages-touched-since-checkpoint, at a few `checkpoint_timeout` values, with and without
-  `wal_compression`. **This belongs to lesson 24 (checkpoints), not 22.**
+**THE MISSING-COUNTER CONTRIBUTION IS NOW FOURTEEN INSTANCES DEEP AND IS STILL UNWRITTEN AND STILL
+BLOCKED ON A HUMAN.** Posting to `pgsql-hackers` needs Aryant; an unattended run must not do it.
+**Treat this as a blocked item, not a to-do.** Lesson 22's instance is the cleanest of the fourteen
+to explain in one sentence: **`wait_event = 'WALInsert'` cannot distinguish a backend queued in
+`LWLockAcquire` for an insertion lock from a backend queued in `LWLockWaitForVar` inside
+`WaitXLogInsertionsToFinish`** — the two have opposite remedies (more insertion locks versus faster
+flushing) and the same name, and `pg_stat_wal` has no column for either. **Nothing counts the
+assemble-and-retry either**, which is the same lesson's second gap. Previous thirteen: 09
+GetVictimBuffer retries, 10 skipped cleanup locks, 11 wasted DeadLockChecks, 12 multixact
+expansion, 13 declined group clog update, 14 GetSnapshotDataReuse hits, 15 declined hint bits, 16
+subxid overflow, 17 mXactCache hit rate, 18 discarded freeze plans, 19 pass-2 page visits and WAL
+bytes, 20 serialization failures and granularity promotions, 21 WAL per resource manager and
+declined compression attempts.
 
-**THE MISSING-COUNTER CONTRIBUTION IS NOW THIRTEEN INSTANCES DEEP AND IS STILL UNWRITTEN.** It was
-due before lesson 22 and it is not something an unattended run should ship on its own: writing it
-means posting to `pgsql-hackers`, which needs Aryant. **The material is complete; stop treating this
-as a to-do for the next run and treat it as a blocked item needing a human.** Lesson 21's instance is
-the sharpest yet for tuning: **nothing counts WAL per resource manager** (`pg_stat_wal` has only
-`wal_records`, `wal_fpi`, `wal_bytes`, `wal_buffers_full`, `wal_write`, `wal_sync` and two time
-columns), so "which subsystem is producing my WAL" requires dumping segments that may already be
-recycled; and **nothing counts declined compression attempts** (xloginsert.c L998-L999), so the one
-number that decides whether `wal_compression` earns its CPU does not exist. Previous twelve: 09
-GetVictimBuffer retries, 10 skipped cleanup locks, 11 wasted DeadLockChecks, 12 multixact expansion,
-13 declined group clog update, 14 GetSnapshotDataReuse hits, 15 declined hint bits, 16 subxid
-overflow, 17 mXactCache hit rate, 18 discarded freeze plans, 19 pass-2 page visits and WAL bytes,
-20 serialization failures and granularity promotions.
+**Do not re-teach — lesson 22's §1-§4 and its Takeaways are the index.** The AS TAUGHT note below
+lists exactly what lesson 22 owns; read that list before writing a word of lesson 23.
 
-**Do not re-teach — lesson 21's §1-§4 and its Takeaways are the index.** In short: the whole
-`XLogRecord` header field by field (pad bytes inside the CRC, `xl_info`'s nibble split,
-`XLogRecordMaxSize`, `XLR_SPECIAL_REL_UPDATE` having no in-tree consumer); `xl_prev` as a torn-page
-guard with two validation modes; the body-then-header CRC order and why the prev-link forces it; the
-fragment id partition and the short/long main-data header; **that there is no terminator and the loop
-is `while (remaining > datatotal)`**; all four `BKPBLOCK_*` flags; the hole's **two-mode
-`hole_length`**; that an image suppresses per-block data; the `PG_RMGR` double-include trick, the
-callback sparsity, and the 22..127 id hole; and that `heap_insert` logs from `SizeofHeapTupleHeader`
-= 23, not `t_hoff` = 24.
-
-**Lesson 21 left these OPEN, with homes:** (1) the **declined-compression rate** — `pg_waldump`,
-summing `fpi_length` for `HAS_HOLE` records with no `method:`; lesson 24, or an aside in 22.
-(2) **`BKPBLOCK_WILL_INIT`'s effect on redo**, read but not exercised; wants a page the standby has
-never seen, so **25 or 26**. (3) **`XLR_CHECK_CONSISTENCY` / `wal_consistency_checking`** plus the
-nine `rm_mask` callbacks is a whole experiment; **lesson 25**. (4) **Custom rmgrs** need a C
-extension in `shared_preload_libraries` — beyond a lesson's budget; read-only knowledge.
-
-**Daily Diff procedure.** For the first time the root `https://tdd.cat/` was **ahead** of this log:
-at fire time it served **2026-12-07** (55 stories), while the next uncovered edition was 12-06.
-`https://tdd.cat/2026-12-06/` fetched cleanly and was taken, so coverage stays gap-free. `/{today}/`
-remains unpublished at 09:00 IST on every run so far — **NEVER record an edition as "did not
-publish"**, record it as "not yet published at fire time" and leave it uncovered. **Editions covered:
-11-08 through 12-06 inclusive, NO GAPS. Next run takes 12-07, whose 55-item listing was fetched and
-is in lesson 21's digest Sources; then 12-08.** Unspent single items, by edition: 11-06 (2), 11-18 (2),
-12-02 (5: brooker, unum/usearch, anthropic, zalando, dashbit), 12-03 (5: brooker on correctness,
+**Daily Diff procedure.** `https://tdd.cat/` served **2026-12-07** (55 stories) today and
+`https://tdd.cat/2026-12-07/` fetched cleanly, so that edition was taken. The dated fetch came back
+as a **stored copy from 2026-12-08 07:51 UTC and was still usable** — a stored copy only matters for
+*existence* questions, and this is now the second run to confirm that. `/{today}/` remains
+unpublished at 09:00 IST on every run so far: **NEVER record an edition as "did not publish"**,
+record it as "not yet published at fire time" and leave it uncovered. **Editions covered: 11-08
+through 12-07 inclusive, NO GAPS. Next run takes 12-08; then 12-09 if it has published.** Unspent
+single items, by edition: 11-06 (2), 11-18 (2), 12-02 (5), 12-03 (5: brooker on correctness,
 datadog PG Proxy, pinecone Postgres&rarr;FoundationDB, OpenIVM, Go GOMEMLIMIT), 12-04 (4, of which
-**arXiv:2608.06043 on window functions is the closest to this track**), 12-05 (three formal-methods
-items plus the VLDB DOI on verifying LLM query rewrites), 12-06 (SlateDB, Trickles). **From the 12-07
-listing the two most on-beat are "Simple LSM tree descriptions break asymptotics under deletions"
-(scattered-thoughts) and "Deleting database rows fails to securely erase cryptographic keys" — the
-second pairs beautifully with lesson 21, since the WAL carries the full tuple image.**
+**arXiv:2608.06043 on window functions is still the closest to this track**), 12-05 (three
+formal-methods items plus the VLDB DOI on verifying LLM query rewrites), 12-06 (SlateDB, Trickles),
+12-07 (the LSM-asymptotics post at scattered-thoughts was fetched and read as the runner-up and is
+**still unspent as a deep dive**; also "Deleting database rows fails to securely erase
+cryptographic keys", and the Rust Postgres parser port `pgtk`). **The pairing rule keeps paying:
+12-09 paired the eight insertion locks with a pool-sizing benchmark whose own wait-event evidence
+(`LWLock:WALWrite` at 55% CPU) is explained by them. Look for a post whose ceiling the lesson
+explains, not one that shares its topic.**
 
 **EVERYTHING ABOUT THE ENVIRONMENT AND THE TOOLING LIVES IN
 [`tracks/postgresql-run-playbook.md`](tracks/postgresql-run-playbook.md) — READ IT BEFORE MEASURING
-ANYTHING.** Lesson 21 added the archive-moved pin change, the prefix-stripping trap, the
-transcript-recovery path for a file whose blob you need but cannot re-fetch cheaply, trap (23), and
-the two-tag verification method. **This section is about the TRACK only; put tooling discoveries in
-the playbook and lesson findings in the entry.**
+ANYTHING.** Lesson 22 added the `get_commit` hunk-location method, the
+`pg_backend_memory_contexts` instrument, trap (24) on background-process launching, and trap (25)
+on statement length in a concurrency experiment. **This section is about the TRACK only; put
+tooling discoveries in the playbook and lesson findings in the entry.**
 
 ## Syllabus
 
@@ -235,7 +234,7 @@ the playbook and lesson findings in the entry.**
 ### Part V — WAL, recovery, and replication (`access/transam`, `replication`)
 
 - [x] 21 — The WAL record: `XLogRecord`, block references, and the resource manager table
-- [ ] 22 — `XLogInsert`: WAL insertion locks, registered buffers, and full-page images
+- [x] 22 — `XLogInsert`: WAL insertion locks, registered buffers, and full-page images
 - [ ] 23 — Commit: `XLogFlush`, `synchronous_commit` levels, and group commit
 - [ ] 24 — Checkpoints: the checkpointer's spread writes and the REDO pointer
 - [ ] 25 — Crash recovery: the redo loop and the per-page LSN comparison
@@ -382,86 +381,19 @@ L877 means `nonempty_pages` counts only SCANNED pages, so the rel_pages/16 trunc
 fires on a table it should not, and the field comment at L196 ("last nonempty page + 1") is wrong
 in the skipping case. Its still-open parallel-vacuum DSM question is carried as DEBT 1 above.
 
--- LESSON 20 (2026-12-07) AS TAUGHT ------------------------------------------------------------
-Document: 2026/12/2026-12-07-postgres-ssi-dangerous-structure/README.md (single README, 62 KB, not
-split -- the structure test, the lock table, the call sites and the read-only optimization are one
-argument, and E3's A/B only makes sense once both the PreCommit walk and the read-only proof are in
-view). Daily Diff 15 KB (2026-12-05 edition, 43 stories; deep dive on kcsrk/OCaml-5-GC
-Veil+Lean modelling). Three Mermaid diagrams: the dangerous structure wired to the three
-OnConflict checks and the four victim-selection outcomes; the promotion cascade across the local
-and shared hash tables; and the model-vs-C verdict table in the digest. **BOTH FILES OVERRAN AND
-THE CAUSE IS NOW KNOWN -- see the playbook's entry-size paragraph. It was the Sources table, not
-the experiments.** THIS NOTE IS AN INDEX TO THE ENTRY, NOT A RESTATEMENT; the operational detail is
-in tracks/postgresql-run-playbook.md.
-
-SOURCE PROVENANCE: eleven files, four listings, all first try -- SHAs are in the source-pin at the
-top of this file, line ranges and permalinks in the entry's Sources table. **guc_tables.c turned out
-to be Debian-patched and is the SECOND such file this track has read**; it is cited as a local read
-with no permalink and its default values confirmed from pg_settings instead. Series still 14
-patches, touching none of the eleven. THE PART V BOUNDARY CHECK IS STILL DUE AT LESSON 21.
-
-EVERY NUMBER IN THE ENTRY IS MEASURED -- second run in a row with no derived or estimated figures.
-PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1), x86_64, Linux 6.18.44, ext4, 2 vCPU / 8 GB.
-block_size 8192, max_connections 100, MaxBackends 122, max_prepared_transactions 0. **ALL THREE
-max_pred_locks_* GUCs AT DEFAULTS (64 / -2 / 2) FOR EVERY EXPERIMENT BUT E2c; NO postgresql.conf
-EDIT AND NO RESTART.** E2c set two PGC_SIGHUP ones by ALTER SYSTEM + pg_reload_conf() and reset
-them in the same run, re-checking pg_settings.source = 'default'. Five experiments, which is the
-right number.
-
-AS TAUGHT, four sections (shape only): (1) the dangerous structure -- the three edge kinds, the
-Cahill reduction, both optimizations, SERIALIZABLEXACT field by field, all twelve SXACT_FLAG_* bits,
-the three checks in OnConflict_CheckForSerializationFailure with line numbers, PreCommit's
-two-level walk, and ALL TEN reason codes as a table. (2) SIREAD locks -- the three tag shapes and
-that the hierarchy is blanked fields not pointers, the two shared hash tables sharing 16 partitions
-via the custom predicatelock_hash, LOCALPREDICATELOCK as a backend-local shadow, shmem sizing
-(7,808 targets / 15,616 locks for the whole cluster on this box), MaxPredicateChildLocks's formula,
-and coarse-before-fine release. (3) call sites -- both gates, heap rules vs index rules, the insert
-asymmetry, PredicateLockTID's two early exits, and a full census of every AM's call sites.
-(4) read-only -- the three levels, possibleUnsafeConflicts, RO_SAFE early release, GetSafeSnapshot's
-retry loop, and the summarization/2PC machinery named but not measured.
-
-MEASUREMENTS THAT REPRODUCED (all five in the entry with tables):
- - E2 THE HEADLINE LAW, exact to the lock: tuple->page promotion fires at the 3rd tuple on a page
-   (2 tuple locks at k=2, ONE page lock and zero tuple locks at k=3) and page->relation at the 32nd
-   page (31 tuple locks at p=31, ONE relation lock at p=32), matching `max_pred_locks_per_page`=2
-   and `64/2-1`=31 with a strict `>`. The index relation promotes INDEPENDENTLY (14 page locks at
-   p=32). **E2c IS THE REAL FIND: with page=4 and rel=5, five reads on ONE page gave a RELATION
-   lock, not a page lock, because acquiring the promoted page lock is itself an acquire and bumps
-   the relation counter again -- 5 tuples + 1 page = 6 > 5. PROMOTION CASCADES.**
- - E4 THE BEST ONE FOR UNDERSTANDING, a false positive manufactured by ONE extra SELECT: on
-   fillfactor=70 (so the update is HOT and inserts no index entry), T1 reads ids 1..k and writes
-   elsewhere, T2 reads elsewhere and HOT-updates id=100. k=2 -> both COMMIT. k=3 -> promotion to a
-   page lock covers id 100, the structure closes, T2 dies. Disjoint rows in both runs.
-   **THE FIRST ATTEMPT FAILED AND TAUGHT MORE: at fillfactor=100 both k aborted, because the
-   non-HOT update inserts into the pkey and T1's index LEAF-PAGE lock is a gap lock covering
-   ids 1..~360. Index predicate locks are coarser than heap ones by design, so fillfactor and
-   whether the updated column is indexed are inputs to the abort rate.**
- - E3 THE STRUCTURAL FALSE POSITIVE AND ITS ONE-WORD FIX: a genuine three-transaction
-   Tin->Tpivot->Tout chain with NO cycle (serial order T1,T2,T3 reproduces both results). T1
-   READ WRITE -> T2 aborts. T1 declared **READ ONLY** -> all three COMMIT, via the
-   !SxactIsReadOnly(farConflict->sxactOut) test at L4683-L4685. Same schedule, same data.
- - E5 THE SAFE SNAPSHOT, per-pid: non-deferrable SERIALIZABLE READ ONLY held 2 SIREAD locks (one
-   heap page + one index leaf page) at every sample; READ ONLY DEFERRABLE held **0**, blocked on
-   its FIRST READ (not at BEGIN) with wait_event IPC/SafeSnapshot, and
-   pg_safe_snapshot_blocking_pids() named the writer's pid exactly.
- - E1 the canonical write skew, kept mainly for its negative result: both transactions held a
-   **relation** lock, because a 4-row one-page table is seq-scanned and heapam.c L1041 locks the
-   relation before examining a tuple. **Every small-table write-skew demo is a demonstration of
-   table-granularity detection and teaches nothing about promotion.**
- - EVERY abort in all five experiments produced reason code 4665, "pivot, during commit attempt" --
-   the signature of the cooperative kill.
-
-STILL OPEN AFTER LESSON 20: the four candidates are listed in the section above (summarization
-regime; DOOMED-but-idle pinning GlobalXmin; GIN vs nbtree gap locking -> lesson 30; SSI under
-parallel query -> lesson 34). Carried unchanged: lesson 19's parallel-vacuum DSM question;
-MAXDEADITEMS(MaxAllocSize) never reached; no non-nbtree AM exercised for ambulkdelete; and the
-lesson 11-15 items indexed in TRACK-ARCHIVE.md, plus initdb --data-checksums / torn-page DETECTION,
-never exercised. FRM_RETURN_IS_MULTI is ABANDONED, in writing, as lesson 19 required.
-
-Throwaway tables left by this run, all in the default database: pg20_ws, pg20_g, pg20_h, pg20_k,
-pg20_a, pg20_b, pg20_c. **postgresql.conf WAS NOT TOUCHED, the cluster was NOT restarted, and both
-PGC_SIGHUP GUCs were reset and re-verified.** Harness scripts live in /var/tmp/pglab (NOT the
-scratchpad -- the postgres user cannot read it). Lesson 21 should use pg21_*.
+-- LESSON 20 (2026-12-07) NOTE ARCHIVED ON 2026-12-09 -------------------------------------------
+Lesson 20's full "AS TAUGHT" note was rotated out by the lesson 22 run to keep this block at the
+two most recent lessons. It is preserved verbatim in this file's git history: read TRACK.md at
+commit 21d659e11bee4a2c18e9c9ad6346120e59ff795d, blob 3e9ac0f5353121de0db831a7f3b738549e6c66aa
+(45,848 bytes, 586 lines), lines 385-464. See TRACK-ARCHIVE.md, row "PG 20". Lesson 20 is
+Serializable Snapshot Isolation -- SIREAD locks, the dangerous-structure test, the three
+OnConflict call sites, the promotion cascade and the read-only optimization. Three of its findings
+are worth knowing without reading it: the dangerous structure is tested **incrementally at three
+different call sites** rather than by any graph walk; **granularity promotion is lossy and
+irreversible**, so a promoted predicate lock produces false positives for the rest of the
+transaction; and the **4 KB entry budget is per-page, not per-transaction**, which is why the
+promotion thresholds interact the way they do. Its measurement traps (21) and (22) live in
+tracks/postgresql-run-playbook.md.
 
 -- LESSON 21 (2026-12-08) AS TAUGHT ------------------------------------------------------------
 Document: 2026/12/2026-12-08-postgres-wal-record/README.md (single README, 48 KB, not split --
@@ -529,6 +461,65 @@ Throwaway tables left by this run, all in the default database: wrec, wcmp. (Les
 the pg21_* prefix lesson 20 asked for -- the names came from the experiment, not the convention.
 **Lesson 22 should use pg22_* and the prefix convention is worth keeping.**) Harness scripts live
 in /var/tmp/pglab (NOT the scratchpad -- the postgres user cannot read it).
+
+-- LESSON 22 (2026-12-09) AS TAUGHT ------------------------------------------------------------
+Document: 2026/12/2026-12-09-postgres-xloginsert/README.md (single README, 52.9 KB, not split --
+the working area, the flag decision, the RedoRecPtr cache and the two-step insertion are one
+mechanism and no one of them is readable without the others). **52.9 KB is ABOVE lesson 21's 48 KB
+and the reason is honest: six experiments instead of five, and a provenance section that earned its
+space.** The lesson-20 rule held otherwise: four numbered sections, ONE clause per file in the
+Sources table. Daily Diff 12.4 KB (2026-12-07 edition, 55 stories; deep dive on
+selfhost.dev's PgBouncer pool-size benchmark) -- **the first digest since 12-05 to come in under
+13 KB, and what did it was compressing the theme bullets to topic phrases BEFORE writing, as the
+playbook says.** Four Mermaid diagrams total (three in the lesson: the working area feeding
+XLogRecordAssemble; the do-while with the under-lock recheck; the shared-memory/8-lock/WAL-buffer
+layering -- plus one in the digest wiring PgBouncer's held server connection to the WAL path). All
+four rendered and had their labels read back; none needed a second pass.
+
+WHAT LESSON 22 OWNS, so 23 does not re-teach it: the per-backend statics in xloginsert.c and that
+there is no handle, only `begininsert_called`; `sizeof(registered_buffer)` = 8,392 bytes dominated
+by `compressed_page[COMPRESS_BUFSIZE=8,284]` (ZSTD_COMPRESSBOUND wins on a --with-zstd build);
+XLR_NORMAL_MAX_BLOCK_ID=4 / XLR_NORMAL_RDATAS=20 and that XLogEnsureRecordSpace only GROWS and must
+run outside the critical section; all five REGBUF_* values; `needs_backup`/`needs_data` and that
+`needs_data = !needs_backup` DROPS registered per-block data when an image is taken; that
+`include_image` is wider than `needs_backup` because of XLR_CHECK_CONSISTENCY; that block_ids are
+SPARSE; RedoRecPtr/doPageWrites as backend-local statics refreshed only inside XLogInsertRecord on
+the DML path; fpw_lsn as a minimum and the recheck-then-retry do-while; ReserveXLogInsertLocation's
+spinlock and the "usable byte position" that excludes page headers; NUM_XLOGINSERT_LOCKS=8 as a
+#define with cache-line padding and sticky affinity; insertingAt and WALInsertLockUpdateInsertingAt;
+and WALInsertLockAcquireExclusive setting PG_UINT64_MAX on the first seven locks.
+
+MEASUREMENTS THAT CLOSED EXACTLY, so they can be cited rather than redone: two Hash/SQUEEZE_PAGE
+records at **17,050 and 143 bytes**, both reconstructed to the byte from header sizes (the pair is
+the PROOF of needs_data = !needs_backup -- 8 bytes of XLogRegisterBufData present in one, dropped
+in the other); the retry forced by a cross-session CHECKPOINT turning the same INSERT from **61
+bytes into 222**, with ZERO bytes of WAL between the checkpoint record's end_lsn and the insert's
+start_lsn, which is what makes it a proof rather than an inference (data_checksums and
+wal_log_hints are both off on this cluster, so no XLOG_FPI_FOR_HINT could have refreshed the
+cache); **5,363 records at LSN-span == MAXALIGN(len) and 58 at exactly +24** = SizeOfXLogShortPHD,
+nothing else; the "WAL record construction" memory context at **50,200/43,824 bytes** fresh and
+**83,368/68,328** after one XLogEnsureRecordSpace(6, 4+nitups); pg_switch_wal at **8.1 ms** with
+16.77 MB left and **1.1 ms** with 2.33 MB (0.48 vs 0.47 ms/MB) and **0.0 ms** when already at a
+segment boundary; and 12 inserters putting **9 of 12 on LWLock:WALInsert** with wal_buffers_full
++45,824 over ~51,000 pages.
+
+LEFT OPEN, with homes: (1) **the retry has no counter** -- the only honest instrument proposed is
+wal_fpi against distinct pages touched since the checkpoint, since a retry inflates wal_fpi without
+inflating wal_records; lesson 24, where Insert->RedoRecPtr is actually set. (2) **wait_event
+'WALInsert' conflates LWLockAcquire for an insertion lock with LWLockWaitForVar in
+WaitXLogInsertionsToFinish**, which have opposite remedies and the same name -- this is MISSING
+COUNTER #14. (3) `lastImportantAt` and XLOG_MARK_UNIMPORTANT were read (xlog.c L873, and the three
+callers: gistxlog.c L584, standby.c L1361 and L1416, xlog.c L7663) but NOT exercised; the consumer
+is CreateCheckPoint's skip, so it belongs to **lesson 24**. (4) XLogSaveBufferForHint /
+XLogCheckBufferNeedsBackup cannot be exercised on this cluster at all (checksums and wal_log_hints
+off) and nothing short of initdb changes that -- read-only knowledge unless lesson 25 builds a
+second cluster.
+
+Throwaway tables left by this run, all in the default database: t22, dummy22, h22 (+ index h22i),
+w22_0 .. w22_11. (The pg22_* prefix lesson 21 asked for was NOT used -- the names came from the
+experiments. **The convention keeps slipping; either lesson 23 uses pg23_* or the convention should
+be dropped in writing.**) Harness scripts live in /var/tmp/pglab (NOT the scratchpad -- the
+postgres user cannot read it).
 
 -->
 
