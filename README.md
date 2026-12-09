@@ -31,16 +31,18 @@ Every lesson is written to be *runnable*: it carries a hands-on exercise you can
 
 ## Current Track
 
-**PostgreSQL Internals**: **Lesson 22 of 35** next · mode `lesson` · 21 shipped · [syllabus and
+**PostgreSQL Internals**: **Lesson 23 of 35** next · mode `lesson` · 22 shipped · [syllabus and
 progress &rarr;](TRACK.md) · [run playbook &rarr;](tracks/postgresql-run-playbook.md)
 
 The track was paused on 2026-10-30 after lesson 10 so that JanusGraph could be the active subject.
 That track completed on 2026-11-26 and its capstone shipped on 2026-11-27, so PostgreSQL resumed at
 lesson 11 on 2026-11-28 after a 29-day gap. **Lesson 12 closed Part II on 2026-11-29, lesson 13
 opened Part III on 2026-11-30, and lessons 14 through 21 followed one per day on 2026-12-01 to
-2026-12-08. Lesson 19, VACUUM itself, closed Part III, and lesson 20 was the whole of Part IV —
-Serializable Snapshot Isolation — in a single entry. Lesson 21 opened Part V, WAL and recovery, on
-2026-12-08 with the on-disk record format; lesson 22 takes `XLogInsert`.**
+2026-12-08, with lesson 22 on 2026-12-09. Lesson 19, VACUUM itself, closed Part III, and lesson 20
+was the whole of Part IV — Serializable Snapshot Isolation — in a single entry. Lesson 21 opened
+Part V, WAL and recovery, on 2026-12-08 with the on-disk record format, and lesson 22 took the
+writer path on 2026-12-09 — the construction working area, the full-page-image decision and the
+eight WAL insertion locks; lesson 23 takes commit, `XLogFlush` and `synchronous_commit`.**
 
 The source is **pinned in `TRACK.md`'s front matter**. Lessons 07-20 read Ubuntu source package
 `postgresql-16` 16.15-0ubuntu0.24.04.1, which was also the build the container's cluster runs.
@@ -48,14 +50,19 @@ The source is **pinned in `TRACK.md`'s front matter**. Lessons 07-20 read Ubuntu
 16.16-0ubuntu0.24.04.1 while the installed binary stayed 16.15, and verified every file it cited
 against **both** upstream tags: eight of nine were byte-identical across the two minor releases, and
 the one exception (`xlogreader.c`) is flagged in that entry with the two backpatched commits that
-explain it. Each file is still re-fetched and checked per file. Lesson 12 introduced a stronger check than
+explain it. **Lesson 22 took that method one step further and turned the remaining uncertainty into
+an exact offset**: for `xlog.c`, which also differs across the two releases, it used `list_commits`
+at *both* tags to pin the difference to exactly two backpatched commits and then `get_commit` with
+the full patch to locate their hunks, establishing that only a single deleted line sits above the
+WAL-insertion code — so every `xlog.c` line number in that entry is stated as "add 1" for the
+running binary rather than hedged. Each file is still re-fetched and checked per file. Lesson 12 introduced a stronger check than
 reading the Debian patch series, and it is now the standard: **compute each local file's git blob
 SHA and compare it against upstream's, which a GitHub directory listing returns for free.** Lesson
 13 verified **eleven** files equal to upstream `REL_16_15` byte for byte across four directory
 listings, lesson 14 **fourteen** across eight, lesson 15 **eleven** more across five, lesson 16
 **twelve** across six, lesson 17 **eleven** across four, lesson 18 **thirteen** across seven,
-lesson 19 **nine** across five, lesson 20 **eleven** across four and lesson 21 **nine** across
-three, each against two tags — which is why those entries'
+lesson 19 **nine** across five, lesson 20 **eleven** across four, lesson 21 **nine** across
+three and lesson 22 **eight** across five, each against two tags — which is why those entries'
 source links are permalinks to the exact bytes read rather than to a branch. **Lesson 20 also found
 the second file this track has seen Debian patch**: `guc_tables.c`, local `2f6ac1f2` against
 upstream `5b047b2d`, which is why its GUC defaults are cited as a local read and independently
@@ -75,13 +82,15 @@ forced**: when the tree and the binary are different releases, compare each file
 tags from one listing each, and for a file that differs, `list_commits` on its path between the tags
 names the responsible commits in one call — far cheaper than diffing two large files.
 
-**Next: lesson 22 — `XLogInsert`: WAL insertion locks, registered buffers, and full-page images.**
-It takes the writer path that produces the bytes lesson 21 dissected: the registration API
-(`XLogRegisterBuffer`, `XLogRegisterBlock`, `XLogRegisterData`, `XLogRegisterBufData`), the
-`REGBUF_*` flags whose effects lesson 21 could only observe from the outside, and the insertion
-locks. It arrives with the full-page-image decision already isolated to a single line —
-`needs_backup = (page_lsn <= RedoRecPtr)` — and owes the explanation of where `RedoRecPtr` comes
-from and when a backend's copy of it is stale.
+**Next: lesson 23 — Commit: `XLogFlush`, `synchronous_commit` levels, and group commit.**
+It picks up exactly where lesson 22 stopped: `WaitXLogInsertionsToFinish`, which walks all eight
+insertion locks with `LWLockWaitForVar` and must be called *before* `WALWriteLock` or an inserter
+needing to evict a WAL buffer deadlocks against the flusher. Lesson 22 read that ordering rule but
+did not follow it downstream, and it already measured the consequence: twelve concurrent inserters
+moved from `LWLock:WALInsert` to `LWLock:WALWrite` to `IO:WALSync` as load persisted, with
+`wal_buffers_full` rising 45,824 over roughly 51,000 WAL pages. Lesson 23 owns the right-hand end
+of that — `XLogWrite`, `WALWriteLock`, the walwriter, and why 4 MB of WAL buffers was the binding
+constraint rather than the eight locks.
 
 **Part V opened on 2026-12-08** with the on-disk record format.
 **Part IV closed on 2026-12-07**, in one lesson, as the syllabus intended.
@@ -227,6 +236,28 @@ corruption, in the custom range but unregistered means a missing extension. This
 which **the pinned source package left the Ubuntu archive**, so every citation is now verified
 against two upstream tags rather than one.
 
+Lesson 22 took the other side of the same record — the writer — and the thing worth carrying is that
+**the backend assembling a WAL record is working from a cached value it is not allowed to trust.**
+`RedoRecPtr`, the pointer the full-page-image decision turns on, is a *backend-local static* that
+`GetFullPageWriteInfo` hands out without any lock at all; the real one lives in shared memory behind
+the insertion locks. So assembly records, in `fpw_lsn`, the lowest LSN of any page it declined to
+image, `XLogInsertRecord` rechecks that against the authoritative value once it holds a lock, and if
+the guess was wrong it throws the whole assembled record away and returns `InvalidXLogRecPtr` into a
+`do`-`while` that builds it again from scratch. Forcing exactly that — one session inserting, a
+second issuing `CHECKPOINT` in between — turned the same `INSERT` statement from a **61-byte record
+into a 222-byte one**, and the proof it came from the retry is that there are *zero bytes of WAL*
+between the checkpoint record's end and the insert's start, so nothing could have refreshed the
+cache. The other number to keep is a `#define`: **`NUM_XLOGINSERT_LOCKS` is 8**, not a GUC, not
+scaled by core count or `max_connections`. Twelve concurrent inserters put nine of twelve backends
+on `LWLock:WALInsert`, and that wait event cannot distinguish a backend queued for a lock from a
+backend watching another's progress inside `WaitXLogInsertionsToFinish` — two problems with opposite
+fixes and one name. The reservation itself is five assignments under a spinlock, made that short by
+counting in "usable bytes" that exclude every WAL page header, which is directly visible in the
+LSN arithmetic: of 5,421 records in one window, 5,363 spanned exactly `MAXALIGN(record_length)` and
+58 spanned exactly 24 bytes more, one short page header each. And the one record type that takes all
+eight locks exclusively, `XLOG_SWITCH`, costs ~0.48 ms per megabyte of segment it has to zero-fill —
+invisible in the mean, 4.1× in the tail.
+
 ## Paused Tracks
 
 **None.** The PostgreSQL track was the only paused subject and it has been active again since
@@ -235,7 +266,7 @@ against two upstream tags rather than one.
 The `tracks/` folder therefore holds no paused syllabus at the moment. What it does hold is
 [`tracks/postgresql-run-playbook.md`](tracks/postgresql-run-playbook.md) — the active track's
 operational knowledge: the pre-installed cluster, how source provenance is proved, how to recover a
-file too large for one tool call, and twenty-three cumulative measurement traps — plus the JanusGraph
+file too large for one tool call, and twenty-seven cumulative measurement traps — plus the JanusGraph
 track's two frozen PR-candidate registers. None of those are tracks.
 
 ### Previous track: JanusGraph Codebase — complete
@@ -415,3 +446,4 @@ Entries before 2026-09-16 predate the track model. They came from a five-slot to
 | 2026-12-06 | 19 | [VACUUM: the two heap passes, the dead-TID store, and index bulk deletion](2026/12/2026-12-06-postgres-vacuum-two-passes/README.md) | PostgreSQL | [digest (2026-12-03 edition)](2026/12/2026-12-06-postgres-vacuum-two-passes/daily-diff.md) |
 | 2026-12-07 | 20 | [Serializable Snapshot Isolation: SIREAD locks, the dangerous-structure test, and false positives](2026/12/2026-12-07-postgres-ssi-dangerous-structure/README.md) | PostgreSQL | [digest (2026-12-05 edition)](2026/12/2026-12-07-postgres-ssi-dangerous-structure/daily-diff.md) |
 | 2026-12-08 | 21 | [The WAL record: `XLogRecord`, block references, and the resource manager table](2026/12/2026-12-08-postgres-wal-record/README.md) | PostgreSQL | [digest (2026-12-06 edition)](2026/12/2026-12-08-postgres-wal-record/daily-diff.md) |
+| 2026-12-09 | 22 | [`XLogInsert`: the construction working area, the full-page-image decision, and the eight insertion locks](2026/12/2026-12-09-postgres-xloginsert/README.md) | PostgreSQL | [digest (2026-12-07 edition)](2026/12/2026-12-09-postgres-xloginsert/daily-diff.md) |
