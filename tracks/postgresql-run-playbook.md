@@ -18,7 +18,11 @@ notes and the archived blobs cite them by number.
 **THE SOURCE PACKAGE MOVED ON 2026-12-08 — READ THIS BEFORE `apt-get source`.** The archive now
 offers **only 16.16-0ubuntu0.24.04.1**; `apt-get source postgresql-16=16.15-0ubuntu0.24.04.1` fails
 with `E: Can not find version`, and `apt-cache policy postgresql-16` shows `Installed: 16.15` /
-`Candidate: 16.16`. **The cluster binary and the source tree are now different minor releases, and
+`Candidate: 16.16`. **NEW 2026-12-09 — RUN `apt-get update` BEFORE YOU BELIEVE `apt-cache policy`.**
+On a fresh container the only package source is `/var/lib/dpkg/status` at priority 100, so
+`apt-cache policy postgresql-16` reports `Candidate: 16.15-0ubuntu0.24.04.1` and looks like the pin
+never moved. After `apt-get update` the same command reports Candidate 16.16 at priority 500. Do the
+deb-src edit and the update FIRST, then read the policy, then state the pair in the entry. **The cluster binary and the source tree are now different minor releases, and
 they will drift further.** Check `apt-cache policy` and `psql -V` every run and state the pair in the
 entry. **The fix that makes citations honest: blob-compare every cited file against BOTH upstream
 tags** (`refs/tags/REL_16_15` and `refs/tags/REL_16_16`) from one directory listing each — a file
@@ -27,9 +31,20 @@ must be flagged. Lesson 21 did this for nine files: eight equal, `xlogreader.c` 
 `mcp__github__list_commits` with `path=<the file>` and `sha=REL_16_16` named the two backpatched
 commits responsible in one cheap call. **Use `list_commits` on a path rather than trying to diff two
 large files** — it is the cheapest way to learn WHAT changed between tags.
+**AND NOW THE SECOND HALF OF THAT METHOD, ADDED 2026-12-09: `list_commits` on the SAME path at the
+OLDER tag, `perPage: 1`, `fields: ["sha"]`, tells you exactly where the older tag stops**, so the
+set of commits between the tags is pinned rather than guessed from release dates (`2a04624d` at
+REL_16_15 vs `889df21e` at REL_16_16 for xlog.c = exactly two commits). **Then
+`mcp__github__get_commit` with `detail: "full_patch"` on each one gives the hunk line numbers, and a
+small backpatch commit is cheap to fetch whole** (`889df21e` was 20 changed lines across 5 files).
+That converts "line numbers may be off by a few" into **"add exactly 1"**: lesson 22 found that of
+`889df21e`'s nine deletions in xlog.c only ONE (old line 631, the
+`static TimeLineID LocalMinRecoveryPointTLI;` declaration) sits above `XLogInsertRecord`, and both
+of `f0089b76`'s hunks (old lines 5410, 7426) sit below it. **Always run `detail: "stats"` first to
+see the per-file +/- counts before asking for the full patch.**
 
 **THE postgresql-16 CLUSTER IS PRE-INSTALLED IN THIS CONTAINER AND IS THE BIGGEST TIME SAVER
-AVAILABLE.** Confirmed again 2026-12-08 (thirteenth run in a row), still the 16.15 build:
+AVAILABLE.** Confirmed again 2026-12-09 (fourteenth run in a row), still the 16.15 build:
 `pg_lsclusters` showed `16 main` present and **down**, `pg_ctlcluster 16 main start` (as ROOT)
 brought it up in under two seconds, `psql -V` reported exactly
 `16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)`. CHECK `pg_lsclusters` FIRST, ALWAYS. `apt-get source
@@ -37,7 +52,9 @@ postgresql-16` is still needed separately for the source tree (33 MB, ~3 s) and 
 enabled first. **The `postgres` user cannot read the scratchpad directory**, so write every harness
 script to `/var/tmp/pglab` (`chmod 777`).
 
-**THE deb-src STEP, STILL EXACTLY LINES 32 AND 40.** Confirmed again 2026-12-08. The usual
+**THE deb-src STEP, STILL EXACTLY LINES 32 AND 40.** Confirmed again 2026-12-09 — both lines read
+exactly `Types: deb` before the edit and `Types: deb deb-src` after, and `apt-get source` then
+fetched 33.8 MB in 3 s. The usual
 `sed 's/^Types: deb$/Types: deb deb-src/'` guarded by `grep -q deb-src` DOES NOTHING, because the
 stanza comment in `/etc/apt/sources.list.d/ubuntu.sources` contains the string "deb-src" and the
 guard passes. Edit lines **32** and **40** by number: `sed -i '32s/^Types: deb$/Types: deb deb-src/'`
@@ -65,8 +82,11 @@ file you intend to cite, including headers and GUC tables.
   and say so — and better, confirm the default *values* from the running server with
   `select name, setting, source from pg_settings where name like '...'`, where `source = 'default'`
   is stronger evidence than the C anyway.
-As of 2026-12-08 there are STILL **14 patches** in `debian/patches/series`, unchanged since
-2026-11-28, touching 23 files. Extract the series file list with `^\+\+\+ ` and strip ANY
+As of 2026-12-09 there are STILL **14 patches** in `debian/patches/series`, unchanged since
+2026-11-28, touching 23 files. **Lesson 22 re-checked and NONE of them touches `xloginsert.c`,
+`xlog.c`, `lwlock.c`, `xloginsert.h`, `xlogrecord.h` or `hashovfl.c`** — the one-liner that answers
+this in a second is
+`grep -h '^+++ ' debian/patches/*.patch | sed 's/^+++ [a-z]\///;s/\t.*//' | sort -u | grep -E '<your files>'`. Extract the series file list with `^\+\+\+ ` and strip ANY
 single-letter prefix — `^+++ b/` silently misses `pgstat-report-conflicts-immediately.patch`, which
 uses `i/` and `w/` prefixes. Note the extraction yields **24 path lines for 23 real files**: the
 `pg_service.conf` patch carries a legacy `postgresql-9.2-9.2~beta1/` prefix that no single-letter
@@ -98,8 +118,17 @@ LISTING BEFORE EDITING.** `TRACK.md`, the root `README.md` and `TRACK-ARCHIVE.md
 path; on 2026-12-08 they came back as `44b2c014` / 46,781, `aa23e472` / 59,834 and `854df60f` /
 45,374, all exactly the repo blobs once element 0 was taken alone and the prefix stripped.
 
-**Entry size: LESSON 21 CAME IN AT 48 KB AND A 14.5 KB DIGEST — THE ENTRY RULE WORKED, THE DIGEST
-RULE DID NOT.** 48 KB against 62 (20), 60.5 (19), 52.7 (18): the best figure since lesson 15, and
+**Entry size: LESSON 22 CAME IN AT 52.9 KB AND A 12.4 KB DIGEST — THE DIGEST RULE FINALLY WORKED,
+THE ENTRY DRIFTED BACK UP.** 52.9 KB against 48 (21), 62 (20), 60.5 (19): still the second-best
+figure of the track, and the drift is fully accounted for — **six experiments instead of five, plus
+a ~2.5 KB provenance section** (the version-pair table and the two-commit xlog.c audit), which
+earned its space because it turned an apology into "add exactly 1". **The digest came in at 12.4 KB
+against 14.5 (21) and 15 (20), and the lever was the one this file already named: compress the theme
+bullets from full headlines to topic phrases BEFORE writing, not after.** A 55-story edition fitted
+in 12.4 KB that way. **So the standing rule is now: four numbered sections, five experiments (a
+sixth costs ~4 KB — spend it only if it proves something the other five cannot), ONE clause per file
+in the Sources table, and topic-phrase theme bullets in the digest.** The older evidence, kept
+because it is why the rules exist: 48 KB against 62 (20), 60.5 (19), 52.7 (18): the best figure since lesson 15, and
 what produced it was exactly the rule lesson 20 wrote — **four sections, five experiments, and ONE
 clause per file in the Sources table instead of a line-range inventory.** Keep all three. The digest
 still overran (14.5 KB against a 9-10 KB target, ~2.3 KB of it the Mermaid diagram), and the honest
@@ -119,6 +148,13 @@ local disk with small scripted replacements** — the root `README.md` index is 
 **and note that a batch of replacements that asserts on its LAST one writes NOTHING, so the earlier
 edits in that batch are silently lost. Re-check the byte count after every batch** (lesson 21 lost
 three edits this way and only noticed because the file size had not moved).
+**IT BIT AGAIN ON 2026-12-09 — twice, and both times harmlessly, because the byte count was
+printed.** The two failures are worth naming: (a) **a deliberate no-op replacement** (`old == new`,
+written only to "document" a line) still asserts if the anchor's line wrapping differs, and it took
+the whole batch down with it — never include a no-op in a batch; (b) **an anchor that begins
+mid-sentence will not match if the preceding word is on the previous line.** Anchor on a line START
+or `grep -n` the exact text and `cat -A` it first. **The standing fix: print `n0 -> len(t)` at the
+end of every batch and compare it against what the batch should have added.**
 
 **THERE IS A `WebFetch` TOOL HERE — DO NOT SPAWN SUB-AGENTS FOR FETCHING.** Confirmed again
 2026-12-08: `ToolSearch select:WebFetch,WebSearch` loaded it directly. **It paginates** (`characters
@@ -129,6 +165,9 @@ STORED COPY and says so** in a trailing note. **Treat a `retrieved_at` older tha
 of nothing**; probe the dated URL directly before concluding an edition does not exist. On
 2026-12-08 the root `tdd.cat` fetch came back LIVE while three others were stored copies 12 to 21
 hours old, and all four were usable — a stored copy is a problem for *existence* questions only.
+**Confirmed again 2026-12-09: `https://tdd.cat/2026-12-07/` came back as a stored copy from
+2026-12-08 07:51 UTC and was completely usable, because a dated edition's content is fixed.** Say so
+in the digest in one clause and move on; do not re-fetch and do not treat it as a failure.
 
 **A thin page is as dead an end as a JS-only one — pick a different deep-dive item.** Six failure
 modes on record: a client-rendered page (11-28), a paywalled DOI (same), a content-free product
@@ -149,8 +188,9 @@ where the two merely share a topic.
 **Mermaid.** Render every diagram with `mmdc` before pushing, then inspect the SVG: grep for a
 literal backslash-n (must be zero) and read the node labels back out. **Label extraction needs
 inner-tag stripping** — `class="nodeLabel"[^>]*>(.*?)</(?:span|p)>` with `re.S`, then replace inner
-tags with `|` and `html.unescape`. All three of 2026-12-08's diagrams passed first time, as did all
-three of 2026-12-07's and 2026-12-06's. **NOTE: a successful `mmdc` run followed by `grep -c`
+tags with `|` and `html.unescape`. All FOUR of 2026-12-09's diagrams passed first time
+(three in the lesson, one in the digest), as did all three of 2026-12-08's, 2026-12-07's and
+2026-12-06's — the rules below are stable now, so treat a failure as a new rule to add here. **NOTE: a successful `mmdc` run followed by `grep -c`
 returning 0 exits NONZERO and looks like a failure — check the SVG exists and is >5 KB before
 believing an error.**
 Rules: quote every node label containing parentheses, commas, `->`, `|`, `|=` or angle brackets;
@@ -249,3 +289,31 @@ appear — no `ALTER SYSTEM`, no reload, and it reverts when the session ends.**
 `off / default`. **(23d) a WAL payload is not shaped like the tuple on the page**: `heap_insert`
 registers from `SizeofHeapTupleHeader` = `offsetof(t_bits)` = **23**, not from `t_hoff` = 24, so
 block data = `SizeOfHeapHeader` (5) + (`lp_len` − 23). Reasoning from `t_hoff` is off by one byte.
+**(24) NEW 2026-12-09: LAUNCH BACKGROUND SESSIONS WITH A PLAIN `&`, NEVER `( cmd & )`.** The
+double-fork form appears to work — the writers really do run and the WAL really does grow — but they
+do not get scheduled until the foreground command returns, so **an observer running in the
+foreground sees an empty system and prints nothing at all.** Two experiment attempts were lost to
+this before the plain-`&` form (the one trap (1b) already prescribes) fixed it on the first try.
+A sampler loop that prints NOTHING, rather than printing zero rows, is the signature.
+**(25) NEW 2026-12-09: SIZE THE STATEMENT, NOT THE SESSION COUNT, IN A CONCURRENCY EXPERIMENT.**
+Twelve sessions each inserting 40,000 rows all finished inside ~1 s on 2 vCPU, so every
+`pg_stat_activity` sample landed after they were gone; 250,000 rows each made the same experiment
+trivially samplable (12 × 250,000 = 3,000,014 WAL records, 420 MB, ~4 s). **Compute the expected
+runtime before you write the sampler**: at ~1.5 µs per single-row WAL insert, a session needs
+~10^5 rows per second of wall clock you want to observe.
+**(26) NEW 2026-12-09: `pg_backend_memory_contexts` IS AN EXACT INSTRUMENT FOR PER-BACKEND
+STRUCTURES, AND IT NEEDS NO FLUSH.** `select name, total_bytes, used_bytes, free_bytes from
+pg_backend_memory_contexts where name = '<context name>'` reads the live context, in the same
+session, with no `PGSTAT_MIN_INTERVAL` problem (trap 3). It is how lesson 22 weighed the WAL
+construction area (50,200/43,824 fresh; 83,368/68,328 after one `XLogEnsureRecordSpace`) and
+derived `sizeof(registered_buffer)` = 8,392 bytes without compiling anything. **Any named
+`AllocSetContextCreate` call in the source is a measurable object** — grep the tree for the context
+name string and you have an experiment. Read it from the SAME session that did the work; a new
+connection resets it.
+**(27) NEW 2026-12-09: `round(double precision, integer)` DOES NOT EXIST.** A PL/pgSQL timing loop
+that accumulates `extract(epoch from ...)` into a `double precision` and then calls `round(x, 2)`
+fails with `function round(double precision, integer) does not exist`. Declare the accumulators as
+`numeric` and cast at the point of assignment. Also: **`(ctid::text::point)[0]` needs the
+parentheses** — `ctid::text::point[0]` parses as a cast to `point[]` and fails with
+`No operator matches the given name and argument types` while the surrounding `-c` statements keep
+running, so the experiment silently measures nothing.
