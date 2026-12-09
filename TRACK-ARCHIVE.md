@@ -103,6 +103,7 @@ rather than exceptional.
 | **PG 16 – 17** | **PostgreSQL Internals** | commit `27c00a706bac76b76618df23c763ae26966f3a9e` (2026-12-06, the last commit before the twenty-third trim — **the first trim to archive TWO notes at once**, under the amended policy) | `ea19a22605393a5c199455ba0296c135043c9da3` |
 | **PG 18** | **PostgreSQL Internals** | commit `2019850b8a357d23e42ad6e581b9d4dd27c6c5e5` (2026-12-07, the last commit before the twenty-fourth trim) | `3d94237126bd448a2c0582f052bf4a3992fa1c57` |
 | **PG 19** | **PostgreSQL Internals** | commit `171483125386ec752df00f99f6d1c5d2f36e16c2` (2026-12-08, the last commit before the twenty-fifth trim) | `44b2c014e8c58986437c1798c46b70c1b1f26d81` |
+| **PG 20** | **PostgreSQL Internals** | commit `21d659e11bee4a2c18e9c9ad6346120e59ff795d` (2026-12-08, the lesson 21 commit — the last commit before the twenty-sixth trim) | `3e9ac0f5353121de0db831a7f3b738549e6c66aa` |
 
 Notes on the rows:
 
@@ -437,8 +438,8 @@ Notes on the rows:
   only their documents.
 
 After the 2026-10-19 run, `TRACK.md` describes a **new track — PostgreSQL Internals, 35 lessons** —
-and after the 2026-12-08 run its note block holds the notes for PostgreSQL lessons **20 and 21**
-only, plus the handover to lesson 22. Every SQLite note, and now PostgreSQL lessons 01–19's, lives
+and after the 2026-12-09 run its note block holds the notes for PostgreSQL lessons **21 and 22**
+only, plus the handover to lesson 23. Every SQLite note, and now PostgreSQL lessons 01–20's, lives
 in git history, indexed by the table above.
 
 **The 29-day pause changed nothing about this file's contract.** The PostgreSQL track was paused on
@@ -499,6 +500,20 @@ than quietly restating the cap** — which is the right handling: the cap is a b
 and a run that exceeds it should name the reason and expect the next one to come back under. Do the
 same rather than silently widening the policy.
 
+**The twenty-sixth trim (2026-12-09, the lesson 22 run) was the first to make `TRACK.md` SMALLER
+while adding a note: 45,848 → 45,118 bytes.** Lesson 20's note rotated out (the `PG 20` row above),
+lesson 22's came in, and the thing that paid for it was **the `source-pin` block becoming settled
+fact**: lesson 21 had to spend ~2 KB explaining that the archive had moved and that line numbers
+were therefore uncertain, where lesson 22 replaced the uncertainty with a one-line rule ("add 1 to
+every `xlog.c` line number") plus the two commits that prove it. **That is the general pattern worth
+copying: a block in this file or in `TRACK.md` is large while a situation is unresolved and small
+once it is pinned, so resolving the situation is a size lever as well as a correctness one.** The
+run's own "Notes For The Next Run" section still came in at ~7.5 KB against the 6 KB cap and said so
+in the section, as the twenty-fifth trim established; it named the two things that should be cut next
+(the pre-12-04 Daily-Diff unspent-item lines, unused for five days) rather than leaving the overrun
+unexplained. The root `README.md` is now ~66 KB and still growing one index row a day, as the
+twenty-fourth trim warned; nothing there has been cut since.
+
 ## Procedure for the next trim
 
 When `TRACK.md`'s note block holds more than **two** lessons' notes (it was three until
@@ -538,7 +553,11 @@ corrects a **count of patches**, not a claim about PostgreSQL, and the lesson it
 environment fact can go stale inside a single upstream version. **The 2026-12-08 addition to that
 same row is the strongest instance yet**: not the patch count but the *entire source package* went
 stale and became unfetchable, which retires nothing about PostgreSQL and everything about how a run
-proves what it read.
+proves what it read. **And lesson 22 (2026-12-09) showed that the staleness itself can be measured
+rather than hedged:** two `list_commits` calls — one at each tag, on the one file's path — pinned the
+difference between 16.15 and 16.16 to exactly two backpatched commits, and `get_commit` with
+`detail: "full_patch"` located their hunks, which turned "the line numbers may be off by a few"
+into "add exactly 1". A caveat you can quantify is not really a caveat.
 
 **The `PG 09` annotation is a different and more valuable kind: a superseded *method*.** Lesson 09's
 "no debug symbols, so find another way" and lesson 08's per-file patch check were both correct and
