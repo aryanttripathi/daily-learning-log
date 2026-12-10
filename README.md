@@ -10,7 +10,7 @@ Every lesson is written to be *runnable*: it carries a hands-on exercise you can
 - **One lesson per day, each building on the last.** Every day takes the first unchecked lesson from the syllabus. Lessons assume everything earlier in the track is known and open with a *Where This Fits* section linking the previous lesson. Missed days are never backfilled; the track simply continues.
 - **Scope is handed forward explicitly.** A comment block in `TRACK.md` records, per lesson, what it took, what it deliberately left for a later lesson, which source commit it read, which measurements reproduced, and which did not. That is what keeps a long sequence from re-teaching itself or quietly contradicting an earlier day. `TRACK.md` keeps the notes for the **two** most recent lessons; older ones roll off into git history, and [`TRACK-ARCHIVE.md`](TRACK-ARCHIVE.md) records the exact commit and blob to read for each lesson range. Nothing is deleted and nothing is duplicated — the lesson documents themselves are the real record.
 
-  **A handover note records what a run *believed*, which is why the corrections are worth counting.** Sixteen runs have corrected an earlier note, and the taxonomy that emerged is more useful than any single correction: a note can be wrong about a **fact** (lesson 04 asserted an identifier that exists in no branch of PostgreSQL), about a **measurement** (lesson 06's "59 heap fetches" was `rows-on-the-dirtied-block + 1` and reproduced as 58), about an **adjective** ("unordered" for a backend that declares both scan shapes), about the **reason** a correct claim is true (`count == 0` is unreachable because `BASE_ID = 1`, not because `addPadding` forbids it), about a mechanism's **layer** (a flag the commit path never reads, whose only consumer is one layer up), about an **estimate** ("one hour, no rebuild" for an experiment not reachable with a two-session rig at all), about a **method** that a later run supersedes (missing debug symbols did not mean a C-level table was unreadable — `pg_locks` had it), and — the expensive kind — about an **instrument**: a recorded `sed` guard that still runs and silently does nothing, a `grep '^+++ b/'` that silently omits one patch, a recovery step that appends a trailing newline and breaks its own hash check. **An instrument rots in a way a fact cannot: by continuing to pass.** The full dated ledger of all sixteen is preserved in this file's git history; the last commit carrying it in full is `461aba97cb2d5e03bfa17d71baaba3491dab0259`, blob `12b1b73102ab0e3c9c1647335db7fdb2015c2440` (82,407 bytes), in the *How This Works* section.
+  **A handover note records what a run *believed*, which is why the corrections are worth counting.** Seventeen runs have corrected an earlier note, and the taxonomy that emerged is more useful than any single correction: a note can be wrong about a **fact** (lesson 04 asserted an identifier that exists in no branch of PostgreSQL), about a **measurement** (lesson 06's "59 heap fetches" was `rows-on-the-dirtied-block + 1` and reproduced as 58), about an **adjective** ("unordered" for a backend that declares both scan shapes), about the **reason** a correct claim is true (`count == 0` is unreachable because `BASE_ID = 1`, not because `addPadding` forbids it), about a mechanism's **layer** (a flag the commit path never reads, whose only consumer is one layer up), about an **estimate** ("one hour, no rebuild" for an experiment not reachable with a two-session rig at all), about a **method** that a later run supersedes (missing debug symbols did not mean a C-level table was unreadable — `pg_locks` had it), about a rule's **scope** (lesson 22's "add 1 to every `xlog.c` line number" was exactly right in the region it was derived from and wrong applied file-wide, which lesson 23 found by diffing the two tags directly), and — the expensive kind — about an **instrument**: a recorded `sed` guard that still runs and silently does nothing, a `grep '^+++ b/'` that silently omits one patch, a recovery step that appends a trailing newline and breaks its own hash check. **An instrument rots in a way a fact cannot: by continuing to pass.** The full dated ledger of the first sixteen is preserved in this file's git history; the last commit carrying it in full is `461aba97cb2d5e03bfa17d71baaba3491dab0259`, blob `12b1b73102ab0e3c9c1647335db7fdb2015c2440` (82,407 bytes), in the *How This Works* section.
 - **A separate Daily Diff digest every day.** Alongside the lesson, each day folder has a `daily-diff.md` covering an edition of [The Daily Diff](https://tdd.cat/): a point-wise summary plus a deep dive on the single most significant item, with its source link followed and the underlying thing read. A digest covers the newest uncovered edition, says which one it is, and records how it was found.
 
   **tdd.cat's endpoints are independently cached and disagree with each other, and thirty-five consecutive runs produced thirty-five different lead/lag patterns.** The front page, `/md`, the dated `.md` permalink, the dated `/{YYYY-MM-DD}/` page, `/archive/`, RSS and the per-edition PDF have each been observed leading, lagging, failing or disagreeing while the others worked. Every rule of the form "poll X first" has been killed on its first or second test. The first-party explanation, found 2026-10-24, predicts the whole pattern: the front page states that *"Editions are published with a 2-day settling window so the highest-signal discussions and insights surface"*, so the indexes surface the *settled* view while RSS and the dated permalinks can expose an edition before it has settled. **What survived thirty-five runs, in five lines:**
@@ -18,12 +18,12 @@ Every lesson is written to be *runnable*: it carries a hands-on exercise you can
   1. **Fetch `/archive/` first** — it is the one endpoint that lists dates *with* story counts, so one call tells you what exists before any probing.
   2. **Then probe the dated URLs for today and yesterday directly**, and fetch the front page. A published edition can be absent from both indexes, and the front page has been both a full edition ahead of every dated URL and a full edition behind one, within two runs of each other. **There is no ordering to learn.**
   3. **Take the maximum *fetchable*, *uncovered* edition, from whichever endpoint has it.** Identify editions by date, never by the archive's edition number, which has been observed moving backwards. An advertised edition that will not serve does not count; a `client_error` is a statement about one minute, never about whether the edition exists.
-  4. **A run cannot observe non-publication, only non-publication-*yet*.** Never record "no edition published" — record "not yet published at fire time" and leave it uncovered for a later run. (This rule exists because 2026-12-04 got it wrong and 2026-12-05 found both editions published later the same day.)
+  4. **A run cannot observe non-publication, only non-publication-*yet*.** Never record "no edition published" — record "not yet published at fire time" and leave it uncovered for a later run. (This rule exists because 2026-12-04 got it wrong and 2026-12-05 found both editions published later the same day.) **And never write that an edition has not published without probing it this run** — 2026-12-10 nearly shipped exactly that claim about 12-09 on the strength of a stale ledger line; one probe found it published with 54 stories.
   5. **If the best item in an edition cannot be verified, pick another and say why.** Six failure modes are on record: robots-disallowed primary sources, a client-rendered page that returns 110 bytes of head markup, a product announcement that loads fine and says nothing, a post whose headline misattributes its own result, a second fetch to one host refused by the rate limiter, and a stale stored copy mistaken for live. **Quote the post's own disclosing sentence and let it do the work.** When a paper will not fetch, read its code.
 
-  **The front page can also run *ahead* of this log, which happened for the first time on 2026-12-08** — it served the 2026-12-07 edition while the next uncovered one was 2026-12-06. Rule 3 says take the maximum fetchable uncovered edition, but gap-free coverage has been worth more than currency every time, so that run took 12-06 (which fetched cleanly) and recorded 12-07 and 12-08 as backlog. When the root is ahead, prefer the oldest uncovered edition that still fetches and say so.
+  **The front page can also run *ahead* of this log, which happened for the first time on 2026-12-08** — it served the 2026-12-07 edition while the next uncovered one was 2026-12-06. Rule 3 says take the maximum fetchable uncovered edition, but gap-free coverage has been worth more than currency every time, so that run took 12-06 (which fetched cleanly) and recorded 12-07 and 12-08 as backlog. When the root is ahead, prefer the oldest uncovered edition that still fetches and say so. 2026-12-10 made the same call again, deliberately: 12-08 was taken and a published 12-09 was left for the next run.
 
-  Operational notes that cost a run each: two `WebFetch` calls to the same host in one turn get one `RATE_LIMIT_EXCEEDED`, so pair fetches across hosts; a large edition exceeds the ~100 KB one `WebFetch` returns, and an offset re-fetch **recovers the tail but not the middle**, so cross-check the recovered count against the masthead rather than assuming completeness.
+  Operational notes that cost a run each: two `WebFetch` calls to the same host in one turn get one `RATE_LIMIT_EXCEEDED`, so pair fetches across hosts; a large edition exceeds the ~100 KB one `WebFetch` returns, and an offset re-fetch **recovers the tail but not the middle**, so cross-check the recovered count against the masthead rather than assuming completeness — a 68-story edition needs two fetches and stops mid-way through story 60 on the first.
 
   The full day-by-day endpoint-disagreement log — thirty-five dated entries and the 20-row table of which run broke which rule — is preserved in this file's git history under the same convention the per-lesson narratives use. The last commit carrying it in full is `461aba97cb2d5e03bfa17d71baaba3491dab0259`, blob `12b1b73102ab0e3c9c1647335db7fdb2015c2440` (82,407 bytes). It was rolled off because the five rules above are what remained operative, the live procedure and the coverage ledger belong in [`TRACK.md`](TRACK.md) where each run actually reads them, and at 30 KB the narrative was forcing every run to re-emit the whole README to add one index row.
 - **Tracks end with a capstone.** When every lesson is checked, that day's document is a capstone assembling the whole system end to end. The subject moves to *Completed Subjects* in `TRACK.md`, and a new track begins.
@@ -31,7 +31,7 @@ Every lesson is written to be *runnable*: it carries a hands-on exercise you can
 
 ## Current Track
 
-**PostgreSQL Internals**: **Lesson 23 of 35** next · mode `lesson` · 22 shipped · [syllabus and
+**PostgreSQL Internals**: **Lesson 24 of 35** next · mode `lesson` · 23 shipped · [syllabus and
 progress &rarr;](TRACK.md) · [run playbook &rarr;](tracks/postgresql-run-playbook.md)
 
 The track was paused on 2026-10-30 after lesson 10 so that JanusGraph could be the active subject.
@@ -40,9 +40,12 @@ lesson 11 on 2026-11-28 after a 29-day gap. **Lesson 12 closed Part II on 2026-1
 opened Part III on 2026-11-30, and lessons 14 through 21 followed one per day on 2026-12-01 to
 2026-12-08, with lesson 22 on 2026-12-09. Lesson 19, VACUUM itself, closed Part III, and lesson 20
 was the whole of Part IV — Serializable Snapshot Isolation — in a single entry. Lesson 21 opened
-Part V, WAL and recovery, on 2026-12-08 with the on-disk record format, and lesson 22 took the
-writer path on 2026-12-09 — the construction working area, the full-page-image decision and the
-eight WAL insertion locks; lesson 23 takes commit, `XLogFlush` and `synchronous_commit`.**
+Part V, WAL and recovery, on 2026-12-08 with the on-disk record format, lesson 22 took the writer
+path on 2026-12-09 — the construction working area, the full-page-image decision and the eight WAL
+insertion locks — and lesson 23 took commit on 2026-12-10: the two gates in
+`RecordTransactionCommit`, `XLogFlush`'s `LWLockAcquireOrWait` queue, `commit_delay` and the
+`MinimumActiveBackends` gate that can silently disable it, and the measured durability window of an
+asynchronous commit. Lesson 24 takes checkpoints and the REDO pointer.**
 
 The source is **pinned in `TRACK.md`'s front matter**. Lessons 07-20 read Ubuntu source package
 `postgresql-16` 16.15-0ubuntu0.24.04.1, which was also the build the container's cluster runs.
@@ -55,14 +58,21 @@ an exact offset**: for `xlog.c`, which also differs across the two releases, it 
 at *both* tags to pin the difference to exactly two backpatched commits and then `get_commit` with
 the full patch to locate their hunks, establishing that only a single deleted line sits above the
 WAL-insertion code — so every `xlog.c` line number in that entry is stated as "add 1" for the
-running binary rather than hedged. Each file is still re-fetched and checked per file. Lesson 12 introduced a stronger check than
+running binary rather than hedged. **Lesson 23 then replaced that method with a cheaper and exact
+one, and in doing so narrowed lesson 22's rule**: fetch the file at the *older* tag, let the
+oversized result persist to disk, verify its blob SHA against the tag's directory listing, and
+`diff -u` it against the local tree. Three files, three calls, and a hunk list instead of an
+argument — which showed that the `xlog.c` offset **accumulates** across ten hunks rather than being
+a constant, running +1 in the WAL-insertion region, +3 at `XLogFlush`, and +8 by
+`issue_xlog_fsync`. "Add 1" was right where lesson 22 applied it and wrong as a file-wide rule.
+Each file is still re-fetched and checked per file. Lesson 12 introduced a stronger check than
 reading the Debian patch series, and it is now the standard: **compute each local file's git blob
 SHA and compare it against upstream's, which a GitHub directory listing returns for free.** Lesson
 13 verified **eleven** files equal to upstream `REL_16_15` byte for byte across four directory
 listings, lesson 14 **fourteen** across eight, lesson 15 **eleven** more across five, lesson 16
 **twelve** across six, lesson 17 **eleven** across four, lesson 18 **thirteen** across seven,
 lesson 19 **nine** across five, lesson 20 **eleven** across four, lesson 21 **nine** across
-three and lesson 22 **eight** across five, each against two tags — which is why those entries'
+three, lesson 22 **eight** across five and lesson 23 **ten** across six, each against two tags — which is why those entries'
 source links are permalinks to the exact bytes read rather than to a branch. **Lesson 20 also found
 the second file this track has seen Debian patch**: `guc_tables.c`, local `2f6ac1f2` against
 upstream `5b047b2d`, which is why its GUC defaults are cited as a local read and independently
@@ -82,15 +92,13 @@ forced**: when the tree and the binary are different releases, compare each file
 tags from one listing each, and for a file that differs, `list_commits` on its path between the tags
 names the responsible commits in one call — far cheaper than diffing two large files.
 
-**Next: lesson 23 — Commit: `XLogFlush`, `synchronous_commit` levels, and group commit.**
-It picks up exactly where lesson 22 stopped: `WaitXLogInsertionsToFinish`, which walks all eight
-insertion locks with `LWLockWaitForVar` and must be called *before* `WALWriteLock` or an inserter
-needing to evict a WAL buffer deadlocks against the flusher. Lesson 22 read that ordering rule but
-did not follow it downstream, and it already measured the consequence: twelve concurrent inserters
-moved from `LWLock:WALInsert` to `LWLock:WALWrite` to `IO:WALSync` as load persisted, with
-`wal_buffers_full` rising 45,824 over roughly 51,000 WAL pages. Lesson 23 owns the right-hand end
-of that — `XLogWrite`, `WALWriteLock`, the walwriter, and why 4 MB of WAL buffers was the binding
-constraint rather than the eight locks.
+**Next: lesson 24 — Checkpoints: the checkpointer's spread writes and the REDO pointer.**
+It inherits four items that turn out to be one subject, all of them meeting at `Insert->RedoRecPtr`:
+lesson 22's uncounted assemble-and-retry, `lastImportantAt` and `XLOG_MARK_UNIMPORTANT` whose only
+consumer is `CreateCheckPoint`'s skip, the full-page-image cost curve that lessons 21 and 22 both
+deferred, and — new from lesson 23 — `XLogWrite`'s `finishing_seg` branch, which calls
+`XLogCheckpointNeeded` and `RequestCheckpoint(CHECKPOINT_CAUSE_XLOG)` and is the only place in the
+flush path that can start a checkpoint.
 
 **Part V opened on 2026-12-08** with the on-disk record format.
 **Part IV closed on 2026-12-07**, in one lesson, as the syllabus intended.
@@ -258,6 +266,30 @@ LSN arithmetic: of 5,421 records in one window, 5,363 spanned exactly `MAXALIGN(
 eight locks exclusively, `XLOG_SWITCH`, costs ~0.48 ms per megabyte of segment it has to zero-fill —
 invisible in the mean, 4.1× in the tail.
 
+Lesson 23 followed that record to disk, and the thing worth carrying is that **group commit is not a
+feature — it is the return value of one lock call.** `XLogFlush` has no queue structure, no leader
+election and no configuration: it calls `LWLockAcquireOrWait(WALWriteLock)`, which acquires the lock
+if it is free and otherwise *waits without acquiring it*, so the losers wake, re-read
+`LogwrtResult` under a spinlock, find their commit LSN already below the flush frontier, and return
+having issued no syscall at all. The winner deliberately flushes to `insertpos` — everything that
+has finished inserting — rather than to its own LSN. The measurement is the whole argument: one
+session committing 20,000 times costs exactly **20,000 `fsync`s**, and sixteen sessions committing
+320,000 times cost **50,246** — sixteen times the work for two and a half times the syncs, with
+`commit_delay` at its default of 0 throughout. Above that, the batch ceiling is the **number of
+concurrent committers**, not the delay: at sixteen sessions the best any `commit_delay` achieved was
+15.95 commits per flush, and buying the last two of those sixteen cost twenty times more delay than
+the first fourteen. `commit_delay` also has a gate that fails silently — 1000 µs at
+`commit_siblings = 100` measured *identically to no delay at all*, because
+`MinimumActiveBackends(100)` can never pass with sixteen backends and nothing anywhere reports the
+skip. Two further results are worth knowing before touching the setting: **four of the five
+`synchronous_commit` levels take byte-identical local paths**, because the gate tests
+`> SYNCHRONOUS_COMMIT_OFF` and the remote decision lives in a different function behind a different
+condition; and **`off` does not mean "no flush"** — 300 `DROP TABLE`s that had asked for `off` still
+took exactly 1.000 syncs per commit, because `nrels > 0` overrides it. The exposure of a genuinely
+asynchronous commit was measured directly rather than quoted: **104 bytes of committed-but-unflushed
+WAL, visible for roughly 50 ms**, closed early by the latch `XLogSetAsyncXactLSN` sets rather than at
+the documented three-`wal_writer_delay` bound.
+
 ## Paused Tracks
 
 **None.** The PostgreSQL track was the only paused subject and it has been active again since
@@ -266,7 +298,7 @@ invisible in the mean, 4.1× in the tail.
 The `tracks/` folder therefore holds no paused syllabus at the moment. What it does hold is
 [`tracks/postgresql-run-playbook.md`](tracks/postgresql-run-playbook.md) — the active track's
 operational knowledge: the pre-installed cluster, how source provenance is proved, how to recover a
-file too large for one tool call, and twenty-seven cumulative measurement traps — plus the JanusGraph
+file too large for one tool call, and twenty-nine cumulative measurement traps — plus the JanusGraph
 track's two frozen PR-candidate registers. None of those are tracks.
 
 ### Previous track: JanusGraph Codebase — complete
@@ -447,3 +479,4 @@ Entries before 2026-09-16 predate the track model. They came from a five-slot to
 | 2026-12-07 | 20 | [Serializable Snapshot Isolation: SIREAD locks, the dangerous-structure test, and false positives](2026/12/2026-12-07-postgres-ssi-dangerous-structure/README.md) | PostgreSQL | [digest (2026-12-05 edition)](2026/12/2026-12-07-postgres-ssi-dangerous-structure/daily-diff.md) |
 | 2026-12-08 | 21 | [The WAL record: `XLogRecord`, block references, and the resource manager table](2026/12/2026-12-08-postgres-wal-record/README.md) | PostgreSQL | [digest (2026-12-06 edition)](2026/12/2026-12-08-postgres-wal-record/daily-diff.md) |
 | 2026-12-09 | 22 | [`XLogInsert`: the construction working area, the full-page-image decision, and the eight insertion locks](2026/12/2026-12-09-postgres-xloginsert/README.md) | PostgreSQL | [digest (2026-12-07 edition)](2026/12/2026-12-09-postgres-xloginsert/daily-diff.md) |
+| 2026-12-10 | 23 | [Commit: `XLogFlush`, `synchronous_commit` levels, and group commit](2026/12/2026-12-10-postgres-commit-xlogflush-group-commit/README.md) | PostgreSQL | [digest (2026-12-08 edition)](2026/12/2026-12-10-postgres-commit-xlogflush-group-commit/daily-diff.md) |
