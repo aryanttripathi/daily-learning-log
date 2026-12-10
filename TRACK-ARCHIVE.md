@@ -63,6 +63,12 @@ JSON for a `resource` whose `uri` contains the path and write its `text` out. 20
 the 16,205-byte run playbook that way and it hashed to `c404ff20` first try. This is the standard
 path for the playbook, which is always inline and always needs editing.
 
+**2026-12-10 added the symmetric check on the way back out.** Recovery is verified by a hash;
+**the push is not**, because emitting 50 KB verbatim as a tool argument has no automatic check at
+all. After pushing a large file, re-list the directory and compare the pushed blob SHA against the
+local one — one call. That run pushed `TRACK.md` at `5887b755` / 47,514 bytes and the repo listing
+returned exactly that, which is the only evidence that a 47 KB verbatim emission was byte-perfect.
+
 **The live `TRACK.md` no longer fits in one tool call, as of 2026-12-03.** The eighteenth trim took
 it from 81 KB to ~72 KB and the nineteenth from ~74 KB to ~60 KB — but at 60 KB it *already*
 overflowed on the 2026-12-03 run and had to be recovered via the path above. The twentieth trim
@@ -104,8 +110,24 @@ rather than exceptional.
 | **PG 18** | **PostgreSQL Internals** | commit `2019850b8a357d23e42ad6e581b9d4dd27c6c5e5` (2026-12-07, the last commit before the twenty-fourth trim) | `3d94237126bd448a2c0582f052bf4a3992fa1c57` |
 | **PG 19** | **PostgreSQL Internals** | commit `171483125386ec752df00f99f6d1c5d2f36e16c2` (2026-12-08, the last commit before the twenty-fifth trim) | `44b2c014e8c58986437c1798c46b70c1b1f26d81` |
 | **PG 20** | **PostgreSQL Internals** | commit `21d659e11bee4a2c18e9c9ad6346120e59ff795d` (2026-12-08, the lesson 21 commit — the last commit before the twenty-sixth trim) | `3e9ac0f5353121de0db831a7f3b738549e6c66aa` |
+| **PG 21** | **PostgreSQL Internals** | commit `d1db47d4cdaf74b333b058f14003e85fbbb6fa21` (2026-12-10, the last commit before the twenty-seventh trim) | `8bc26ca1061548a794372662b111165603b69bd7` |
 
 Notes on the rows:
+
+- The **PG 21** blob (45,118 bytes, 577 lines) holds lesson 21's "AS TAUGHT" note at lines 398-464 —
+  the WAL record format. Open it for the byte arithmetic, which is the point of that lesson: the
+  same heap INSERT measured 24 + 22 + 54 = **100** bytes with no full-page image, 24 + 27 + 179 =
+  **230** with an uncompressed image, and 24 + 29 + 75 = **128** with pglz, so checkpoint timing
+  alone is worth 2.3×. Also worth opening for the parser-bug finding — dropping the
+  `> datatotal` loop condition made a 51-byte payload's first byte read as a block id and
+  fabricate a plausible fragment, which is what a terminator-free format does to an optimistic
+  reader — and for the 51-byte resolution (`SizeOfHeapHeader` 5 + `lp_len` − `SizeofHeapTupleHeader`
+  23, where 23 is `offsetof(t_bits)` and reasoning from `t_hoff` = 24 is off by one). **One claim
+  in that note has since been narrowed: its "add exactly 1 to every `xlog.c` line number" drift
+  rule is true only in the WAL insertion region. Lesson 23 (2026-12-10) diffed the two tags
+  directly and found ten hunks with an accumulating offset (+1, +2, +3, +4 … +8).** Read the note
+  for the method it introduced (`list_commits` on a path at both tags, then `get_commit` with
+  `detail: "full_patch"`), not for that rule.
 
 - The **PG 19** blob (46,781 bytes, 596 lines) holds lesson 19's "AS TAUGHT" note at lines 368-449 —
   VACUUM itself. Open it for the measurement tables, which are the fullest this track has produced:
@@ -438,8 +460,8 @@ Notes on the rows:
   only their documents.
 
 After the 2026-10-19 run, `TRACK.md` describes a **new track — PostgreSQL Internals, 35 lessons** —
-and after the 2026-12-09 run its note block holds the notes for PostgreSQL lessons **21 and 22**
-only, plus the handover to lesson 23. Every SQLite note, and now PostgreSQL lessons 01–20's, lives
+and after the 2026-12-10 run its note block holds the notes for PostgreSQL lessons **22 and 23**
+only, plus the handover to lesson 24. Every SQLite note, and now PostgreSQL lessons 01–21's, lives
 in git history, indexed by the table above.
 
 **The 29-day pause changed nothing about this file's contract.** The PostgreSQL track was paused on
@@ -472,7 +494,7 @@ things at once, and all three are now the standing policy:
 3. **Operational knowledge was moved out of `TRACK.md` entirely**, into
    `tracks/postgresql-run-playbook.md`: the pre-installed cluster, the blob-SHA provenance method,
    the big-file recovery path, `WebFetch`'s behaviour, the verified Mermaid rules, and the now
-   twenty-three cumulative measurement traps. That material is a property of the container and the
+   twenty-nine cumulative measurement traps. That material is a property of the container and the
    tools, not of the syllabus, and it was what had made "Notes For The Next Run" 214 lines long on
    its own. **The playbook's trap numbering is append-only**, because notes and archived blobs cite
    traps by number. A later track should create its own playbook on day one rather than growing one
@@ -514,6 +536,22 @@ in the section, as the twenty-fifth trim established; it named the two things th
 unexplained. The root `README.md` is now ~66 KB and still growing one index row a day, as the
 twenty-fourth trim warned; nothing there has been cut since.
 
+**The twenty-seventh trim (2026-12-10, the lesson 23 run) kept `TRACK.md` essentially flat while
+adding a note: 45,118 → 47,514 bytes**, and for the first time since the cap was written the "Notes
+For The Next Run" section came in **UNDER** it, at ~5.6 KB. Three things paid for that, and all
+three were items earlier trims had named and deferred: **the pre-12-04 Daily-Diff unspent-item
+ledger was finally deleted** (the twenty-sixth trim named it and no run had used it in five days),
+the gift/debt list went from five bullets to three, and the `source-pin` block again absorbed the
+run's provenance news instead of letting it sit in the notes. The one thing that grew is the
+`source-pin` block itself, because lesson 23 **replaced** a rule rather than confirming one — which
+is the same pattern as the twenty-sixth trim in reverse: **a block grows while a rule is being
+corrected and shrinks once the correction is a method rather than an exception.** The method is
+worth copying wherever a large file must be compared across two refs: fetch it at the older ref,
+let the oversized result persist to disk, strip the `[Resource from github at ...] ` prefix, hash
+it against the tag's directory listing, and `diff -u`. Three calls replaced three arguments. The
+root `README.md` is now ~70 KB and still growing one index row a day; **it is the next thing that
+should be cut, and no trim has touched it yet.**
+
 ## Procedure for the next trim
 
 When `TRACK.md`'s note block holds more than **two** lessons' notes (it was three until
@@ -547,8 +585,9 @@ lesson 06's "59 heap fetches after one cold update" turned out not to be a const
 an archived or live note as *what that run believed*, not as established fact: it is working memory,
 and one header fetch (or one re-measurement) is usually enough to check a specific claim before
 building on it. When a later lesson overturns an earlier note, record the correction in the new note
-**and** annotate the archived row, as the `PG 02`, `PG 03`, `PG 04`, `PG 05`, `PG 06`, `PG 08` and
-`PG 09` rows above now are. The `PG 08` annotation is the mildest kind and worth the precedent: it
+**and** annotate the archived row, as the `PG 02`, `PG 03`, `PG 04`, `PG 05`, `PG 06`, `PG 08`,
+`PG 09` and `PG 21` rows above now are. The `PG 08` annotation is the mildest kind and worth the
+precedent: it
 corrects a **count of patches**, not a claim about PostgreSQL, and the lesson it teaches is that an
 environment fact can go stale inside a single upstream version. **The 2026-12-08 addition to that
 same row is the strongest instance yet**: not the patch count but the *entire source package* went
@@ -558,6 +597,12 @@ rather than hedged:** two `list_commits` calls — one at each tag, on the one f
 difference between 16.15 and 16.16 to exactly two backpatched commits, and `get_commit` with
 `detail: "full_patch"` located their hunks, which turned "the line numbers may be off by a few"
 into "add exactly 1". A caveat you can quantify is not really a caveat.
+**The `PG 21` annotation is the newest kind and the most instructive: a correction of a rule's
+SCOPE rather than its content.** "Add exactly 1" was correct, measured, and derived from real
+hunks — and still wrong the moment it was applied 6,000 lines away from where it was derived,
+because the offset accumulates. Lesson 23 (2026-12-10) found this by diffing the two tags directly
+rather than reasoning from commits. **When a note states a numeric rule, record the region it was
+derived over, not just the number.**
 
 **The `PG 09` annotation is a different and more valuable kind: a superseded *method*.** Lesson 09's
 "no debug symbols, so find another way" and lesson 08's per-file patch check were both correct and
@@ -591,7 +636,17 @@ archive, re-pin to what is fetchable and then compare each cited file against **
 tags from one directory listing each. A file whose blob is equal at both tags has line numbers valid
 for the binary and needs no caveat; a file that differs gets one, and `list_commits` with the file's
 path and the newer tag names the responsible commits in a single call — far cheaper than fetching
-and diffing two large files. Say in the entry which files carry the caveat and which do not.
+and diffing two large files.  Say in the entry which files carry the caveat and which do not.
+
+**Lesson 23 (2026-12-10) added the fifth, and it supersedes the second half of the fourth: for a
+file that DOES differ across the tags, fetch it at the older tag and diff it.** The call will
+refuse to return a 300 KB file inline and will save it to a local path instead — that is the fast
+path, not a failure. Take element 0, strip the prefix, **hash it against the tag listing's blob
+SHA**, and `diff -u` against the local tree. Three files cost three calls and produced a hunk list,
+which is strictly better than a commit-by-commit argument: it is exhaustive, it needs no reasoning
+about backpatch order, and the line map falls out of the `@@` headers mechanically. Lesson 21's
+`list_commits` method is still the right tool for learning *why* a file changed; this one is the
+right tool for learning *where*.
 
 ## What this file is not
 
