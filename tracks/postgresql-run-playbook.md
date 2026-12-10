@@ -31,7 +31,26 @@ must be flagged. Lesson 21 did this for nine files: eight equal, `xlogreader.c` 
 `mcp__github__list_commits` with `path=<the file>` and `sha=REL_16_16` named the two backpatched
 commits responsible in one cheap call. **Use `list_commits` on a path rather than trying to diff two
 large files** — it is the cheapest way to learn WHAT changed between tags.
-**AND NOW THE SECOND HALF OF THAT METHOD, ADDED 2026-12-09: `list_commits` on the SAME path at the
+**SUPERSEDED 2026-12-10 — READ THIS FIRST, THEN THE OLDER METHOD BELOW AS A FALLBACK.** The
+cheapest and most exact way to compare a large file across two refs is to **fetch it at the OLDER
+ref and diff it locally**. `get_file_contents` on anything over ~55 KB refuses to return inline and
+**saves the raw JSON to a local path that the error message names** — that is not a failure, it is
+the fast path. Then: `json.load`, take **element 0 only**, strip the leading
+`[Resource from github at ...] ` prefix with one regex, `.encode()`, **hash it as
+`sha1(b'blob %d\0' % len + bytes)` and compare against the blob SHA from the tag's directory
+listing**, write it out, and `diff -u` against the local tree. Lesson 23 did this for three files in
+three calls — `xact.c` recovered to exactly `91dbfcc0` / 183,191 bytes, `xlog.c` to `d9a2ce5e` /
+298,002, `procarray.c` to `c81c32d0` / 167,030 — and got a hunk list instead of an argument.
+**Build the line map from the diff rather than by hand**: walk the `@@ -o,ol +n,nl @@` headers,
+accumulate `(o+ol) - (n+nl)` for every hunk that ends before your line, and return `None` if the
+line is inside a changed hunk. Nine lines of Python, reusable, and **it falsified a rule this
+playbook was carrying**: lesson 22's "add exactly 1 to every `xlog.c` line" is true only in the WAL
+insertion region, because the offset ACCUMULATES across ten hunks (+1 from 16.16 line 634, +3 by
+`XLogFlush` at 2514, +8 by `issue_xlog_fsync` at 8273). **Never apply a single-number drift rule
+across a 300 KB file again.** The commit-reading method below is still useful when you want to know
+*why* a file changed, or when the older ref's file is small enough that a diff is overkill.
+
+**THE OLDER METHOD, ADDED 2026-12-09, now the fallback: `list_commits` on the SAME path at the
 OLDER tag, `perPage: 1`, `fields: ["sha"]`, tells you exactly where the older tag stops**, so the
 set of commits between the tags is pinned rather than guessed from release dates (`2a04624d` at
 REL_16_15 vs `889df21e` at REL_16_16 for xlog.c = exactly two commits). **Then
@@ -44,7 +63,7 @@ of `f0089b76`'s hunks (old lines 5410, 7426) sit below it. **Always run `detail:
 see the per-file +/- counts before asking for the full patch.**
 
 **THE postgresql-16 CLUSTER IS PRE-INSTALLED IN THIS CONTAINER AND IS THE BIGGEST TIME SAVER
-AVAILABLE.** Confirmed again 2026-12-09 (fourteenth run in a row), still the 16.15 build:
+AVAILABLE.** Confirmed again 2026-12-10 (fifteenth run in a row), still the 16.15 build:
 `pg_lsclusters` showed `16 main` present and **down**, `pg_ctlcluster 16 main start` (as ROOT)
 brought it up in under two seconds, `psql -V` reported exactly
 `16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)`. CHECK `pg_lsclusters` FIRST, ALWAYS. `apt-get source
@@ -70,6 +89,8 @@ directory is huge**: `src/include/access` is ~90 entries, so lesson 19 took that
 `name`+`sha` only and said so in the Sources table rather than inventing a URL. `src/include/storage`
 is 58 entries and takes `html_url` fine — but ask for it in the FIRST call, because a listing taken
 with `name`+`sha` only has to be re-requested to get the permalinks, which lesson 20 paid for.
+**Lesson 23 took `src/include/access` WITH `html_url` and it cost ~18 KB of context but removed the
+caveat entirely** — worth it when you will cite two headers from that directory.
 
 **FILES DEBIAN PATCHES — THE LIST IS NOW TWO AND YOU MUST CHECK, NOT ASSUME.** Always compare every
 file you intend to cite, including headers and GUC tables.
@@ -82,10 +103,10 @@ file you intend to cite, including headers and GUC tables.
   and say so — and better, confirm the default *values* from the running server with
   `select name, setting, source from pg_settings where name like '...'`, where `source = 'default'`
   is stronger evidence than the C anyway.
-As of 2026-12-09 there are STILL **14 patches** in `debian/patches/series`, unchanged since
-2026-11-28, touching 23 files. **Lesson 22 re-checked and NONE of them touches `xloginsert.c`,
-`xlog.c`, `lwlock.c`, `xloginsert.h`, `xlogrecord.h` or `hashovfl.c`** — the one-liner that answers
-this in a second is
+As of 2026-12-10 there are STILL **14 patches** in `debian/patches/series`, unchanged since
+2026-11-28, touching 23 files. **Lesson 23 re-checked and NONE of them touches `xlog.c`, `xact.c`,
+`syncrep.c`, `walwriter.c`, `procarray.c`, `lwlock.c`, `xact.h` or `xlog.h`** — the one-liner that
+answers this in a second is
 `grep -h '^+++ ' debian/patches/*.patch | sed 's/^+++ [a-z]\///;s/\t.*//' | sort -u | grep -E '<your files>'`. Extract the series file list with `^\+\+\+ ` and strip ANY
 single-letter prefix — `^+++ b/` silently misses `pgstat-report-conflicts-immediately.patch`, which
 uses `i/` and `w/` prefixes. Note the extraction yields **24 path lines for 23 real files**: the
@@ -105,7 +126,11 @@ session transcript at
 `/root/.claude/projects/-home-claude/<session>.jsonl`. Walk the JSON for a `resource` whose `uri`
 contains the path and write `resource['text']` out verbatim — lesson 21 recovered the 16,205-byte
 playbook this way and it hashed to `c404ff20` exactly. This is the cheap path for the playbook
-itself, which is always inline and always needs editing.
+itself, which is always inline and always needs editing. **NEW 2026-12-10: an inline result that
+the harness decided was "too large" also gets written to a `tool-results/<id>.json` file whose path
+is printed in the preview** — that is the same recovery path with one fewer step, and lesson 23
+used it for `TRACK.md`, the playbook, `TRACK-ARCHIVE.md` and the root `README.md`, all four hashing
+to the repo blobs on the first try.
 
 **THE BIG-FILE RECOVERY PATH — AND THE DOUBLING TRAP BIT AGAIN ON 2026-12-07.**
 `get_file_contents` on anything over ~55 KB overflows the token limit and saves the raw JSON
@@ -117,8 +142,25 @@ match, and had to redo it. **ALWAYS HASH AND COMPARE AGAINST THE BLOB SHA FROM T
 LISTING BEFORE EDITING.** `TRACK.md`, the root `README.md` and `TRACK-ARCHIVE.md` all need this
 path; on 2026-12-08 they came back as `44b2c014` / 46,781, `aa23e472` / 59,834 and `854df60f` /
 45,374, all exactly the repo blobs once element 0 was taken alone and the prefix stripped.
+**AND THE OTHER HALF OF THE LOOP, NAMED 2026-12-10: AFTER PUSHING A LARGE FILE, RE-LIST THE
+DIRECTORY AND COMPARE THE PUSHED BLOB SHA AGAINST YOUR LOCAL ONE.** Emitting 50 KB verbatim as a
+tool argument is the one step with no automatic check, and one listing call turns a silent
+transcription error into a detectable one. Lesson 23 pushed `TRACK.md` at `5887b755` / 47,514 and
+the repo listing returned exactly that.
 
-**Entry size: LESSON 22 CAME IN AT 52.9 KB AND A 12.4 KB DIGEST — THE DIGEST RULE FINALLY WORKED,
+**Entry size: LESSON 23 CAME IN AT 37.4 KB AND A 9.9 KB DIGEST — BOTH ARE TRACK RECORDS, AND
+NOTHING NEW WAS INVENTED TO GET THERE.** 37.4 KB against 52.9 (22), 48 (21), 62 (20); 9.9 KB
+against 12.4 (22), 14.5 (21), 15 (20). The levers were all already written down here and lesson 23
+simply applied every one of them at once, from the first draft rather than by trimming afterwards:
+four numbered sections, **five** experiments (not six), ONE clause per file in the Sources table,
+and topic-phrase theme bullets in the digest. Two additions worth keeping: **make the provenance
+section a TABLE, not prose** — ten files, four columns, ~1 KB where lesson 22 spent ~2.5 KB on the
+same material; and **for a 60+ story edition, group the digest into ~7 THEMES and write each theme
+as one dense paragraph of topic phrases**, never a per-story list. A 68-story edition fitted in
+9.9 KB that way. **The standing rule is unchanged and now has its best evidence.** The older
+evidence is kept below because it is why the rules exist.
+
+**Previously: LESSON 22 CAME IN AT 52.9 KB AND A 12.4 KB DIGEST — THE DIGEST RULE FINALLY WORKED,
 THE ENTRY DRIFTED BACK UP.** 52.9 KB against 48 (21), 62 (20), 60.5 (19): still the second-best
 figure of the track, and the drift is fully accounted for — **six experiments instead of five, plus
 a ~2.5 KB provenance section** (the version-pair table and the two-commit xlog.c audit), which
@@ -143,7 +185,7 @@ reason-code and flag tables. That is the whole reason the ONE-clause rule exists
 the first run to show it works. **The real constraint on a run is output**: every file
 pushed must be emitted in full as a tool argument, so edit large pre-existing files **in place on
 local disk with small scripted replacements** — the root `README.md` index is one row per line,
-**edit the row, do not rebuild the table.** Lessons 11-21 all did this and it works. Use
+**edit the row, do not rebuild the table.** Lessons 11-23 all did this and it works. Use
 `assert t.count(old)==1` on every replacement; it has caught a bad anchor more than once —
 **and note that a batch of replacements that asserts on its LAST one writes NOTHING, so the earlier
 edits in that batch are silently lost. Re-check the byte count after every batch** (lesson 21 lost
@@ -155,6 +197,11 @@ the whole batch down with it — never include a no-op in a batch; (b) **an anch
 mid-sentence will not match if the preceding word is on the previous line.** Anchor on a line START
 or `grep -n` the exact text and `cat -A` it first. **The standing fix: print `n0 -> len(t)` at the
 end of every batch and compare it against what the batch should have added.**
+**NEW 2026-12-10: SPLIT A LARGE REPLACEMENT'S SEAM CHECK FROM THE REPLACEMENT.** Lesson 23 replaced
+a 14-line block in the middle of the `source-pin` paragraph and the assert passed, but the sentence
+AFTER the replacement began "`list_commits` on that path gives..." and its antecedent had just been
+deleted. The assert cannot catch that. **After any replacement that removes a paragraph's opening,
+print the ~6 lines following the new text and read them.**
 
 **THERE IS A `WebFetch` TOOL HERE — DO NOT SPAWN SUB-AGENTS FOR FETCHING.** Confirmed again
 2026-12-08: `ToolSearch select:WebFetch,WebSearch` loaded it directly. **It paginates** (`characters
@@ -168,6 +215,18 @@ hours old, and all four were usable — a stored copy is a problem for *existenc
 **Confirmed again 2026-12-09: `https://tdd.cat/2026-12-07/` came back as a stored copy from
 2026-12-08 07:51 UTC and was completely usable, because a dated edition's content is fixed.** Say so
 in the digest in one clause and move on; do not re-fetch and do not treat it as a failure.
+**CONFIRMED A THIRD TIME 2026-12-10** (the 12-08 edition, stored copy from 2026-12-09 08:03 UTC) —
+stop treating this as news. **NEW 2026-12-10: AN EDITION OVER ~60 STORIES NEEDS TWO FETCHES.** The
+68-story 12-08 edition is 113,049 characters; the first fetch covers 0-100,000 and stops mid-way
+through story 60, and the trailing note gives you the exact `offset: 100000` for the second call.
+**The two calls are to the SAME host, so put them in different turns** (one page per host per
+turn). A digest that silently covers only the first 60 of 68 stories looks complete, so check the
+story count the page itself claims against what you actually listed.
+**AND THE HONESTY RULE THAT ALMOST BROKE ON 2026-12-10: DO NOT WRITE "the next edition had not
+published" UNLESS YOU PROBED IT.** Lesson 23's digest draft said exactly that about 12-09 on the
+strength of `TRACK.md`'s ledger; one probe showed it had published, with 54 stories. The draft was
+corrected before the push, but the near-miss is the lesson: **a claim about what exists needs a
+fetch this run, the same way a Sources link does.**
 
 **A thin page is as dead an end as a JS-only one — pick a different deep-dive item.** Six failure
 modes on record: a client-rendered page (11-28), a paywalled DOI (same), a content-free product
@@ -183,25 +242,32 @@ the day's lesson, close with that pairing**: 12-07 paired a sound-but-incomplete
 with a conservative design-time model; 12-08 paired a lesson on the full-page image with a post
 whose whole correctness argument depends on it, which is the strongest pairing the log has had.
 **The best such pairing is one where the lesson explains WHY the post's trick works**, not one
-where the two merely share a topic.
+where the two merely share a topic. **2026-12-10 found a second shape that is just as good and
+easier to spot: a post that NAMES a lever but never quantifies it.** Karavel says "one disk sync per
+batch" and never measures what a per-write sync costs; the lesson had the number. **Scan the
+candidate for the sentence it declines to put a figure on.**
 
 **Mermaid.** Render every diagram with `mmdc` before pushing, then inspect the SVG: grep for a
 literal backslash-n (must be zero) and read the node labels back out. **Label extraction needs
 inner-tag stripping** — `class="nodeLabel"[^>]*>(.*?)</(?:span|p)>` with `re.S`, then replace inner
-tags with `|` and `html.unescape`. All FOUR of 2026-12-09's diagrams passed first time
-(three in the lesson, one in the digest), as did all three of 2026-12-08's, 2026-12-07's and
+tags with `|` and `html.unescape`. All FOUR of 2026-12-10's diagrams passed first time, as did all
+four of 2026-12-09's and all three of 2026-12-08's, 2026-12-07's and
 2026-12-06's — the rules below are stable now, so treat a failure as a new rule to add here. **NOTE: a successful `mmdc` run followed by `grep -c`
 returning 0 exits NONZERO and looks like a failure — check the SVG exists and is >5 KB before
-believing an error.**
+believing an error.** **And render the blocks EXTRACTED FROM THE FINISHED MARKDOWN, not just the
+`.mmd` files you drafted** — a regex for ```` ```mermaid\n(.*?)``` ```` over the final document
+proves what will actually be published; lesson 23 did this as the last check before pushing.
 Rules: quote every node label containing parentheses, commas, `->`, `|`, `|=` or angle brackets;
 **never numeric HTML entities such as `&#40;`** (they render as literal `&(`); named entities
-`&lt;` `&gt;` `&amp;` `&mdash;` `&rarr;` `&minus;` `&times;` `&middot;` all work; never escape a
+`&lt;` `&gt;` `&amp;` `&mdash;` `&rarr;` `&minus;` `&times;` `&middot;` `&le;` `&ge;` all work;
+never escape a
 quote inside a label, drop the inner quotes; a semicolon in a `sequenceDiagram` message is a
 statement separator, use a comma; `<br/>` works in edge and node labels; `direction TB` inside a
 `subgraph` works. **A node belongs to whichever subgraph it FIRST APPEARS in, so declare every
 subgraph and its nodes before writing any inter-subgraph edge** — a forward reference in an edge
 silently hoists the node out of its subgraph. A `{"..."}` decision node and a `-- "label" -->` edge
-both work inside a subgraph (verified 12-07). **Reading the labels back is not a formality: on
+both work inside a subgraph (verified 12-07). A `(["..."])` stadium node, a `[("...")]` cylinder and
+a `{{"..."}}` hexagon all work (verified 12-10). **Reading the labels back is not a formality: on
 12-08 it caught a factual error in a label** (a node claiming `RmgrIdIsValid` accepts any `uint8`,
 when it rejects 22..127), which `mmdc` renders perfectly happily.
 
@@ -300,7 +366,10 @@ Twelve sessions each inserting 40,000 rows all finished inside ~1 s on 2 vCPU, s
 `pg_stat_activity` sample landed after they were gone; 250,000 rows each made the same experiment
 trivially samplable (12 × 250,000 = 3,000,014 WAL records, 420 MB, ~4 s). **Compute the expected
 runtime before you write the sampler**: at ~1.5 µs per single-row WAL insert, a session needs
-~10^5 rows per second of wall clock you want to observe.
+~10^5 rows per second of wall clock you want to observe. **2026-12-10 corollary: when you only need
+AGGREGATE counters rather than samples, a short run is fine** — lesson 23's whole group-commit curve
+is 20,000 commits per session at ~1.2-5.3 s per point, read from `pg_stat_wal` deltas with no
+sampler at all.
 **(26) NEW 2026-12-09: `pg_backend_memory_contexts` IS AN EXACT INSTRUMENT FOR PER-BACKEND
 STRUCTURES, AND IT NEEDS NO FLUSH.** `select name, total_bytes, used_bytes, free_bytes from
 pg_backend_memory_contexts where name = '<context name>'` reads the live context, in the same
@@ -317,3 +386,20 @@ fails with `function round(double precision, integer) does not exist`. Declare t
 parentheses** — `ctid::text::point[0]` parses as a cast to `point[]` and fails with
 `No operator matches the given name and argument types` while the surrounding `-c` statements keep
 running, so the experiment silently measures nothing.
+**(28) NEW 2026-12-10: psql's `:var` SUBSTITUTION DOES NOT HAPPEN INSIDE A DOLLAR-QUOTED BLOCK.**
+`psql -v sid=3 -f w.sql` where `w.sql` contains `do $$ ... insert into t values(i, :sid); ... $$;`
+leaves the literal `:sid` in the function body, psql reports a syntax error, and **if the harness
+redirects stderr to /dev/null the session exits instantly and the experiment reports plausible
+nonsense** — lesson 23's first E2 attempt showed 4,000 commits in 0.024 s with `wal_records = 0`.
+Two fixes, both cheap: **generate one file per session with `printf` and the value baked in** (which
+is what trap (1b) already prescribes for the holder scripts), and **always redirect each background
+session to its OWN log file and `grep ERROR` it before trusting the numbers.** A zero in a `pg_stat_*`
+delta next to a sub-second wall time is the signature.
+**(29) NEW 2026-12-10: `pg_stat_wal.wal_sync` IS CLUSTER-WIDE AND ATTRIBUTES THE SYNC TO WHOEVER
+ISSUED IT, BUT `wal_sync_time` ONLY ACCUMULATES FOR BACKENDS WITH `track_wal_io_timing = on`.**
+That GUC is PGC_SUSET, so `set track_wal_io_timing = on` covers your own session but NOT the
+walwriter, which means an asynchronous-commit run shows a nonzero `wal_sync` delta with
+`wal_sync_time` of exactly 0 — the syncs were the walwriter's. That is informative, not a bug, but
+say which it is in the entry. Also: `wal_sync` is the ONLY instrument for group commit, and it
+cannot separate "I issued this fsync" from "someone else's covered me"; the ratio you actually want
+is `commits / delta(wal_sync)`, computed by the harness. (This is missing counter #15.)
