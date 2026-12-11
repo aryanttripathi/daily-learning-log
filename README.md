@@ -31,7 +31,7 @@ Every lesson is written to be *runnable*: it carries a hands-on exercise you can
 
 ## Current Track
 
-**PostgreSQL Internals**: **Lesson 24 of 35** next · mode `lesson` · 23 shipped · [syllabus and
+**PostgreSQL Internals**: **Lesson 25 of 35** next · mode `lesson` · 24 shipped · [syllabus and
 progress &rarr;](TRACK.md) · [run playbook &rarr;](tracks/postgresql-run-playbook.md)
 
 The track was paused on 2026-10-30 after lesson 10 so that JanusGraph could be the active subject.
@@ -45,7 +45,10 @@ path on 2026-12-09 — the construction working area, the full-page-image decisi
 insertion locks — and lesson 23 took commit on 2026-12-10: the two gates in
 `RecordTransactionCommit`, `XLogFlush`'s `LWLockAcquireOrWait` queue, `commit_delay` and the
 `MinimumActiveBackends` gate that can silently disable it, and the measured durability window of an
-asynchronous commit. Lesson 24 takes checkpoints and the REDO pointer.**
+asynchronous commit. Lesson 24 took checkpoints on 2026-12-11 — the three triggers and the skip that
+makes an idle cluster free, the REDO pointer chosen under all eight insertion locks, `BufferSync`'s
+two passes and the completion-target controller, and the full-page-image cliff. Lesson 25 takes crash
+recovery: the redo loop and the per-page LSN comparison.**
 
 The source is **pinned in `TRACK.md`'s front matter**. Lessons 07-20 read Ubuntu source package
 `postgresql-16` 16.15-0ubuntu0.24.04.1, which was also the build the container's cluster runs.
@@ -290,6 +293,26 @@ asynchronous commit was measured directly rather than quoted: **104 bytes of com
 WAL, visible for roughly 50 ms**, closed early by the latch `XLogSetAsyncXactLSN` sets rather than at
 the documented three-`wal_writer_delay` bound.
 
+**Lesson 24, checkpoints (2026-12-11), is the other half of lesson 23's bargain**: durable WAL is a
+durable set of instructions, not a durable database, and a checkpoint is the claim that everything
+before one chosen LSN is already in the data files. Its single most useful result is that
+`checkpoint_completion_target` is a literal controlling equation rather than a hint — the same
+~11,350 dirty buffers took **`write = 54.001 s`** under a timed checkpoint at `0.9 × 60 s`, draining
+a flat 211 buffers per second, and **`write = 0.028 s`** under a manual `CHECKPOINT`, which passes
+`CHECKPOINT_IMMEDIATE` and so never consults the controller at all: identical work, **1,929× more
+concentrated**. Three more findings are worth knowing before touching any checkpoint setting. **The
+REDO pointer is never where the checkpoint record is** — the gap is other backends' work, measured at
+56 bytes on an idle cluster and 25,395,776 bytes across 95,915 records under three writers, and it is
+exactly what crash recovery must replay. **A checkpoint resets the full-page-image clock, and the
+first touch of a page afterwards costs 31.8×** (4,193 bytes against 132), which `wal_compression`
+reduces to roughly 5× — and on these half-empty pages `pglz` beat `lz4` by 8.3%, the opposite of the
+usual advice. And **an idle cluster costs nothing because of a single flag bit**: `timed_checkpoints`
+went 6 → 7 while the stored checkpoint LSN did not move, after a 100-second window in which WAL grew
+by exactly one 50-byte `XLOG_MARK_UNIMPORTANT` record. Two things the entry is explicit about not
+showing: the sync phase, because fsync on this container costs 25–35 µs and every `sync=` figure is
+`0.001 s`; and the per-tablespace write-balancing heap, which a single-tablespace cluster never
+exercises.
+
 ## Paused Tracks
 
 **None.** The PostgreSQL track was the only paused subject and it has been active again since
@@ -298,7 +321,7 @@ the documented three-`wal_writer_delay` bound.
 The `tracks/` folder therefore holds no paused syllabus at the moment. What it does hold is
 [`tracks/postgresql-run-playbook.md`](tracks/postgresql-run-playbook.md) — the active track's
 operational knowledge: the pre-installed cluster, how source provenance is proved, how to recover a
-file too large for one tool call, and twenty-nine cumulative measurement traps — plus the JanusGraph
+file too large for one tool call, and thirty-four cumulative measurement traps — plus the JanusGraph
 track's two frozen PR-candidate registers. None of those are tracks.
 
 ### Previous track: JanusGraph Codebase — complete
@@ -480,3 +503,4 @@ Entries before 2026-09-16 predate the track model. They came from a five-slot to
 | 2026-12-08 | 21 | [The WAL record: `XLogRecord`, block references, and the resource manager table](2026/12/2026-12-08-postgres-wal-record/README.md) | PostgreSQL | [digest (2026-12-06 edition)](2026/12/2026-12-08-postgres-wal-record/daily-diff.md) |
 | 2026-12-09 | 22 | [`XLogInsert`: the construction working area, the full-page-image decision, and the eight insertion locks](2026/12/2026-12-09-postgres-xloginsert/README.md) | PostgreSQL | [digest (2026-12-07 edition)](2026/12/2026-12-09-postgres-xloginsert/daily-diff.md) |
 | 2026-12-10 | 23 | [Commit: `XLogFlush`, `synchronous_commit` levels, and group commit](2026/12/2026-12-10-postgres-commit-xlogflush-group-commit/README.md) | PostgreSQL | [digest (2026-12-08 edition)](2026/12/2026-12-10-postgres-commit-xlogflush-group-commit/daily-diff.md) |
+| 2026-12-11 | 24 | [Checkpoints: the checkpointer's spread writes and the REDO pointer](2026/12/2026-12-11-postgres-checkpoints-redo-spread-writes/README.md) | PostgreSQL | [digest (2026-12-09 + 2026-12-10 editions)](2026/12/2026-12-11-postgres-checkpoints-redo-spread-writes/daily-diff.md) |
