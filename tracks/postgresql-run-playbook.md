@@ -63,7 +63,9 @@ of `f0089b76`'s hunks (old lines 5410, 7426) sit below it. **Always run `detail:
 see the per-file +/- counts before asking for the full patch.**
 
 **THE postgresql-16 CLUSTER IS PRE-INSTALLED IN THIS CONTAINER AND IS THE BIGGEST TIME SAVER
-AVAILABLE.** Confirmed again 2026-12-10 (fifteenth run in a row), still the 16.15 build:
+AVAILABLE.** Confirmed again 2026-12-11 (sixteenth run in a row), still the 16.15 build; the host is
+**2 vCPU / 8 GB**, `shared_buffers = 16384` buffers (128 MB), and `apt-get source` fetched 33.8 MB in
+1 s. Confirmed again 2026-12-10, still the 16.15 build:
 `pg_lsclusters` showed `16 main` present and **down**, `pg_ctlcluster 16 main start` (as ROOT)
 brought it up in under two seconds, `psql -V` reported exactly
 `16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)`. CHECK `pg_lsclusters` FIRST, ALWAYS. `apt-get source
@@ -147,6 +149,18 @@ DIRECTORY AND COMPARE THE PUSHED BLOB SHA AGAINST YOUR LOCAL ONE.** Emitting 50 
 tool argument is the one step with no automatic check, and one listing call turns a silent
 transcription error into a detectable one. Lesson 23 pushed `TRACK.md` at `5887b755` / 47,514 and
 the repo listing returned exactly that.
+
+**NEW 2026-12-11 — THE STRONGEST SIZE LEVER FOUND SO FAR, AND IT IS MECHANICAL: DO NOT PUT
+PERMALINKS INLINE.** Cite bare `checkpointer.c L699-L754` in the body, put one permalink per file in
+the Sources table, and say so in one line under Provenance. A permalink at the pinned commit is ~110
+characters; lesson 24 had 31 of them inline and stripping them saved **4.1 KB** and read better.
+**Do it from the first draft** — lesson 24 wrote them in and took them out, and still landed at
+49.8 KB against lesson 23's 37.4, because the other 8 KB of overrun was genuine content (five
+experiments, THREE diagrams, eight cited files, a 10-hunk provenance diff) and could only have been
+cut by dropping a result. **Decide the diagram count and the experiment count BEFORE drafting:
+three diagrams and five experiments is a ~45 KB entry no matter how tight the prose is.** Also new:
+a two-edition digest is cheaper per edition than a one-edition digest (13.2 KB for 12-09 + 12-10 =
+~6.6 KB each, against the 9.9 KB single-edition record), because the framing paragraph amortises.
 
 **Entry size: LESSON 23 CAME IN AT 37.4 KB AND A 9.9 KB DIGEST — BOTH ARE TRACK RECORDS, AND
 NOTHING NEW WAS INVENTED TO GET THERE.** 37.4 KB against 52.9 (22), 48 (21), 62 (20); 9.9 KB
@@ -403,3 +417,46 @@ walwriter, which means an asynchronous-commit run shows a nonzero `wal_sync` del
 say which it is in the entry. Also: `wal_sync` is the ONLY instrument for group commit, and it
 cannot separate "I issued this fsync" from "someone else's covered me"; the ratio you actually want
 is `commits / delta(wal_sync)`, computed by the harness. (This is missing counter #15.)
+
+**(30) NEW 2026-12-11: `pg_stat_checkpointer` DOES NOT EXIST BEFORE PostgreSQL 17.** It was split out
+of `pg_stat_bgwriter` in 17, so on this 16.15 cluster `select buffers_written from
+pg_stat_checkpointer` fails with `relation "pg_stat_checkpointer" does not exist`. In 16 the columns
+are `pg_stat_bgwriter.{checkpoints_timed, checkpoints_req, checkpoint_write_time,
+checkpoint_sync_time, buffers_checkpoint, buffers_clean, buffers_backend}`. The cost of this one was
+a whole 24-sample, two-minute sampler loop that printed nothing but 24 identical errors — **put the
+sampler's query through `psql -c` ONCE before wrapping it in a loop.**
+
+**(31) NEW 2026-12-11: A `ctid` TARGET SET IS SINGLE-USE — AFTER ONE ROUND OF HOT UPDATES IT MATCHES
+NOTHING.** Trap (20)'s `where ctid in (select ('('||b||',1)')::tid from generate_series(0,k-1) b)` is
+exact the first time and silently matches **zero rows** the second time, because the HOT update put
+the new tuple at a new line pointer on the same page. The signature is a round that reports a
+plausible-looking ~176-byte LSN advance and then `pg_get_wal_records_info` failing with
+`could not find a valid record after <lsn>`. **For a repeatable per-page target set, target by `id`
+instead**: with N rows over P pages the rows are laid down in id order, so `where id % (N/P) = 1 and
+id <= k*(N/P)` hits exactly k distinct pages, and **HOT guarantees the row never leaves its page**,
+so the same predicate works for every round. Verify once with
+`count(distinct (ctid::text::point)[0])`.
+
+**(32) NEW 2026-12-11: A `SET` IN ITS OWN `-c` IS LOST — this is trap (21) biting from the other
+side.** Repeated `-c` flags are separate transactions, which is what trap (21) *wants* for
+`ALTER SYSTEM`; it is exactly wrong for a session GUC. `psql -c "set wal_compression=pglz" -c
+"update ..."` runs the update with compression **off** and reports nothing. Put the `SET` and the DML
+in **one** `-c`, semicolon-separated: `psql -c "set wal_compression=pglz; update ..."`. The
+signature is a compression experiment whose `fpi_length` is identical across codecs.
+
+**(33) NEW 2026-12-11: `group by 1` FAILS WHEN THE SELECT-LIST EXPRESSION CONTAINS AGGREGATES.**
+Building a display string like `'x '||resource_manager||' n='||count(*)` and then writing `group by 1`
+gives `ERROR: aggregate functions are not allowed in GROUP BY`, because position 1 *is* that
+expression. Aggregate and group in a subquery, concatenate in the outer one:
+`select 'x '||rm||' n='||n from (select resource_manager rm, count(*) n from ... group by 1) s`.
+
+**(34) NEW 2026-12-11: THE CHECKPOINT LOG LINE IS AN INSTRUMENT, AND IT IS FREE — `log_checkpoints`
+IS ON BY DEFAULT IN PG 16.** `checkpoint complete:` carries `wrote N buffers (P%)`, `write=/sync=/
+total=`, `sync files=/longest=/average=`, and **`distance=` / `estimate=`, which are exactly
+`PrevCheckPointDistance` and `CheckPointDistanceEstimate` in kB** — so the 0.90/0.10 decay in
+`UpdateCheckPointDistanceEstimate` is verifiable from two consecutive lines with no instrumentation
+at all. `checkpoint starting:` names the cause (`time` / `wal` / `immediate force wait`), which is
+the only way to tell a `CAUSE_TIME` checkpoint from a `CAUSE_XLOG` one. Mark the log with
+`wc -l` before an experiment and `tail -n +$((MARK+1))` after; grepping the whole file picks up every
+previous run. Caveat: the printed values are `(int)(bytes / 1024.0)`, so a kB-arithmetic prediction
+can differ from the printed one by one.
