@@ -111,8 +111,21 @@ rather than exceptional.
 | **PG 19** | **PostgreSQL Internals** | commit `171483125386ec752df00f99f6d1c5d2f36e16c2` (2026-12-08, the last commit before the twenty-fifth trim) | `44b2c014e8c58986437c1798c46b70c1b1f26d81` |
 | **PG 20** | **PostgreSQL Internals** | commit `21d659e11bee4a2c18e9c9ad6346120e59ff795d` (2026-12-08, the lesson 21 commit — the last commit before the twenty-sixth trim) | `3e9ac0f5353121de0db831a7f3b738549e6c66aa` |
 | **PG 21** | **PostgreSQL Internals** | commit `d1db47d4cdaf74b333b058f14003e85fbbb6fa21` (2026-12-10, the last commit before the twenty-seventh trim) | `8bc26ca1061548a794372662b111165603b69bd7` |
+| **PG 22** | **PostgreSQL Internals** | commit `8f4bf4074976e0aec060886de1f864d6926314de` (2026-12-10, the lesson 23 commit — the last commit before the twenty-eighth trim) | `5887b755faa6fb8b50eac6ad8a302d15947155e1` |
 
 Notes on the rows:
+
+- The **PG 22** blob (47,514 bytes, 597 lines) holds lesson 22's "AS TAUGHT" note at lines 420-477 —
+  `XLogInsert`, the construction working area and the full-page-image decision. Open it for two
+  things lesson 24 leaned on without re-deriving. First, the **proof of `needs_data =
+  !needs_backup`**: two Hash/SQUEEZE_PAGE records at 17,050 and 143 bytes, both reconstructed to the
+  byte, with 8 bytes of `XLogRegisterBufData` present in one and silently dropped in the other.
+  Second, the **only direct observation of the assemble-and-retry**: a cross-session `CHECKPOINT`
+  turned the same INSERT from 61 bytes into 222, with *zero* bytes of WAL between the checkpoint
+  record's `end_lsn` and the insert's `start_lsn`, which is what makes it a proof rather than an
+  inference. Lesson 24 built the oracle for that retry (`wal_fpi` against distinct pages touched
+  since the checkpoint, verified exact at 2,000 of 2,000 and 0 of 2,000) but measured zero retries,
+  so this note is still the only place the event itself appears.
 
 - The **PG 21** blob (45,118 bytes, 577 lines) holds lesson 21's "AS TAUGHT" note at lines 398-464 —
   the WAL record format. Open it for the byte arithmetic, which is the point of that lesson: the
@@ -647,6 +660,19 @@ which is strictly better than a commit-by-commit argument: it is exhaustive, it 
 about backpatch order, and the line map falls out of the `@@` headers mechanically. Lesson 21's
 `list_commits` method is still the right tool for learning *why* a file changed; this one is the
 right tool for learning *where*.
+
+**Lesson 24 (2026-12-11) closed the fifth by running it to completion, and the result is that the
+fifth method should always be preferred over an offset rule.** Lesson 22 had inferred "add exactly 1
+to every `xlog.c` line" from a two-commit argument, and lesson 23 found that rule locally true and
+globally wrong. Lesson 24 recovered `xlog.c` at REL_16_15 (blob `d9a2ce5e`, 298,002 bytes, verified)
+and took the whole `@@` header list, which is **ten hunks** and yields offset *bands*, not an
+offset: **+0** below 16.16 line 628, then **+1**, **+2** from 2460, **+3** from 2494, **+4** from
+2871, **+6** from 5350, **−1 back to +5** from 5404, **+6** from 5833, **+7** from 7338, **+8** from
+8131. Note the non-monotonicity at 5404 — a hunk that *adds* a line reverses the drift, which no
+"add N" rule can express and which is exactly how lesson 22's rule went wrong. The whole of
+`CreateCheckPoint` and `CheckPointGuts` sits in the **+6** band. Seven spot-checks of the computed
+map against the recovered file landed on the expected line. **Build the band table once per file,
+print it in the entry, and spot-check it; never carry an offset forward from a previous lesson.**
 
 ## What this file is not
 
