@@ -112,8 +112,24 @@ rather than exceptional.
 | **PG 20** | **PostgreSQL Internals** | commit `21d659e11bee4a2c18e9c9ad6346120e59ff795d` (2026-12-08, the lesson 21 commit — the last commit before the twenty-sixth trim) | `3e9ac0f5353121de0db831a7f3b738549e6c66aa` |
 | **PG 21** | **PostgreSQL Internals** | commit `d1db47d4cdaf74b333b058f14003e85fbbb6fa21` (2026-12-10, the last commit before the twenty-seventh trim) | `8bc26ca1061548a794372662b111165603b69bd7` |
 | **PG 22** | **PostgreSQL Internals** | commit `8f4bf4074976e0aec060886de1f864d6926314de` (2026-12-10, the lesson 23 commit — the last commit before the twenty-eighth trim) | `5887b755faa6fb8b50eac6ad8a302d15947155e1` |
+| **PG 23** | **PostgreSQL Internals** | commit `feac2f3a19b452ba95d77b5440673c64a5aad42d` (2026-12-12, the last commit before the twenty-ninth trim — the lesson 25 run's write-probe cleanup, which left `TRACK.md` byte-for-byte as the lesson 24 commit wrote it) | `a9cf3f46a7ab4a418f7b19a00799969ed69ab160` |
 
 Notes on the rows:
+
+- The **PG 23** blob (52,082 bytes, 647 lines) holds lesson 23's "AS TAUGHT" note at lines 446-510 —
+  commit, `XLogFlush` and group commit. Open it for the two curves, which are the point of that
+  lesson and are not worth re-measuring: **3,000 commits costing 3,000 `fsync`s at `on`, `local` and
+  `remote_write` alike but 4 at `off`**, with `wal_records` and `wal_bytes` identical in all four
+  configurations, and the **group-commit curve from 1.00 syncs per commit at one session to 6.37 at
+  sixteen**, with the ceiling at 15.95 commits per flush — the session count, not the delay. Also
+  open it for the `commit_delay` gate that fails silently (1000 µs at `commit_siblings = 100`
+  measured identically to no delay at all, because `MinimumActiveBackends` can never pass) and for
+  the measured asynchronous window, 104 bytes unflushed for ~50 ms. **Its honest qualification still
+  governs every durability ratio this track reports, including lessons 24's and 25's:** fsync on this
+  container costs 25-35 µs, so it is not a real storage device and every such ratio is a lower bound.
+  This is also the blob the lesson 25 run archived **without the note having changed since lesson 24
+  wrote it** — the commit named in the row is that run's write-probe cleanup, which touched no
+  tracked file, so the bytes are the lesson 24 commit's.
 
 - The **PG 22** blob (47,514 bytes, 597 lines) holds lesson 22's "AS TAUGHT" note at lines 420-477 —
   `XLogInsert`, the construction working area and the full-page-image decision. Open it for two
@@ -564,6 +580,19 @@ let the oversized result persist to disk, strip the `[Resource from github at ..
 it against the tag's directory listing, and `diff -u`. Three calls replaced three arguments. The
 root `README.md` is now ~70 KB and still growing one index row a day; **it is the next thing that
 should be cut, and no trim has touched it yet.**
+
+**The twenty-eighth (2026-12-11, lesson 24) and twenty-ninth (2026-12-12, lesson 25) trims both grew
+the file, and the reason is the same both times and worth naming: the `source-pin` block is where a
+track's provenance debt accumulates.** The twenty-eighth rotated lesson 22 out and took `TRACK.md`
+47,514 → 52,082 bytes; the twenty-ninth rotated lesson 23 out and took it 52,082 → 56,653. In both
+cases the rotation freed ~60 lines, the new AS TAUGHT note cost 7 KB, and the pin absorbed a further
+1.5–3 KB of cross-tag line-mapping fact. The lesson 25 run did cut "Notes For The Next Run" from
+7.1 KB back to 6.1 KB, and it did collapse the sixteen-instance missing-counter roll-call to a single
+line pointing here — both things earlier trims had asked for — and the file still grew. **So the
+honest state of the policy is that rotation plus a 6 KB cap no longer holds a 56 KB file flat, and
+the next real lever is the AS TAUGHT note's "WHAT LESSON NN OWNS" paragraph**, which is now the
+largest single block in each note and is, by construction, an index into a permanent document that
+the entry itself already carries. Lesson 25's note says so about its own.
 
 ## Procedure for the next trim
 
