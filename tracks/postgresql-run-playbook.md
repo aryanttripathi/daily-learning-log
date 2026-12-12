@@ -154,8 +154,11 @@ the repo listing returned exactly that.
 PERMALINKS INLINE.** Cite bare `checkpointer.c L699-L754` in the body, put one permalink per file in
 the Sources table, and say so in one line under Provenance. A permalink at the pinned commit is ~110
 characters; lesson 24 had 31 of them inline and stripping them saved **4.1 KB** and read better.
-**Do it from the first draft** — lesson 24 wrote them in and took them out, and still landed at
-49.8 KB against lesson 23's 37.4, because the other 8 KB of overrun was genuine content (five
+**CONFIRMED 2026-12-12 AND IT IS THE STRONGEST SINGLE LEVER IN THIS FILE:** lesson 25 applied it
+from the first draft and came in at **38.9 KB with five experiments, three diagrams and SEVEN cited
+files** — 11 KB under lesson 24 for the same structure, and within 1.5 KB of lesson 23's 37.4 KB
+record which had six fewer citations. **Do it from the first draft** — lesson 24 wrote them in and
+took them out, and still landed at 49.8 KB against lesson 23's 37.4, because the other 8 KB of overrun was genuine content (five
 experiments, THREE diagrams, eight cited files, a 10-hunk provenance diff) and could only have been
 cut by dropping a result. **Decide the diagram count and the experiment count BEFORE drafting:
 three diagrams and five experiments is a ~45 KB entry no matter how tight the prose is.** Also new:
@@ -460,3 +463,58 @@ the only way to tell a `CAUSE_TIME` checkpoint from a `CAUSE_XLOG` one. Mark the
 `wc -l` before an experiment and `tail -n +$((MARK+1))` after; grepping the whole file picks up every
 previous run. Caveat: the printed values are `(int)(bytes / 1024.0)`, so a kB-arithmetic prediction
 can differ from the printed one by one.
+
+**(35) NEW 2026-12-12: `kill -9` LEAVES ZOMBIES THAT BLOCK THE RESTART, AND THE ERROR BLAMES A LIVE
+POSTMASTER.** After `pkill -9 -u postgres postgres` the children become `<defunct>` (nobody reaps
+them in this container), so their PIDs still "exist" and the postmaster refuses to start with
+`FATAL: lock file "/var/run/postgresql/.s.PGSQL.5432.lock" already exists` /
+`HINT: Is another postmaster (PID 573) using socket file ...`. **The fix before every restart:**
+`rm -f /var/run/postgresql/.s.PGSQL.5432.lock /var/run/postgresql/.s.PGSQL.5432
+/var/lib/postgresql/16/main/postmaster.pid`. `pg_ctlcluster` removes `postmaster.pid` itself
+("Removed stale pid file") but NOT the socket lock; a bare `pg_ctl` removes neither, which matters
+because `pg_ctl ... -W start` is the only way to start without waiting (needed to kill a recovery
+mid-flight). Cost of learning this: one wasted crash cycle.
+
+**(36) NEW 2026-12-12: THE END-OF-RECOVERY CHECKPOINT RECYCLES THE WAL YOU JUST REPLAYED — PIN IT
+BEFORE YOU CRASH.** `pg_get_wal_records_info` over the replayed range fails after recovery with
+`requested WAL segment pg_wal/0000000100000000000000NN has already been removed`, because
+`RequestCheckpoint(CHECKPOINT_END_OF_RECOVERY|...)` runs immediately and its `checkpoint complete`
+line says `6 recycled`. **`alter system set wal_keep_size='4GB'` + `pg_reload_conf()` (it is
+PGC_SIGHUP) before the crash keeps everything** — the same line then reports `0 recycled` — and
+`alter system reset wal_keep_size` afterwards. The alternative, capturing the whole inventory before
+the `kill -9`, costs a long `pg_walinspect` scan inside the measured window and leaves a gap between
+the capture and the kill; pinning is strictly better. **Corollary: `pg_stat_wal` is RESET by crash
+recovery**, so a before/after delta across a crash is really "after the crash to now".
+
+**(37) NEW 2026-12-12: THE CROSS-TAG BAND OFFSET IS AN ASSIGNMENT, NOT AN ACCUMULATION.** The offset
+for lines past hunk *k* is `(o_k + ol_k) - (n_k + nl_k)` **assigned**, because `o_k - n_k` is already
+the cumulative offset before that hunk. Writing `off += (o+ol)-(n+nl)` double-counts it and the error
+grows with every hunk: it produced -13 for `xlogrecovery.c` past L2137 where the truth is -7, and
+three of eight spot checks failed. **This is why the playbook says to spot-check the mapped lines
+against the recovered file — do all of them, not the first two**, since the first hunk is correct
+under either formula. Lesson 24's xlog.c table was built as absolute per-band values and is unaffected.
+
+**(38) NEW 2026-12-12: TO EVICT A DIRTY BUFFER WITHOUT A CHECKPOINT, PREWARM A RELATION LARGER THAN
+`shared_buffers` FOUR TIMES — AND EXPECT THE BGWRITER, NOT A BACKEND, TO DO THE WRITING.** One pass
+of `pg_prewarm('big','buffer')` over a 16,471-page table with `shared_buffers = 16384` evicted
+**nothing**: the target pages had `usagecount = 5` and the prewarm's own freshly-read pages
+(usagecount 1) were the cheaper victims. `pg_buffercache` shows the countdown — 5, 3, 1, gone on the
+fourth pass. **And `buffers_backend` did not move at all** (34,273 throughout) while `buffers_clean`
+rose by 574: the bgwriter cleaned every dirty victim before the sweep reached it. So
+`pg_buffercache` (`relfilenode`, `relblocknumber`, `isdirty`, `usagecount`) is the instrument for
+"is this page on disk yet", and `pg_stat_bgwriter` tells you who put it there.
+
+**(39) NEW 2026-12-12: AN IDLE CLUSTER NEVER CLEANS A DIRTY PAGE.** 400 dirty buffers, 20 seconds of
+complete idleness, `buffers_clean` delta = **0**. `BgBufferSync` is driven by the clock sweep's
+recent *allocation* rate; with no allocations there is no work and a dirty page sits in memory
+indefinitely. Any experiment that needs a page on disk must either CHECKPOINT (which moves the redo
+point and is usually fatal to the experiment) or create real buffer pressure per trap (38). **Do not
+"wait for the bgwriter".**
+
+**(40) NEW 2026-12-12: THE LOG TIMESTAMPS ARE A MILLISECOND STOPWATCH; THE `system usage` FIELD IS
+NOT.** `redo done at ... system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s` prints
+0.00 for anything under 10 ms, which is most small recoveries. The gap between the `redo starts at`
+and `redo done at` **log line timestamps** is millisecond-resolution and free: 15 ms vs 116 ms for
+the two arms of lesson 25's `wal_consistency_checking` experiment, where both `elapsed:` fields were
+useless. Use the timestamps for the duration and the `user:`/`system:` split only for the CPU
+breakdown (0.32 + 0.04 inside 0.40 s elapsed = CPU-bound, which IS worth quoting).
