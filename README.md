@@ -31,7 +31,7 @@ Every lesson is written to be *runnable*: it carries a hands-on exercise you can
 
 ## Current Track
 
-**PostgreSQL Internals**: **Lesson 25 of 35** next · mode `lesson` · 24 shipped · [syllabus and
+**PostgreSQL Internals**: **Lesson 26 of 35** next · mode `lesson` · 25 shipped · [syllabus and
 progress &rarr;](TRACK.md) · [run playbook &rarr;](tracks/postgresql-run-playbook.md)
 
 The track was paused on 2026-10-30 after lesson 10 so that JanusGraph could be the active subject.
@@ -47,8 +47,13 @@ insertion locks — and lesson 23 took commit on 2026-12-10: the two gates in
 `MinimumActiveBackends` gate that can silently disable it, and the measured durability window of an
 asynchronous commit. Lesson 24 took checkpoints on 2026-12-11 — the three triggers and the skip that
 makes an idle cluster free, the REDO pointer chosen under all eight insertion locks, `BufferSync`'s
-two passes and the completion-target controller, and the full-page-image cliff. Lesson 25 takes crash
-recovery: the redo loop and the per-page LSN comparison.**
+two passes and the completion-target controller, and the full-page-image cliff. Lesson 25 took crash
+recovery on 2026-12-12 — the single `pg_control` field that decides recovery happens at all, the
+eight-step apply loop, the `lsn <= PageGetLSN(page)` comparison that decides per block reference
+whether redo restores a page wholesale, patches it, or skips it entirely, and what it costs to make
+that comparison check itself. Lesson 26 takes streaming replication: walsender, walreceiver and
+physical replication slots — and it finally builds the second cluster three lessons have deferred
+to it.**
 
 The source is **pinned in `TRACK.md`'s front matter**. Lessons 07-20 read Ubuntu source package
 `postgresql-16` 16.15-0ubuntu0.24.04.1, which was also the build the container's cluster runs.
@@ -95,13 +100,19 @@ forced**: when the tree and the binary are different releases, compare each file
 tags from one listing each, and for a file that differs, `list_commits` on its path between the tags
 names the responsible commits in one call — far cheaper than diffing two large files.
 
-**Next: lesson 24 — Checkpoints: the checkpointer's spread writes and the REDO pointer.**
-It inherits four items that turn out to be one subject, all of them meeting at `Insert->RedoRecPtr`:
-lesson 22's uncounted assemble-and-retry, `lastImportantAt` and `XLOG_MARK_UNIMPORTANT` whose only
-consumer is `CreateCheckPoint`'s skip, the full-page-image cost curve that lessons 21 and 22 both
-deferred, and — new from lesson 23 — `XLogWrite`'s `finishing_seg` branch, which calls
-`XLogCheckpointNeeded` and `RequestCheckpoint(CHECKPOINT_CAUSE_XLOG)` and is the only place in the
-flush path that can start a checkpoint.
+**Lesson 25 corrected the line-mapping arithmetic itself**, which had been carried in this section
+since lesson 23: the per-band offset is the absolute value `(old_start + old_len) - (new_start +
+new_len)` for the last hunk that ends before the line, **assigned and not accumulated**. Accumulating
+it double-counts each hunk's start offset, and it produced −13 for `xlogrecovery.c` where the truth is
+−7, which three of eight line-for-line spot checks caught. Lesson 24's `xlog.c` table was already a
+list of absolute per-band values and is unaffected.
+
+**Next: lesson 26 — Streaming replication: walsender, walreceiver, and physical replication slots.**
+It is the first lesson that cannot be done on one cluster, and three lessons have now deferred work
+to it: lesson 23's `remote_write` / `on` / `remote_apply` levels and the whole of
+`SyncRepWaitForLSN`'s wait queue, lesson 24's hot-standby freeze path, and lesson 25's
+`minRecoveryPoint` — the field crash recovery leaves at `0/0` on every record, which makes
+`CheckRecoveryConsistency` a no-op in a crash and the entire safety mechanism on a standby.
 
 **Part V opened on 2026-12-08** with the on-disk record format.
 **Part IV closed on 2026-12-07**, in one lesson, as the syllabus intended.
@@ -313,6 +324,30 @@ showing: the sync phase, because fsync on this container costs 25–35 µs and e
 `0.001 s`; and the per-tablespace write-balancing heap, which a single-tablespace cluster never
 exercises.
 
+**Lesson 25, crash recovery (2026-12-12), is what lesson 24's REDO pointer was for.** Recovery is not
+triggered by finding WAL: it is triggered by one enum, `ControlFile->state != DB_SHUTDOWNED`, and it
+starts at `checkPointCopy.redo` rather than at the checkpoint record, backing up to re-read the record
+sitting there. From then on it is a flat single-threaded loop — one startup process, eight fixed steps
+per record — and the whole of it was measured closing to the byte: **986,485 records and 94,758,576
+bytes replayed in 0.40 s**, which is 94,059,507 bytes of records plus 421,357 bytes of MAXALIGN
+padding plus 277,712 bytes of page headers, **residual zero**, at 2.5M records/s with 0.38 s of CPU
+inside 0.40 s of elapsed time. The mechanism that makes that loop safe to re-run is one comparison,
+`lsn <= PageGetLSN(page)` with `lsn` being the LSN *after* the record, and the lesson's central
+measurement is a designed experiment that forced all three outcomes at once: of **1,400 block
+references, 400 were restored wholesale from a full-page image, 600 were skipped as already present
+and 400 were applied** — and **400 of those 600 skips were decided by equality, not by strict
+less-than**, because the page on disk had last been written by exactly that record. The `=` in `<=`
+saved 29% of the block work in one small experiment. Three further results are worth knowing. **A
+full-page image with `BKPIMAGE_APPLY` unset is a consistency check rather than a repair** — the same
+bytes in the record, the opposite meaning in redo — and turning `wal_consistency_checking` on for
+everything cost **45.9× the WAL and 7.7× the redo time** for identical statements, 2.5 µs per masked
+8 KB comparison. **Crash recovery records no progress whatsoever**: `minRecoveryPoint` stays `0/0`, so
+killing a recovery 0.5 s in made the next one restart at the byte-identical LSN and replay all 3.4M
+records again. And **redo stops at the first record header it cannot validate, which is the real
+durability boundary** — zeroing the WAL tail past a commit destroyed 20,000 committed rows while the
+cluster logged `database system is ready to accept connections` and nothing else, and random garbage
+there never even reached the CRC, failing on the 64-bit `xl_prev` back-link first.
+
 ## Paused Tracks
 
 **None.** The PostgreSQL track was the only paused subject and it has been active again since
@@ -321,7 +356,7 @@ exercises.
 The `tracks/` folder therefore holds no paused syllabus at the moment. What it does hold is
 [`tracks/postgresql-run-playbook.md`](tracks/postgresql-run-playbook.md) — the active track's
 operational knowledge: the pre-installed cluster, how source provenance is proved, how to recover a
-file too large for one tool call, and thirty-four cumulative measurement traps — plus the JanusGraph
+file too large for one tool call, and forty cumulative measurement traps — plus the JanusGraph
 track's two frozen PR-candidate registers. None of those are tracks.
 
 ### Previous track: JanusGraph Codebase — complete
@@ -504,3 +539,4 @@ Entries before 2026-09-16 predate the track model. They came from a five-slot to
 | 2026-12-09 | 22 | [`XLogInsert`: the construction working area, the full-page-image decision, and the eight insertion locks](2026/12/2026-12-09-postgres-xloginsert/README.md) | PostgreSQL | [digest (2026-12-07 edition)](2026/12/2026-12-09-postgres-xloginsert/daily-diff.md) |
 | 2026-12-10 | 23 | [Commit: `XLogFlush`, `synchronous_commit` levels, and group commit](2026/12/2026-12-10-postgres-commit-xlogflush-group-commit/README.md) | PostgreSQL | [digest (2026-12-08 edition)](2026/12/2026-12-10-postgres-commit-xlogflush-group-commit/daily-diff.md) |
 | 2026-12-11 | 24 | [Checkpoints: the checkpointer's spread writes and the REDO pointer](2026/12/2026-12-11-postgres-checkpoints-redo-spread-writes/README.md) | PostgreSQL | [digest (2026-12-09 + 2026-12-10 editions)](2026/12/2026-12-11-postgres-checkpoints-redo-spread-writes/daily-diff.md) |
+| 2026-12-12 | 25 | [Crash recovery, the redo loop, and the per-page LSN comparison](2026/12/2026-12-12-postgres-crash-recovery-redo-loop-page-lsn/README.md) | PostgreSQL | [digest (2026-12-11 edition)](2026/12/2026-12-12-postgres-crash-recovery-redo-loop-page-lsn/daily-diff.md) |
