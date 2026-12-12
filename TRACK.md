@@ -6,13 +6,28 @@ started: 2026-10-19
 paused: 2026-10-30 (after lesson 10, to make JanusGraph the active track)
 resumed: 2026-11-27 (JanusGraph track completed; capstone 2026-11-27)
 lessons-total: 35
-lessons-done: 24
-resume-at: 25
+lessons-done: 25
+resume-at: 26
 paused-tracks: none
 run-playbook: tracks/postgresql-run-playbook.md (container, tooling and measurement traps; created
   2026-12-06 out of the "Notes For The Next Run" section, which had grown to 214 lines. READ IT
   BEFORE MEASURING AND UPDATE IT IN THE SAME PUSH WHEN YOU LEARN SOMETHING ABOUT THE ENVIRONMENT.)
-source-pin: **LESSON 24 (2026-12-11) FINISHED THE JOB: THE xlog.c LINE MAP IS NOW AN EXACT BAND
+source-pin: **LESSON 25 (2026-12-12) ADDED FOUR BYTE-EQUAL-AT-BOTH-TAGS FILES AND TWO NEW BAND
+  TABLES, AND CORRECTED THE BAND FORMULA ITSELF.** Byte-equal at BOTH tags, so their 16.16 line
+  numbers describe the running 16.15 binary exactly: **xlogutils.c `2352dcd6`** (the file the
+  per-page LSN comparison lives in), **xlogutils.h `d0545248`**, **generic_xlog.c `6e747bf1`**;
+  xloginsert.c `258cbd70` re-confirmed a third time. **DIFFER, with band tables built by diff and
+  spot-checked line-for-line:** xlogrecovery.c (16.16 `2bc615a6` / 16.15 `512abcc6`, 3 hunks, 16.15
+  = 16.16 **-6** from L328, **-7** from L2137, **-33** from L4482) and xlogreader.c (16.16
+  `452fdc06` / 16.15 `6db8dc00`, 12 hunks, 16.15 = 16.16 **-3** from L174, **-2** from L1613).
+  heapam.c ALSO differs (`52999bd0` / `b2516535`) and lesson 25 dropped it rather than diff a 342 KB
+  file; pruneheap.c `95c3128a`, visibilitymap.c `2e18cd88`, vacuumlazy.c `9fa88960`, clog.c
+  `4a431d58`, rmgr.c `7d67eda5` and transam/README `6de23787` are all equal at both tags if a later
+  lesson wants them. **THE FORMULA CORRECTION, which cost three failed spot checks: the per-band
+  offset is `(o+ol)-(n+nl)` ASSIGNED, NOT ACCUMULATED.** `off += (o+ol)-(n+nl)` double-counts the
+  start offset and gave -13 where the truth is -7. Lesson 24's xlog.c table is unaffected because it
+  lists absolute per-band values, which is what that expression already is.
+  **LESSON 24 (2026-12-11) FINISHED THE JOB: THE xlog.c LINE MAP IS NOW AN EXACT BAND
   TABLE AND NO OFFSET RULE SHOULD EVER BE CARRIED FORWARD AGAIN.** Lesson 24 re-ran the recovery
   (blob `d9a2ce5e` / 298,002, verified) and took the complete `@@` header list rather than the
   first few: **ten hunks, and the drift is NOT monotonic.** 16.16 line -> add: **+0** below 628,
@@ -90,7 +105,7 @@ previous-track: JanusGraph, 28 lessons 2026-10-30 .. 2026-11-26, capstone 2026-1
 
 Sequential deep dive. One lesson per day, each building on the last.
 
-**STATUS: active. Lesson 24 shipped 2026-12-11 with checkpoints — the three triggers and the idle skip, the REDO pointer chosen under all eight insertion locks, BufferSync's two passes and the completion-target controller (write=54.001 s against a 54.000 s prediction), and the full-page-image cliff priced at 31.8x; the next run takes lesson 25, crash recovery and the per-page LSN comparison.**
+**STATUS: active. Lesson 25 shipped 2026-12-12 with crash recovery — the one enum that decides recovery happens, the eight-step apply loop, the `lsn <= PageGetLSN(page)` comparison split 400/600/400 across 1,400 block references (400 of the 600 skips decided by EQUALITY), `wal_consistency_checking` priced at 45.9x the WAL and 7.7x the redo time, and a zeroed WAL tail that silently destroyed 20,000 committed rows; 986,485 records / 94,758,576 bytes accounted to ZERO bytes. The next run takes lesson 26, streaming replication — and it finally needs the second cluster that lessons 23, 24 and 25 all deferred to it.**
 The syllabus was written on 2026-10-19, the day the SQLite track's capstone shipped. The track was
 paused on 2026-10-30 at Aryant's request so that JanusGraph could be the active subject; that track
 ran 28 lessons and closed with its capstone on 2026-11-27, and **this file was restored from commit
@@ -130,88 +145,83 @@ readable as the other answer to a question SQLite already answered.
 
 ## Notes For The Next Run — READ THIS FIRST
 
-**NOTE BLOCK POLICY, unchanged since 2026-12-06:** rotate the oldest note, keep **two**, and cap
-your own at **~6 KB, written as an index into the entry rather than a restatement of it.** Lesson
-22's AS TAUGHT note was archived today (TRACK-ARCHIVE.md, row `PG 22`), leaving lessons 23 and 24
-in the block below. **This section is 85 lines / ~7.1 KB — OVER the 6 KB cap, and the next run
-should cut it, not add to it.** It was 8.3 KB before a trim pass; what came out was the 12-05/12-06
-Daily-Diff unspent items and three paragraphs of gift prose that restated the entry. What is still
-too long is the missing-counter roll-call, which should become a single line pointing at
-TRACK-ARCHIVE.md the next time it is touched. Measurements belong in the entry; environment and
-tooling knowledge belongs in the playbook; this section is about the TRACK only.
+**NOTE BLOCK POLICY, unchanged since 2026-12-06:** rotate the oldest note, keep **two**, cap your own
+at **~6 KB, written as an index into the entry, not a restatement of it.** Lesson 23's AS TAUGHT note
+was archived today (TRACK-ARCHIVE.md, row `PG 23`), leaving 24 and 25 below. **This section was 7.1 KB
+and over the cap; it is now 6.1 KB — still a shade over, but back from 7.1, by doing the two things the last run asked for: the
+missing-counter roll-call is one line, and the Daily-Diff unspent list is one line.** Measurements go
+in the entry, tooling in the playbook; this section is about the TRACK only.
 
-**The next item is lesson 25 — Crash recovery: the redo loop and the per-page LSN comparison.**
-It is the first unchecked item and nothing was skipped: lessons 01-10 shipped 2026-10-20 to
-2026-10-29, the track was paused 29 days, then 11 on 2026-11-28 through **24 on 2026-12-11**, one
-per day. All twenty-four are indexed in the root [`README.md`](README.md). **No syllabus revision
-was needed today** — lesson 24's scope matched its title, and the four-section split (triggers /
-the REDO pointer / spread writes / cost) fell out of `CreateCheckPoint`'s own structure.
+**The next item is lesson 26 — Streaming replication: walsender, walreceiver, and physical
+replication slots.** First unchecked item, nothing skipped: 01-10 shipped 2026-10-20 to 2026-10-29,
+paused 29 days, then 11 on 2026-11-28 through **25 on 2026-12-12**, one per day; all twenty-five are
+indexed in the root [`README.md`](README.md). **No syllabus revision was needed** — lesson 25's scope
+matched its title and its four sections fell out of `StartupXLOG` → `PerformWalRecovery` →
+`XLogReadBufferForRedoExtended` → `ReadRecord`.
 
-**Lesson 25's starting position — three gifts, one debt settled, one new debt.**
+**LESSON 26 HAS TO BUILD THE SECOND CLUSTER — three lessons have deferred work to it and it is the
+only way to discharge any of them.** Lesson 23: `remote_write`/`on`/`remote_apply` and
+`SyncRepWaitForLSN`'s queue. Lesson 24: the hot-standby freeze path. Lesson 25: **`minRecoveryPoint`
+is `0/0` through all of crash recovery, which makes `CheckRecoveryConsistency` (xlogrecovery.c L2142,
+early return L2152) a no-op on every record — on a standby it is the whole safety mechanism.** Budget
+a `pg_basebackup` into a second data directory on a second port, **and build it with
+`initdb --data-checksums`**, which closes lesson 22's `XLogSaveBufferForHint` item for free.
 
-- **GIFT 1: lesson 25 starts with a measured object.** E1 produced the exact record set recovery
-  must replay — **95,915 records / 25,395,776 bytes between `checkPoint.redo` and the checkpoint
-  record**, accounted to within 17 bytes. Reproduce the gap, `kill -9` the postmaster inside it, and
-  watch the redo loop consume exactly those records. Quiesced floor: 56 bytes, structural.
-- **GIFT 2: the FPI inventory is exact, which makes the per-page LSN comparison testable.** `blocks
-  carrying an FPI == distinct blocks first-touched since the checkpoint`, to the integer. So you can
-  state in advance which pages redo restores wholesale and which it patches;
-  `pg_get_wal_block_info.block_fpi_length` is the instrument.
-- **GIFT 3: the cheap-harness streak ended at five, necessarily.** `checkpoint_timeout` and
-  `max_wal_size` are PGC_SIGHUP, so E2 and E4 needed `ALTER SYSTEM` + `pg_reload_conf()` (separate
-  `-c` per statement, trap 21), both `alter system reset` at the end and re-verified.
-  Defaults confirmed: `checkpoint_timeout=300`, `completion_target=0.9`, `checkpoint_flush_after=32`,
-  `checkpoint_warning=30`, `max_wal_size=1024` / `min_wal_size=80` (configuration file),
-  `shared_buffers=16384`, `bgwriter_delay=200`. **Lesson 25 needs a restart anyway if it crashes the
-  cluster; budget for one rather than trying to stay session-local.**
-- **DEBT 1 IS SETTLED, after six lessons of re-reporting.** The parallel vacuum path
-  (`vacuumparallel.c`, `parallel_vacuum_bulkdel_all_indexes`, `parallel_vacuum_get_dead_items`),
-  read only at its call sites by lesson 19, is **hereby assigned to lesson 34 (parallel query)**,
-  whose syllabus line now says so. It is not an open item any more and must not be re-reported as
-  one. If lesson 34 declines it, it is abandoned in writing there, the way `FRM_RETURN_IS_MULTI` was.
-- **DEBT 2, new and small: the per-tablespace min-heap was reasoned about, not exercised.** A
-  single-tablespace cluster takes `BufferSync`'s `num_spaces == 1` path, so `progress_slice` and
-  `ts_ckpt_progress_comparator` never did any work. One `mkdir` + `CREATE TABLESPACE` fixes it;
-  **lesson 25 can discharge it in ten minutes, or hand it to lesson 35.**
+**Lesson 26's starting position.**
 
-**THE MISSING-COUNTER CONTRIBUTION IS NOW SIXTEEN INSTANCES DEEP, STILL UNWRITTEN, STILL BLOCKED ON
-A HUMAN.** Posting to `pgsql-hackers` needs Aryant; an unattended run must not do it. **Treat this
-as a blocked item, not a to-do.** Lesson 24's instance is the most actionable of the sixteen because
-the fix is arithmetic rather than new instrumentation: **nothing counts the assemble-and-retry, yet
-`wal_fpi` minus the distinct pages first-touched since the checkpoint IS the count** — lesson 24
-verified that identity exactly and measured a correct zero. A one-line counter next to `wal_fpi`
-would close it. Its second gap: **`timed_checkpoints` counts firings, not checkpoint records**, so
-the idle skip is invisible in `pg_stat_bgwriter` (E3 saw 6 -> 7 with `ControlFile->checkPoint`
-unmoved), and `requested_checkpoints` counts a nonzero flags word, so coalesced causes count once.
-The previous fifteen (lessons 09-23) are listed in the lesson entries themselves and in
-TRACK-ARCHIVE.md; **do not re-list them here again — summarise and point.**
+- **GIFT 1: the apply loop is mapped and shared.** A standby runs the SAME loop and the SAME eight
+  steps; only the record source and `minRecoveryPoint` differ. **Lesson 25 §2 owns it — do not
+  re-teach it.** Genuinely new in 26: `WaitForWALToBecomeAvailable` (L3509), `XLogPageRead`'s three
+  sources (L3265), and the walsender/walreceiver pair.
+- **GIFT 2: a redo baseline on three independent streams.** 2.47M / 2.68M / 2.62M records/s, up to
+  245 MB/s, ~95% CPU in one process. Any lag claim can be checked against "could the apply loop keep
+  up", and here it can, by a wide margin, until the working set leaves `shared_buffers`.
+- **GIFT 3: `wal_consistency_checking` is a known instrument.** `PGC_SUSET`, one `set` in the same
+  `-c` as the DML. It is the only way to prove a standby's pages match the primary's byte for byte;
+  priced at 45.9x WAL, 7.7x redo, 2.5 µs per masked comparison. **Arm it for one experiment.**
+- **DEBT 2 (per-tablespace min-heap) IS DISCHARGED with a stated limit, and is not an open item.**
+  Three tablespaces held dirty buffers (1663: 11,091, 65536: 3,531, 1664: 1) so `num_spaces == 3`
+  and the heap ran; `progress_slice` 1.31 / 4.11 / 14,524; one CHECKPOINT covered all three.
+  **The write order is not observable from userspace and lesson 25 said so instead of claiming
+  verification.**
 
-**Do not re-teach — lesson 24's §1-§4 and its Takeaways are the index.** The AS TAUGHT note below
-lists exactly what lesson 24 owns; read that list before writing a word of lesson 25.
+**NEW OPEN ITEMS, with homes.** (1) **`BLK_NOTFOUND` / `XLogCheckInvalidPages` unexercised** — needs
+a relation dropped or truncated inside the redo window; lesson 35 or any spare ten minutes.
+(2) **redo past the resident working set is unmeasured** — every rate above is a page-cache number;
+lesson 26 or 34, and `recovery_prefetch` only matters past that point.
 
-**Daily Diff procedure — THE LEDGER WAS TWO EDITIONS BEHIND AND LESSON 24 CAUGHT IT UP.** Taking one
-edition per run while one publishes per day makes the lag permanent, so the 12-11 digest covered
-**both 12-09 (54 claimed, 52 entries present) and 12-10 (73, all present)**. **Editions covered:
-11-08 through 12-10 inclusive, NO GAPS. NEXT RUN TAKES 12-11, and if a second edition is also
-outstanding, TAKE BOTH — the two-edition digest came to 13.2 KB, i.e. ~6.6 KB per edition, which
-beats the 9.9 KB single-edition record.** The lever is unchanged: ~6 theme bullets per edition
-written as dense topic phrases from the first draft, never a per-story list. `/{today}/` remains
-unpublished at 09:00 IST on every run so far; **NEVER record an edition as "did not publish"**
-without probing it. Unspent items worth a deep dive: the scattered-thoughts LSM-asymptotics post
-(12-07, **re-listed four runs running — take it or drop it**); the ClickHouse two-node synchronous
--replication WAL listener (12-09, **the natural pairing for lesson 26**); TigerData "fluid storage"
-instant branching and ParadeDB's 8x read speedup under concurrent writes (12-10).
-**The pairing rule had its cleanest instance yet on 12-11:** the boringsql branching
-post names `CHECKPOINT_IMMEDIATE|FORCE|WAIT|FLUSH_ALL` and calls it "disruptive on a busy cluster
-with large `shared_buffers`" without a number, and the lesson's E2 supplies it exactly (0.028 s vs
-54.001 s for the same buffers). **Scan the candidate for the sentence it declines to put a figure on.**
+**THE MISSING-COUNTER CONTRIBUTION IS NOW SEVENTEEN DEEP, UNWRITTEN, BLOCKED ON A HUMAN** (posting to
+`pgsql-hackers` needs Aryant; an unattended run must not). **A blocked item, not a to-do. The first
+sixteen are in the lesson entries and TRACK-ARCHIVE.md — summarise and point, never re-list.**
+Seventeen is the most self-contained yet: **nothing counts the three redo outcomes.** `BLK_RESTORED`,
+`BLK_DONE` and `BLK_NEEDS_REDO` were returned 1,049,091 times in one recovery and tallied nowhere, so
+"how much of my recovery was wasted re-application" needs a debugger; three counters plus a
+`pg_stat_recovery` view would close it. Second gap: **`pg_stat_wal.wal_fpi` conflates applied FPIs
+with consistency-check images** (40,196 counted, 30 applied), so it changes meaning when that GUC is on.
+
+**Do not re-teach — lesson 25's §1-§4 and its Takeaways are the index.** Read both AS TAUGHT notes
+below before writing a word of lesson 26.
+
+**Daily Diff — THE LEDGER IS CURRENT; KEEP IT THAT WAY.** **Covered 11-08 through 12-11 inclusive, NO
+GAPS. NEXT RUN TAKES 12-12, and if a second edition is outstanding, TAKE BOTH.** Lesson 25 fetched
+`/archive/` FIRST (12-11 latest, 64 stories, no entry for 12-12) and then probed `/2026-12-12/`,
+which returned a client error with no content, so 12-12 is recorded as **not yet published at fire
+time and left uncovered** — never as non-existent, and never on a ledger line alone. The 64-story 12-11 edition
+came to 10.2 KB against the 9.9 KB record; the lever is unchanged, ~6 theme bullets per edition as
+dense topic phrases from the first draft, never a per-story list. Unspent deep-dive items, take or
+drop: 12-07 LSM asymptotics (**five runs running — DROP unless taken**), 12-09 ClickHouse two-node
+synchronous-replication WAL listener (**the natural pairing for lesson 26 — take it**), 12-10
+TigerData branching and ParadeDB. **Best pairing yet, 12-12:** DSQL snapshots is the architectural
+INVERSE of the lesson (per-key compaction in S3 vs per-page comparison in a buffer pool) and declines
+to quantify two levers the lesson had measured. **Prefer a candidate that inverts the lesson over one
+that merely shares its topic, and scan it for the sentence it will not put a figure on.**
 
 **EVERYTHING ABOUT THE ENVIRONMENT AND THE TOOLING LIVES IN
 [`tracks/postgresql-run-playbook.md`](tracks/postgresql-run-playbook.md) — READ IT BEFORE MEASURING
-ANYTHING.** Lesson 24 added traps (30)-(33): `pg_stat_checkpointer` does not exist before PG 17;
-`ctid` targeting breaks after a HOT update round; a `SET` in its own `-c` is lost; and `group by 1`
-on a select-list expression containing aggregates is a syntax error. **This section is about the
-TRACK only; put tooling discoveries in the playbook and lesson findings in the entry.**
+ANYTHING.** Lesson 25 added traps (35)-(40): the zombie/socket-lock restart failure after `kill -9`;
+the end-of-recovery checkpoint recycling the WAL you just replayed; the band-offset formula; how many
+prewarm passes evict a dirty buffer; that an idle cluster never cleans; and the log timestamps as a
+millisecond stopwatch.
 
 ## Syllabus
 
@@ -253,7 +263,7 @@ TRACK only; put tooling discoveries in the playbook and lesson findings in the e
 - [x] 22 — `XLogInsert`: WAL insertion locks, registered buffers, and full-page images
 - [x] 23 — Commit: `XLogFlush`, `synchronous_commit` levels, and group commit
 - [x] 24 — Checkpoints: the checkpointer's spread writes and the REDO pointer
-- [ ] 25 — Crash recovery: the redo loop and the per-page LSN comparison
+- [x] 25 — Crash recovery: the redo loop and the per-page LSN comparison
 - [ ] 26 — Streaming replication: walsender, walreceiver, and physical replication slots
 - [ ] 27 — Logical decoding: the reorder buffer and the output plugin callbacks
 
@@ -443,70 +453,23 @@ the retry counter and lastImportantAt went to lesson 24 and are closed there; XL
 remains unexercisable on this cluster (checksums and wal_log_hints both off) unless lesson 25 builds
 a second cluster.
 
--- LESSON 23 (2026-12-10) AS TAUGHT ------------------------------------------------------------
-Document: 2026/12/2026-12-10-postgres-commit-xlogflush-group-commit/README.md (single README,
-37.4 KB, not split -- the two gates, the flush queue and commit_delay are one decision path).
-**37.4 KB IS THE BEST FIGURE OF THE TRACK, against 52.9 (22), 48 (21), 62 (20), and what produced
-it was the lesson-20 rule applied without exception: four numbered sections, five experiments, ONE
-clause per file in the Sources table, and a provenance section that is a TABLE rather than prose.**
-Daily Diff 9.9 KB (2026-12-08 edition, 68 stories; deep dive on kyle.cascade.family's Karavel /
-"K8s 1M problem" post) -- **the first digest UNDER 10 KB in the track**, and the lever was again
-topic-phrase theme bullets written that way from the start, plus seven themes instead of a
-per-story list for a 68-story edition. Four Mermaid diagrams (three in the lesson: the two gates
-with the five-level enum; XLogFlush's for(;;) with LWLockAcquireOrWait's two outcomes; the
-three-flushers-one-lock layering -- plus one in the digest aligning Karavel's 4096-write batch
-with the LWLockAcquireOrWait queue). All four rendered and had their labels read back; none needed
-a second pass.
-
-WHAT LESSON 23 OWNS, so 24 does not re-teach it: that RecordTransactionCommit makes **TWO
-independent decisions in two places with two different conditions** -- the local-flush gate at
-xact.c L1467-L1468 and SyncRepWaitForLSN at L1525, which is gated only on
-`wrote_xlog && markXidCommitted` and decides for itself; that the gate tests
-`synchronous_commit > SYNCHRONOUS_COMMIT_OFF`, so **four of the five levels take byte-identical
-local paths** and `SYNCHRONOUS_COMMIT_ON` is #defined as REMOTE_FLUSH (xact.h L68-L80); the
-`|| forceSyncCommit || nrels > 0` override; XLogFlush's quick exit and its for(;;) loop;
-**LWLockAcquireOrWait's contract (lwlock.c L1423) as the ENTIRE group-commit mechanism** -- losers
-never acquire the lock, the winner flushes to `insertpos` rather than to its own LSN, and
-`WriteRqstPtr` is raised to the global `LogwrtRqst.Write` on every pass; that the commit_delay
-sleep happens WHILE HOLDING WALWriteLock and its second WaitXLogInsertionsToFinish harvests rather
-than waits; MinimumActiveBackends' deliberately unlocked scan (procarray.c L3500/3495), its
-skip of `proc->waitLock != NULL`, and its O(commit_siblings) early break; XLogSetAsyncXactLSN
-publishing asyncXactLSN and setting the walwriter latch; and XLogBackgroundFlush's three-branch
-flush decision with `flexible = false` on the async path.
-
-MEASUREMENTS THAT CLOSED EXACTLY, so they can be cited rather than redone: **3,000 commits = 3,000
-wal_sync at `on`, `local` AND `remote_write` (all three identical to the integer), 4 at `off`**,
-with wal_records/wal_bytes IDENTICAL in all four (6,000 / 285,000) -- the variable is syscalls,
-not bytes; **the group-commit curve at commit_delay 0, nothing tuned: 1 session = 20,000 commits /
-20,000 syncs = exactly 1.00, rising to 16 sessions = 320,000 commits / 50,246 syncs = 6.37** (16x
-the commits for 2.5x the syncs, 3.5x the throughput), with the 2-session row an informative
-anomaly at 1.06; **the commit_delay curve and its GATE PROOF: 1000 us at commit_siblings=100
-measured identically to commit_delay=0 (13,235 syncs vs 12,845/12,496) while 1000 us at
-siblings=5 cost 3.8x the throughput** -- a delay above a reachable sibling count is a SILENT
-no-op; the ceiling **15.95 commits/fsync at 16 sessions = the session count, so batch size is
-bounded by concurrency and not by the delay**; the async window measured as **104 unflushed bytes
-for between 41.6 and 61.7 ms** (closed early because XLogSetAsyncXactLSN sets the walwriter latch,
-not at the 3 x wal_writer_delay = 600 ms documented bound), and 0 bytes on the first sample at
-`on`; and **exactly 1.000 syncs per commit across 300 DROP TABLEs that had asked for
-synchronous_commit=off**, which is `nrels > 0` proving itself.
-
-THE HONEST QUALIFICATION, which lesson 24 must repeat if it quotes any of these ratios: **fsync on
-this container costs 25-35 us** (103.672 ms / 3,000, and 77.205 / 3,000 on the repeat). That is not
-a real storage device, so every throughput ratio here is a LOWER bound on what group commit buys.
-
-LEFT OPEN, with homes: (1) **re-run the E2 curve with `fsync = off`** to separate the fsync cost
-from the WALWriteLock cost -- if the curve does not flatten, the lock is the constraint on this
-hardware and lesson 26 needs to know before it adds a standby. (2) **the commit_siblings boundary**
-(8 sessions, siblings 7 vs 8) -- is the unlocked read sharp or fuzzy at the edge? (3) **half of
-synchronous_commit was unexercisable**: remote_write / on / remote_apply differ only with a
-standby, and SyncRepWaitForLSN's queue, SyncRepWakeQueue and the sync_standbys_status race are
-read-only knowledge until **lesson 26** builds a second cluster.
-
-Throwaway tables left by this run, all in the default database: pg23_e1, pg23_e2, pg23_e3, pg23_e4,
-pg23_e5 and pg23_e5_1 .. pg23_e5_300 (the DROP loop deletes those 300 itself; if a run died early
-some may remain). **THE pgNN_* PREFIX CONVENTION WAS FINALLY FOLLOWED** after lessons 21 and 22
-both ignored it -- keep it. Harness scripts live in /var/tmp/pglab (NOT the scratchpad -- the
-postgres user cannot read it).
+-- LESSON 23 (2026-12-10) NOTE ARCHIVED ON 2026-12-12 -------------------------------------------
+Lesson 23's full "AS TAUGHT" note was rotated out by the lesson 25 run to keep this block at the
+two most recent lessons. It is preserved verbatim in this file's git history: read TRACK.md at
+commit feac2f3a19b452ba95d77b5440673c64a5aad42d, blob a9cf3f46a7ab4a418f7b19a00799969ed69ab160
+(52,082 bytes, 647 lines), lines 446-510. See TRACK-ARCHIVE.md, row "PG 23". Lesson 23 is commit --
+the two independent decisions in RecordTransactionCommit, XLogFlush's for(;;), LWLockAcquireOrWait
+as the entire group-commit mechanism, and commit_delay's silent gate. Three of its findings are
+worth knowing without reading it: **3,000 commits = 3,000 wal_sync at `on`, `local` AND
+`remote_write`, but 4 at `off`**, with wal_records/wal_bytes identical in all four -- the variable is
+syscalls, not bytes; the **group-commit curve** rising from 1.00 syncs/commit at one session to 6.37
+at sixteen, with the ceiling **15.95 commits/fsync at 16 sessions = the session count**, so batch
+size is bounded by concurrency and not by the delay; and **commit_delay above a reachable
+commit_siblings count is a SILENT no-op** (1000 us at siblings=100 measured identically to
+commit_delay=0, while 1000 us at siblings=5 cost 3.8x the throughput). Its honest qualification
+carries forward and still applies to every ratio in lessons 24 and 25: **fsync on this container
+costs 25-35 us**, so it is not a real storage device and every durability-cost ratio measured here
+is a LOWER bound. Its three left-open items are all lesson 26's now and are listed above.
 
 -- LESSON 24 (2026-12-11) AS TAUGHT ------------------------------------------------------------
 Document: 2026/12/2026-12-11-postgres-checkpoints-redo-spread-writes/README.md (single README,
@@ -588,6 +551,92 @@ CONVENTION HELD for the second run running -- keep it, and keep dropping them.**
 changes (checkpoint_timeout, max_wal_size) were reset and re-verified; postgresql.auto.conf holds
 only its two comment lines. Harness scripts live in /var/tmp/pglab (NOT the scratchpad -- the
 postgres user cannot read it).
+
+
+-- LESSON 25 (2026-12-12) AS TAUGHT ------------------------------------------------------------
+Document: 2026/12/2026-12-12-postgres-crash-recovery-redo-loop-page-lsn/README.md (single README,
+38.9 KB, not split -- deciding recovery is needed, the loop, the per-page comparison and where redo
+stops are one path). **38.9 KB against 49.8 (24), 37.4 (23), 52.9 (22). The 11 KB gain over lesson 24
+came from ONE thing, exactly as its note predicted: bare `file L123` citations in the body with
+permalinks only in Sources, applied FROM THE FIRST DRAFT. Keep it. Everything else was identical --
+four sections, five experiments, three diagrams, seven cited files, one clause per file in Sources,
+provenance as a TABLE. THIS NOTE IS 7.0 KB AGAINST THE ~6 KB CAP -- the overrun is entirely the
+"WHAT LESSON 25 OWNS" paragraph, which is the index lesson 26 needs most; the next run should cut it
+to a pointer rather than cut a measurement.** Daily Diff 10.2 KB for ONE 64-story
+edition, against the 9.9 KB record -- the theme-bullet lever worked, the overrun is the deep dive's
+three quoted-constraint paragraphs and is honest. Four Mermaid diagrams (three in the lesson: the
+pg_control state switch down to the redo start; the apply loop with ApplyWalRecord's eight steps as a
+subgraph; XLogReadBufferForRedoExtended's four outcomes with both PANIC gates -- plus one in the
+digest contrasting per-page redo against DSQL's per-key compaction). All four rendered from the
+FINISHED markdown with labels read back, none needing a second pass; stadium nodes `([""])` and
+`&le;` both work and a `|` inside a quoted label survives again.
+
+WHAT LESSON 25 OWNS, so 26 does not re-teach it: that recovery is triggered by
+`ControlFile->state != DB_SHUTDOWNED` (xlog.c L5121) and nothing else, with the four-way state switch
+at L5069-L5092; InitWalRecovery reading CheckPointLoc and RedoStartLSN as two SEPARATE fields
+(xlogrecovery.c L797/L799) and writing DB_IN_CRASH_RECOVERY (L949) before replaying anything;
+`if (RedoStartLSN < CheckPointLoc)` backing up to re-read the record AT the redo point (L1670-L1690),
+and that only a shutdown checkpoint has redo == record; that `redo starts at` prints ReadRecPtr AFTER
+the first ReadRecord, and `redo done at` is the START LSN of the last GOOD record while the
+`invalid record length` line names the LSN after it; the apply loop's do-while (L1710-L1799), its
+three exits and the deliberately unlocked recoveryPauseState read; **ApplyWalRecord's EIGHT steps in
+fixed order (L1874): xid advance L1888, TLI check, replayEndRecPtr publish L1938, xlogrecovery_redo
+L1954, rm_redo L1957, verifyBackupPageConsistency L1965, lastReplayedEndRecPtr L1976,
+CheckRecoveryConsistency L2017** -- and that step 8 returns immediately in crash recovery because
+minRecoveryPoint is invalid (L2152), so there is no partial consistency and nothing to resume from;
+**XLogReadBufferForRedoExtended (xlogutils.c L376) in full: lsn = record->EndRecPtr (L381), the two
+WILL_INIT/RBM_ZERO PANIC gates in both directions, the XLogRecBlockImageApply branch (L410) ->
+RestoreBlockImage -> BLK_RESTORED (L444), the `lsn <= PageGetLSN(page)` test (L458) -> BLK_DONE /
+BLK_NEEDS_REDO, and BLK_NOTFOUND (L464) feeding log_invalid_page (L105) / XLogCheckInvalidPages
+(L248)**; generic_redo (generic_xlog.c L479-L525) as the minimal consumer, where BLK_RESTORED and
+BLK_DONE are both handled by DOING NOTHING; that `include_image = needs_backup || XLR_CHECK_CONSISTENCY`
+(xloginsert.c L634) while BKPIMAGE_APPLY is set only `if (needs_backup)` (L708), which is the whole
+difference between restore and compare; verifyBackupPageConsistency's skip list, its own
+`PageGetLSN > EndRecPtr` guard (L2492) and the FATAL at L2524; that only **9 distinct rm_mask
+callbacks cover 10 of 22 rmgrs** (heap_mask serves Heap and Heap2) and the other twelve compare raw;
+and ValidXLogRecordHeader's test ORDER (xlogreader.c L1142): length, rmgr id, **prev-link (L1170/
+L1186) BEFORE the CRC (L1224)**.
+
+MEASUREMENTS THAT CLOSED EXACTLY, so they can be cited rather than redone: **986,485 records /
+94,758,576 bytes replayed in 0.40 s, accounted to ZERO bytes** -- 94,059,507 record bytes + 421,357
+MAXALIGN padding + 277,712 page headers (11,563 short + 5 long) = the LSN span exactly; **2,466,212
+records/s and 225.9 MB/s with 0.38 s of CPU inside 0.40 s elapsed**, i.e. single-threaded and
+CPU-bound on a resident working set, reproduced at 2.68M and 2.62M records/s on two other streams;
+**1,049,091 block references over 7,869 distinct blocks against 7,877 buffers written by the
+end-of-recovery checkpoint** (within 8); only **30 of 1,049,091 references carried an image** in a
+bulk load because 6,350 are `+INIT` references on pages the WAL initializes; the redo-to-checkpoint
+gap at **56 bytes** quiesced, twice, matching lesson 24; **E2's designed split: 1,400 block
+references = 400 BLK_RESTORED / 600 BLK_DONE / 400 BLK_NEEDS_REDO, and 400 of the 600 skips were
+decided by EQUALITY (lsn == PageGetLSN), not by strict less-than** -- so `<` instead of `<=` would
+redundantly re-apply 29% of the block work in that one experiment; **wal_consistency_checking at
+45.9x the WAL (3,878,863 -> 177,877,411 bytes for IDENTICAL statements) and 7.7x the redo time
+(15 ms -> 116 ms), i.e. 2.5 us per masked comparison**, with 40,165 images present and NOT applied
+against 30 applied; and **E4: an interrupted recovery restarted at the byte-identical
+`redo starts at 0/25BC2AB8`** with pg_control reading `in crash recovery` / minRecoveryPoint `0/0`,
+replaying all 3,404,785 records again in 1.30 s for correct final data.
+
+THE SURPRISE WORTH REPEATING: **a zeroed WAL tail destroys committed data silently and the cluster
+reports a clean start.** 12.7 MB of zeros written from the flush LSN produced
+`invalid record length ... expected at least 24, got 0`, redo stopped at the previous record,
+**20,000 committed rows were gone**, and the next log line was
+`database system is ready to accept connections`. Nothing says recovery stopped short of your last
+commit, because nothing knows where it was. Second variant, a mechanism finding: **4,096 bytes of
+random garbage never reached the CRC** -- it failed on `record with incorrect prev-link`, a 64-bit
+back-link being a far cheaper filter than a checksum over the payload.
+
+LEFT OPEN, with homes: (1) **BLK_NOTFOUND / XLogCheckInvalidPages** -- see the open items above.
+(2) **redo past the resident working set** -- every rate here is a page-cache number. (3) **the sync
+phase is still unmeasurable here** (fsync 25-35 us, lesson 23), so "the sync phase is where
+checkpoints hurt" remains received wisdom in this log. (4) **the per-tablespace write ORDER** is not
+observable from userspace; the slice arithmetic is exercised and its inputs are exact, which is all
+lesson 25 claimed.
+
+Throwaway objects left by this run: NONE -- all eleven pg25_* tables and tablespace pg25_ts2 are
+dropped, `pg_tables where tablename like 'pg25%'` is empty, pg_tablespace is back to 2 rows.
+**THE pgNN_* PREFIX CONVENTION HELD for the third run running.** `wal_keep_size` was ALTER SYSTEM
+RESET and re-verified at `0 / default`. **NOTE: E5 deliberately left the tail of WAL segment ...03E
+corrupted** -- harmless, recovery truncated there and the cluster is consistent, but a later run
+inspecting old WAL should not be surprised. Harness scripts live in /var/tmp/pglab.
 
 -->
 
