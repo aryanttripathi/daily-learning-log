@@ -161,7 +161,12 @@ record which had six fewer citations. **Do it from the first draft** — lesson 
 took them out, and still landed at 49.8 KB against lesson 23's 37.4, because the other 8 KB of overrun was genuine content (five
 experiments, THREE diagrams, eight cited files, a 10-hunk provenance diff) and could only have been
 cut by dropping a result. **Decide the diagram count and the experiment count BEFORE drafting:
-three diagrams and five experiments is a ~45 KB entry no matter how tight the prose is.** Also new:
+three diagrams and five experiments is a ~45 KB entry no matter how tight the prose is.** **2026-12-13 EXTENDS THE SCALE WITH A THIRD POINT: SEVEN
+measurement arms, three diagrams and sixteen cited sources is ~51 KB**, and lesson 26 got there with
+the bare-citation lever applied from the first draft, so there was nothing left to squeeze. The
+arithmetic is roughly 5 KB per experiment arm plus ~2 KB per diagram plus a fixed ~12 KB of frame.
+**A lesson that inherits debts from three earlier lessons will need two extra arms; plan the split
+in advance rather than discovering the overrun at the end.** Also new:
 a two-edition digest is cheaper per edition than a one-edition digest (13.2 KB for 12-09 + 12-10 =
 ~6.6 KB each, against the 9.9 KB single-edition record), because the framing paragraph amortises.
 
@@ -518,3 +523,68 @@ and `redo done at` **log line timestamps** is millisecond-resolution and free: 1
 the two arms of lesson 25's `wal_consistency_checking` experiment, where both `elapsed:` fields were
 useless. Use the timestamps for the duration and the `user:`/`system:` split only for the CPU
 breakdown (0.32 + 0.04 inside 0.40 s elapsed = CPU-bound, which IS worth quoting).
+
+**(41) NEW 2026-12-13: `pg_replication_slots` HAS NO `invalidation_reason` COLUMN BEFORE PostgreSQL
+17.** `select ... , invalidation_reason from pg_replication_slots` fails with
+`column "invalidation_reason" does not exist`; in 16 the only invalidation signal in the view is
+`wal_status = 'lost'` plus `restart_lsn` going NULL, and `conflicting` (logical slots only). The
+cause is in the **primary's log**, not in the view: `LOG: invalidating obsolete replication slot
+"<name>"` with a `DETAIL:` that names the overshoot in bytes. **Mark the log with `wc -l` before the
+CHECKPOINT and `tail -n +$((MARK+1))` after** (trap 34's method). This is trap (30)'s shape again:
+check a replication/stats column exists with one `psql -c` before you build a script around it.
+
+**(42) NEW 2026-12-13: THE TWO-CLUSTER RECIPE, AND THE DEBIAN TRAP THAT MAKES A `pg_basebackup`
+STANDBY REFUSE TO START.** The whole thing takes ~10 s on a 39 MB cluster. In order:
+`select * from pg_create_physical_replication_slot('standby1', true, false)` (the `true` is
+`immediately_reserve`, and the returned `restart_lsn` is the checkpoint REDO pointer, BEHIND the
+current LSN, which is correct); then as **postgres**,
+`pg_basebackup -h /var/run/postgresql -p 5432 -D /var/lib/postgresql/16/standby -S standby1 -X stream -R -P`
+(0.1 s, 23 MB; `-R` writes `postgresql.auto.conf` with `primary_conninfo` and `primary_slot_name`,
+and `standby.signal`). **THE TRAP: Debian keeps `postgresql.conf`, `pg_hba.conf` and `pg_ident.conf`
+in `/etc/postgresql/16/main/`, and `pg_basebackup` copies only the DATA directory**, so the new data
+directory has no configuration at all and `pg_ctl start` fails. Write a minimal
+`$D/postgresql.conf` (`port = 5433`, `unix_socket_directories = '/var/run/postgresql'`,
+`shared_buffers`, `hot_standby = on`, `cluster_name`, `logging_collector = off`,
+`log_line_prefix = '%m [%p] '`, `log_checkpoints = on`, `dynamic_shared_memory_type = posix`), `cp`
+`pg_hba.conf` and `pg_ident.conf` beside it, `chown postgres:` all three and `chmod 600` the conf,
+then `su postgres -c "/usr/lib/postgresql/16/bin/pg_ctl -D $D -l /var/tmp/pglab/standby.log start"`.
+Do NOT register it as a Debian cluster -- a bare `pg_ctl` with its own `-l` logfile is simpler and
+the logfile is the instrument. `pg_lsclusters` will not show it; `ps -eo cmd | grep walreceiver`
+will. **The standby's log is the primary instrument for lesson-26-type work**: `redo starts at`,
+`consistent recovery state reached at`, `invalid record length at`,
+`started streaming WAL from primary at` and the DEBUG2 `switched WAL source from X to Y` all land
+there with millisecond timestamps. Set `log_min_messages = debug2` for one restart to get the source
+switches, then put it back -- debug2 on a streaming standby is noisy.
+
+**(43) NEW 2026-12-13: `percentile_cont` RETURNS double precision, SO `round(x, 1)` ON IT FAILS.**
+This is trap (27) from the other side: `round(avg(us),1)` is fine because `avg(numeric)` is numeric,
+but `round(percentile_cont(0.5) within group (order by us), 1)` gives
+`function round(double precision, integer) does not exist` even when the ordered column IS numeric.
+Cast the whole aggregate: `round((percentile_cont(0.5) within group (order by us))::numeric, 1)`.
+The cost is one failed summary query at the end of a long experiment, which is the worst time for it.
+
+**(44) NEW 2026-12-13: `/usr/bin/time` IS NOT INSTALLED IN THIS CONTAINER.** `/usr/bin/time -f "%e"`
+fails with `No such file or directory` and, inside a `for` loop, does so once per iteration while the
+loop keeps going -- so the measurements never run and the output looks like a tooling complaint
+rather than a lost experiment. Use bash: `t0=$(date +%s.%N); ...; python3 -c "print(round($(date +%s.%N)-$t0,3))"`.
+Shell's `time` keyword also works but writes to stderr in a format that is awkward to capture per
+iteration.
+
+**(45) NEW 2026-12-13: RUN EVERY `psql` THROUGH `su postgres -c`, INCLUDING INSIDE HARNESS SCRIPTS.**
+As root, `psql -h /var/run/postgresql` fails with `FATAL: role "root" does not exist` (the default
+`pg_hba.conf` is `local all all peer`). The failure mode that wastes time is a harness script whose
+first line is `set -e`: it dies on the first query and reports nothing. Write the script to
+`/var/tmp/pglab` (chmod 777 -- the postgres user cannot read the scratchpad, see above) and invoke
+the whole script with `su postgres -c "bash /var/tmp/pglab/<script>.sh"`, not individual commands.
+
+**(46) NEW 2026-12-13: `data_checksums` CAN BE TURNED ON IN SECONDS, AND LESSON 26 DID.**
+`pg_ctlcluster 16 main stop` then
+`su postgres -c "/usr/lib/postgresql/16/bin/pg_checksums --enable -D /var/lib/postgresql/16/main"`
+converted the whole cluster in a few seconds: **948 files scanned, 2,820 blocks scanned, 780 files
+written, 2,820 blocks written**, followed by `Checksums enabled in cluster`, and
+`pg_settings` then reports `data_checksums = on / default`. This closes lesson 22's
+`XLogSaveBufferForHint` item for free -- with checksums on, `MarkBufferDirtyHint` WAL-logs a
+full-page image -- and it is also why lesson 26's idle cluster generated ~16 MB of WAL in its first
+minute. **A fresh container is back to checksums OFF**, so any lesson that depends on WAL-logged
+hint bits must re-run the conversion (or set `wal_log_hints = on`, which needs a restart and no
+conversion). State which one you did in the entry, because it changes the FPI numbers.
