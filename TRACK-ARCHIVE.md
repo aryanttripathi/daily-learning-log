@@ -113,6 +113,7 @@ rather than exceptional.
 | **PG 21** | **PostgreSQL Internals** | commit `d1db47d4cdaf74b333b058f14003e85fbbb6fa21` (2026-12-10, the last commit before the twenty-seventh trim) | `8bc26ca1061548a794372662b111165603b69bd7` |
 | **PG 22** | **PostgreSQL Internals** | commit `8f4bf4074976e0aec060886de1f864d6926314de` (2026-12-10, the lesson 23 commit — the last commit before the twenty-eighth trim) | `5887b755faa6fb8b50eac6ad8a302d15947155e1` |
 | **PG 23** | **PostgreSQL Internals** | commit `feac2f3a19b452ba95d77b5440673c64a5aad42d` (2026-12-12, the last commit before the twenty-ninth trim — the lesson 25 run's write-probe cleanup, which left `TRACK.md` byte-for-byte as the lesson 24 commit wrote it) | `a9cf3f46a7ab4a418f7b19a00799969ed69ab160` |
+| **PG 24** | **PostgreSQL Internals** | commit `ae340013cd22b2cec707a2a071d3033ec4739ab7` (2026-12-13, the last commit before the thirtieth trim — the lesson 26 run's write-probe cleanup, which again left `TRACK.md` byte-for-byte as the lesson 25 commit wrote it) | `101fbdee3c95201698b24c5d75e6a1d3b140cbbf` |
 
 Notes on the rows:
 
@@ -130,6 +131,24 @@ Notes on the rows:
   This is also the blob the lesson 25 run archived **without the note having changed since lesson 24
   wrote it** — the commit named in the row is that run's write-probe cleanup, which touched no
   tracked file, so the bytes are the lesson 24 commit's.
+
+- The **PG 24** blob (56,653 bytes, 694 lines) holds lesson 24's "AS TAUGHT" note at lines 474-554 —
+  checkpoints, the REDO pointer and the spread writes. Open it for the controller arithmetic, which
+  is the point of that lesson and closed exactly: **a spread write landing at 54.001 s against a
+  predicted `0.9 × 60` = 54.000 s**, draining a flat 844-845 buffers per 4 s sample with
+  `wait_event = CheckpointWriteDelay` on eleven consecutive samples, **against 0.028 s for the same
+  ~11,350 buffers under a manual `CHECKPOINT` — a factor of 1,929**; the **full-page-image cliff at
+  31.8×** (4,193 versus 132 bytes per page for identical work with and without an intervening
+  checkpoint), with **`pglz` beating `lz4` by 8.3%** on that data and the FPI identity exact at
+  2,000 of 2,000 and 0 of 2,000; and `UpdateCheckPointDistanceEstimate`'s 0.90/0.10 decay
+  **reproducing the logged value on four consecutive transitions**. Open it also for the surprise,
+  which has since become a standing property of this container rather than a one-off: **the
+  full-page image did not ride on the `UPDATE`** — `heap_page_prune_opt` reached each page first, so
+  all 2,000 images landed on `Heap2/PRUNE` records while the `HOT_UPDATE`s that provoked them carried
+  `fpi = 0`. **Lesson 26's E4 reproduced that unprompted**, as a record count jumping from 50,001 to
+  58,164 between two identical `UPDATE` rounds on a `fillfactor = 70` table. The same note is where
+  the parallel-vacuum path was reassigned from lesson 19 to lesson 34; that assignment stands and is
+  written into the syllabus itself, so the note is not load-bearing for it.
 
 - The **PG 22** blob (47,514 bytes, 597 lines) holds lesson 22's "AS TAUGHT" note at lines 420-477 —
   `XLogInsert`, the construction working area and the full-page-image decision. Open it for two
@@ -689,6 +708,15 @@ which is strictly better than a commit-by-commit argument: it is exhaustive, it 
 about backpatch order, and the line map falls out of the `@@` headers mechanically. Lesson 21's
 `list_commits` method is still the right tool for learning *why* a file changed; this one is the
 right tool for learning *where*.
+
+**Lesson 26 (2026-12-13) found the sixth, and it is the cheapest of the lot: run `list_commits` on
+a differing file's path at BOTH tags before you diff anything.** Two calls pinned the set of commits
+separating 16.15 from 16.16 for `walsender.c` to exactly two, and one of them was `2ac618d7`, "Fix
+lost wakeups in physical WAL senders" — a live bug present in the binary this log measures on, which
+became the most interesting paragraph in lesson 26. The band table still has to be built by diff
+(lesson 26 built three, nineteen spot checks, all landing), but **the commit list tells you whether
+the drift is incidental or whether the release you are running behaves differently**, and that is a
+different question from "where did the lines move".
 
 **Lesson 24 (2026-12-11) closed the fifth by running it to completion, and the result is that the
 fifth method should always be preferred over an offset rule.** Lesson 22 had inferred "add exactly 1
