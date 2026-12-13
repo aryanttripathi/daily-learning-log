@@ -31,7 +31,7 @@ Every lesson is written to be *runnable*: it carries a hands-on exercise you can
 
 ## Current Track
 
-**PostgreSQL Internals**: **Lesson 26 of 35** next · mode `lesson` · 25 shipped · [syllabus and
+**PostgreSQL Internals**: **Lesson 27 of 35** next · mode `lesson` · 26 shipped · [syllabus and
 progress &rarr;](TRACK.md) · [run playbook &rarr;](tracks/postgresql-run-playbook.md)
 
 The track was paused on 2026-10-30 after lesson 10 so that JanusGraph could be the active subject.
@@ -51,9 +51,12 @@ two passes and the completion-target controller, and the full-page-image cliff. 
 recovery on 2026-12-12 — the single `pg_control` field that decides recovery happens at all, the
 eight-step apply loop, the `lsn <= PageGetLSN(page)` comparison that decides per block reference
 whether redo restores a page wholesale, patches it, or skips it entirely, and what it costs to make
-that comparison check itself. Lesson 26 takes streaming replication: walsender, walreceiver and
-physical replication slots — and it finally builds the second cluster three lessons have deferred
-to it.**
+that comparison check itself. Lesson 26 took streaming replication on 2026-12-13 — the walsender and walreceiver
+loops and their four-message protocol, the four LSNs and the three synchronous-replication queues
+they feed, the physical slot as the one object that pins WAL on the primary, and the state machine
+that decides where a standby's next page comes from. It built the second cluster that lessons 23, 24
+and 25 had all deferred to it, and discharged all three of their inherited items. Lesson 27 takes
+logical decoding: the reorder buffer and the output plugin callbacks.**
 
 The source is **pinned in `TRACK.md`'s front matter**. Lessons 07-20 read Ubuntu source package
 `postgresql-16` 16.15-0ubuntu0.24.04.1, which was also the build the container's cluster runs.
@@ -540,3 +543,4 @@ Entries before 2026-09-16 predate the track model. They came from a five-slot to
 | 2026-12-10 | 23 | [Commit: `XLogFlush`, `synchronous_commit` levels, and group commit](2026/12/2026-12-10-postgres-commit-xlogflush-group-commit/README.md) | PostgreSQL | [digest (2026-12-08 edition)](2026/12/2026-12-10-postgres-commit-xlogflush-group-commit/daily-diff.md) |
 | 2026-12-11 | 24 | [Checkpoints: the checkpointer's spread writes and the REDO pointer](2026/12/2026-12-11-postgres-checkpoints-redo-spread-writes/README.md) | PostgreSQL | [digest (2026-12-09 + 2026-12-10 editions)](2026/12/2026-12-11-postgres-checkpoints-redo-spread-writes/daily-diff.md) |
 | 2026-12-12 | 25 | [Crash recovery, the redo loop, and the per-page LSN comparison](2026/12/2026-12-12-postgres-crash-recovery-redo-loop-page-lsn/README.md) | PostgreSQL | [digest (2026-12-11 edition)](2026/12/2026-12-12-postgres-crash-recovery-redo-loop-page-lsn/daily-diff.md) |
+| 2026-12-13 | 26 | [Streaming replication: walsender, walreceiver, and physical replication slots](2026/12/2026-12-13-postgres-streaming-replication-walsender-walreceiver-slots/README.md) | PostgreSQL | [digest (no 2026-12-12 or 2026-12-13 edition; deep dive on an unspent 2026-12-09 item)](2026/12/2026-12-13-postgres-streaming-replication-walsender-walreceiver-slots/daily-diff.md) |
