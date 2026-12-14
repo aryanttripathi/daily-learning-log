@@ -114,6 +114,7 @@ rather than exceptional.
 | **PG 22** | **PostgreSQL Internals** | commit `8f4bf4074976e0aec060886de1f864d6926314de` (2026-12-10, the lesson 23 commit — the last commit before the twenty-eighth trim) | `5887b755faa6fb8b50eac6ad8a302d15947155e1` |
 | **PG 23** | **PostgreSQL Internals** | commit `feac2f3a19b452ba95d77b5440673c64a5aad42d` (2026-12-12, the last commit before the twenty-ninth trim — the lesson 25 run's write-probe cleanup, which left `TRACK.md` byte-for-byte as the lesson 24 commit wrote it) | `a9cf3f46a7ab4a418f7b19a00799969ed69ab160` |
 | **PG 24** | **PostgreSQL Internals** | commit `ae340013cd22b2cec707a2a071d3033ec4739ab7` (2026-12-13, the last commit before the thirtieth trim — the lesson 26 run's write-probe cleanup, which again left `TRACK.md` byte-for-byte as the lesson 25 commit wrote it) | `101fbdee3c95201698b24c5d75e6a1d3b140cbbf` |
+| **PG 25** | **PostgreSQL Internals** | commit `e939c9354c7a7726fdd4043d2ce6a3c3fa0ee925` (2026-12-14, the last commit before the thirty-first trim — the lesson 27 run's write-probe cleanup, which again left `TRACK.md` byte-for-byte as the lesson 26 commit wrote it) | `a624e9e3e5c902c4d33d1e76f818664f8e6873e4` |
 
 Notes on the rows:
 
@@ -131,6 +132,27 @@ Notes on the rows:
   This is also the blob the lesson 25 run archived **without the note having changed since lesson 24
   wrote it** — the commit named in the row is that run's write-probe cleanup, which touched no
   tracked file, so the bytes are the lesson 24 commit's.
+
+- The **PG 25** blob (60,489 bytes) holds lesson 25's "AS TAUGHT" note at **lines 521-589** — crash
+  recovery, the redo loop and the per-page LSN comparison. Open it for the two things that are not
+  worth re-measuring: **986,485 records / 94,758,576 bytes replayed in 0.40 s and accounted to ZERO
+  bytes** (94,059,507 record bytes + 421,357 MAXALIGN padding + 277,712 page headers = the LSN span
+  exactly), at **2,466,212 records/s and 225.9 MB/s with 0.38 s of CPU inside 0.40 s elapsed**, i.e.
+  single-threaded and CPU-bound on a resident working set; and **E2's designed split, 1,400 block
+  references as 400 BLK_RESTORED / 600 BLK_DONE / 400 BLK_NEEDS_REDO with 400 of the 600 skips
+  decided by EQUALITY** (`lsn == PageGetLSN`), so `<` instead of `<=` would redundantly re-apply 29%
+  of that experiment's block work. Open it also for the surprise, which is the most quotable result
+  in the whole track: **a zeroed WAL tail destroys committed data silently and the cluster reports a
+  clean start** — 12.7 MB of zeros, `invalid record length ... expected at least 24, got 0`, **20,000
+  committed rows gone**, and `database system is ready to accept connections` on the very next log
+  line. Plus the mechanism finding that 4,096 bytes of random garbage **never reached the CRC**,
+  failing on `record with incorrect prev-link` instead — a 64-bit back-link being a far cheaper
+  filter than a checksum over the payload. Its `wal_consistency_checking` figure (**45.9x the WAL,
+  7.7x the redo time, 2.5 µs per masked comparison**) is the local baseline that lesson 26 then
+  replicated at 16.3 µs and lesson 27 cited in its §1 contrast. Its one still-open item, **redo past
+  the resident working set**, is carried forward in `TRACK.md` and is now three lessons old. Like the
+  PG 23 and PG 24 rows, the commit named is a write-probe cleanup that touched no tracked file, so
+  the bytes are the lesson 26 commit's.
 
 - The **PG 24** blob (56,653 bytes, 694 lines) holds lesson 24's "AS TAUGHT" note at lines 474-554 —
   checkpoints, the REDO pointer and the spread writes. Open it for the controller arithmetic, which

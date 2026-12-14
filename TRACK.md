@@ -6,13 +6,42 @@ started: 2026-10-19
 paused: 2026-10-30 (after lesson 10, to make JanusGraph the active track)
 resumed: 2026-11-27 (JanusGraph track completed; capstone 2026-11-27)
 lessons-total: 35
-lessons-done: 26
-resume-at: 27
+lessons-done: 27
+resume-at: 28
 paused-tracks: none
 run-playbook: tracks/postgresql-run-playbook.md (container, tooling and measurement traps; created
   2026-12-06 out of the "Notes For The Next Run" section, which had grown to 214 lines. READ IT
   BEFORE MEASURING AND UPDATE IT IN THE SAME PUSH WHEN YOU LEARN SOMETHING ABOUT THE ENVIRONMENT.)
-source-pin: **LESSON 26 (2026-12-13) VERIFIED THE WHOLE OF src/backend/replication AND
+source-pin: **LESSON 27 (2026-12-14) VERIFIED THE WHOLE OF src/backend/replication/logical,
+  src/backend/replication/pgoutput AND src/include/replication ACROSS BOTH TAGS. The 16.16 pinned
+  commit is `c0534eb02de050ac1035ad7b3ad7c3f02980f153`, and the local apt-get source tree hashed
+  BYTE-EQUAL to it for all twelve files checked, so the local tree IS upstream 16.16 (walsender.c
+  re-confirmed at `37b45d8d`, matching lesson 26).** EQUAL AT BOTH TAGS, so 16.16 line numbers
+  describe the running 16.15 binary exactly: **logicalfuncs.c `55a24c02`, proto.c `504f94d4`,
+  message.c `c5de14af`, origin.c `b0255ffd`, launcher.c `a49c6648`, tablesync.c `66a2cf6d`,
+  applyparallelworker.c `2495ad56`**, and headers **output_plugin.h `3ac67293`, logical.h `61471fce`,
+  snapbuild.h `f49b941b`, decode.h `14fa921a`, logicalproto.h `c5be981e`, message.h `6ce7f203`,
+  origin.h `53135109`, pgoutput.h `b4a80154`, worker_internal.h `343e7818`**. **DIFFER, with band
+  tables built from the separating commits' @@ headers (16.15 = 16.16 MINUS the offset):**
+  **reorderbuffer.c** (16.16 `0ea60493` / 16.15 `11a131ea`, 5572 -> 5456 lines; **0** below L236,
+  **2** over L244-2377, **5** over L2388-3078, **109** over L3189-3394, **115** over L3416-3420,
+  **116** from L3428); **decode.c** (`f41d54ab` / `a591bf08`, 1304 -> 1297; **0** below L830,
+  **MINUS 1** over L837-860, **7** from L877); **logical.c** (`0767999e` / `ce7f7143`, 2083 -> 2057;
+  **0** below L42, **1** from L49, **34** from L145, **26** from L244); **reorderbuffer.h**
+  (`02dfbd21` / `1606e0ea`, 783 -> 773; **0** below L149, **4** over L161-162, **5** over L170-731,
+  **9** over L742-744, **10** from L752); **pgoutput.c** (`ad13f58e` / `210d49a2`, 2436 -> 2433;
+  **0** below L310, **1** over L317-334, **0** over L335-1912, **3** from L1913); **snapbuild.c**
+  (`b7502b74` / `6c49dda7`, 2228 -> 2228, ONE line-count-preserving hunk @@ -862,7 +862,7 @@ so
+  **its line numbers are IDENTICAL at both tags**). The separating commits are `ff5ba5f1`,
+  `e8d07931` (reorderbuffer.c), `07963803` (logical.c), `e8191e13` + `feb97591` (pgoutput.c).
+  **WHAT LESSON 27 DID NOT DO, AND THE NEXT RUN SHOULD NOT ASSUME IT DID: no spot check of the
+  mapped lines against a recovered 16.15 file.** Only the net totals were checked against the line
+  counts (all six agree). That is weaker than lesson 26's nineteen spot checks and is stated in the
+  entry's Provenance section rather than glossed. **The cheap win worth repeating: `list_commits`
+  with `path=<file>` at BOTH tags plus `get_commit detail:"full_patch"` with a SMALL `perPage` to
+  page straight to the source files gives you the band table AND the reason, without fetching one
+  byte of a 164 KB file** -- lesson 27 built six band tables this way in five calls.
+  **PREVIOUSLY, LESSON 26 (2026-12-13) VERIFIED THE WHOLE OF src/backend/replication AND
   src/include/replication ACROSS BOTH TAGS, AND BUILT BAND TABLES FOR THE THREE FILES THAT DIFFER.**
   Equal at BOTH tags, so their 16.16 line numbers describe the running 16.15 binary exactly:
   **walreceiverfuncs.c `e116e4a3`, syncrep.c `2455841d`, slotfuncs.c `612bdd99`,
@@ -106,6 +135,9 @@ source-pin: **LESSON 26 (2026-12-13) VERIFIED THE WHOLE OF src/backend/replicati
   a huge src/include/catalog or src/include/access listing; use it whenever you need one header's
   cross-tag answer and not a whole directory's.** xlog.c at 16.16 is `a3aa997b` and equals the local
   tree, so the local tree IS upstream 16.16.
+  No Debian patch touches replication/logical/ or replication/pgoutput/ (re-checked 2026-12-14; still
+  14 patches, 23 files). THE PART VI BOUNDARY AUDIT IS STILL DUE AT LESSON 28 -- lesson 27 checked
+  only its own two directories, which does NOT discharge it.
   Earlier runs' verified blobs are still valid AS 16.15 BLOBS and are archived in TRACK-ARCHIVE.md
   and in lessons 07-20; do not reuse one as a 16.16 blob without re-checking.
   THE TWO DEBIAN-PATCHED FILES ARE UNCHANGED: bufmgr.c (local 3a8e7f56 / 168,391 vs upstream
@@ -127,7 +159,8 @@ previous-track: JanusGraph, 28 lessons 2026-10-30 .. 2026-11-26, capstone 2026-1
 
 Sequential deep dive. One lesson per day, each building on the last.
 
-**STATUS: active. Lesson 26 shipped 2026-12-13 with streaming replication -- the second cluster was BUILT and three inherited items are discharged. `MAX_SEND_SIZE` proved from SQL alone (87/87 sampled `sent_lsn` values 8 kB-aligned and 86/86 increments exact multiples of 131,072 while behind; byte-exact and unaligned when caught up); the five `synchronous_commit` levels priced at 16.4 / 87.7 / 121.9 / 219.2 / 242.8 us mean with `remote_apply` the CHEAPEST of the four increments; synchronous commit **5.1x more expensive on an idle primary than under load**; `minRecoveryPoint` non-zero on a standby with consistency reached at exactly that LSN; the slot walked `reserved` -> `extended` -> `unreserved` -> `lost` with the checkpointer naming the overshoot in bytes; and 54,082 masked page comparisons proving the standby byte-identical at 16.3 us each. The next run takes lesson 27, logical decoding.**
+**STATUS: active. Lesson 27 shipped 2026-12-14 with logical decoding -- the reorder buffer's accounting is pinned to the byte from two independent directions (a slope of 1.000 and a 104-byte intercept across two payload widths, and a 1 kB bisection putting the eviction cliff at exactly 11,520,000 = 20,000 x 576, with `>=` proven by the exact-equality point still spilling once); `spill_count` = ceil(total/work_mem) in 4 of 4 arms; **`spill_bytes` caught under-reporting the real disk write by exactly 8 bytes per change (230,400,000 reported vs 233,600,000 on disk at the peak of a 400,000-row transaction) = missing counter #19**; output order proven to be COMMIT order against a strictly interleaved two-writer stream, and intra-transaction order proven to be LSN order across five xids with the aborted subxact's LSN missing from the middle; a row decoded carrying an `integer` column the live catalog records only as `........pg.dropped.4........`; the whole pgoutput wire stream accounted field by field (67,322 payload + 1,120 pg_recvlogical newlines = 68,442, with ONE Relation message for 1,111 changes, 60.4% of test_decoding's bytes); and slot creation measured blocking 5.045 s on one open writer against 0.050 s quiet. The next run takes lesson 28, nbtree.**
+PREVIOUSLY: lesson 26 shipped 2026-12-13 with streaming replication -- the second cluster was BUILT and three inherited items are discharged. `MAX_SEND_SIZE` proved from SQL alone (87/87 sampled `sent_lsn` values 8 kB-aligned and 86/86 increments exact multiples of 131,072 while behind; byte-exact and unaligned when caught up); the five `synchronous_commit` levels priced at 16.4 / 87.7 / 121.9 / 219.2 / 242.8 us mean with `remote_apply` the CHEAPEST of the four increments; synchronous commit **5.1x more expensive on an idle primary than under load**; `minRecoveryPoint` non-zero on a standby with consistency reached at exactly that LSN; the slot walked `reserved` -> `extended` -> `unreserved` -> `lost` with the checkpointer naming the overshoot in bytes; and 54,082 masked page comparisons proving the standby byte-identical at 16.3 us each. The next run takes lesson 27, logical decoding.**
 The syllabus was written on 2026-10-19, the day the SQLite track's capstone shipped. The track was
 paused on 2026-10-30 at Aryant's request so that JanusGraph could be the active subject; that track
 ran 28 lessons and closed with its capstone on 2026-11-27, and **this file was restored from commit
@@ -168,88 +201,104 @@ readable as the other answer to a question SQLite already answered.
 ## Notes For The Next Run — READ THIS FIRST
 
 **NOTE BLOCK POLICY, unchanged since 2026-12-06:** rotate the oldest note, keep **two**, cap your own
-at **~6 KB, written as an index into the entry, not a restatement of it.** Lesson 24's AS TAUGHT note
-was archived today (TRACK-ARCHIVE.md, row `PG 24`), leaving 25 and 26 below, and **lesson 25's "WHAT
-LESSON 25 OWNS" paragraph was cut to a pointer exactly as its own note asked** -- that is the right
-trim: cut the index, never the measurement. Measurements go in the entry, tooling in the playbook;
-this section is about the TRACK only.
+at **~6 KB, written as an index into the entry, not a restatement of it.** Lesson 25's AS TAUGHT note
+was archived today (TRACK-ARCHIVE.md, row `PG 25`), leaving 26 and 27 below. **Lesson 26's note is
+7.5 KB and its own instruction is to ARCHIVE IT ON THE NEXT ROTATION rather than cut a number out of
+it -- that rotation is the lesson 28 run, i.e. you.** Measurements go in the entry, tooling in the
+playbook; this section is about the TRACK only.
 
-**The next item is lesson 27 — Logical decoding: the reorder buffer and the output plugin
-callbacks.** First unchecked item, nothing skipped: 01-10 shipped 2026-10-20 to 2026-10-29, paused
-29 days, then 11 on 2026-11-28 through **26 on 2026-12-13**, one per day; all twenty-six are indexed
-in the root [`README.md`](README.md). **No syllabus revision was needed** -- lesson 26's scope matched
-its title and its four sections fell out of `WalSndLoop` -> `XLogSendPhysical` -> the four LSNs ->
-`ReplicationSlotReserveWal` -> `WaitForWALToBecomeAvailable`.
+**The next item is lesson 28 — nbtree: the Lehman-Yao variant, the high key, and right-links.**
+First unchecked item, nothing skipped: 01-10 shipped 2026-10-20 to 2026-10-29, paused 29 days, then
+11 on 2026-11-28 through **27 on 2026-12-14**, one per day; all twenty-seven are indexed in the root
+[`README.md`](README.md). **No syllabus revision was needed** -- lesson 27's scope matched its title
+and its four sections fell out of `LogicalDecodingProcessRecord` -> the rmgr table ->
+`ReorderBufferCheckMemoryLimit` -> `ReorderBufferProcessTXN` -> `OutputPluginCallbacks`.
 
-**Lesson 27's starting position.**
+**LESSON 28 OPENS PART VI AND TWO THINGS ARE DUE AT THAT BOUNDARY.**
 
-- **GIFT 1: the walsender is already mapped and is SHARED.** `WalSndLoop`, `WalSndWait`, the CV
-  wakeup chain, the four message types, `exec_replication_command`, slot creation/acquire/release and
-  `ReplicationSlotReserveWal` are all lesson 26's and must not be re-taught. **Genuinely new in 27:**
-  `XLogSendLogical` (walsender.c L3134), `WalSndWaitForWal` (L1586 -- the logical sender's own wait,
-  which is NOT `WalSndWait`), `logical_read_xlog_page` (L925), `CreateReplicationSlot`'s logical
-  branch (L1086), `confirmed_flush_lsn` vs `restart_lsn`, and everything under
-  `src/backend/replication/logical/` -- which lesson 26 did NOT read and did NOT blob-verify.
-- **GIFT 2: `wal_replay_cv` is the half of `WalSndWakeup` lesson 26 did not cover** -- it is
-  broadcast from `ApplyWalRecord`, which is lesson 25's. The two lessons meet there.
-- **GIFT 3: `ReplicationSlotReserveWal`'s logical branch is quoted in lesson 26 §3 and not explained**
-  -- `GetXLogReplayRecPtr` on a standby, `GetXLogInsertRecPtr` otherwise, then `LogStandbySnapshot()`
-  + `XLogFlush` (slot.c L1305-L1314). That is lesson 27's first paragraph, deliberately left.
-- **DEBT: THE SECOND CLUSTER WAS BUILT AND THEN REMOVED.** `pg_basebackup` into
-  `/var/lib/postgresql/16/standby` on port 5433 took ~3 s for a 39 MB cluster; the whole recipe,
-  including the Debian config trap, is in the playbook (trap 42). **A logical-decoding lesson does
-  NOT need it** -- `pg_recvlogical` and `pg_logical_slot_get_changes()` against one cluster are
-  enough -- but rebuilding it costs three commands if 27 wants a logical standby.
+- **THE PART VI DEBIAN PATCH BOUNDARY AUDIT IS DUE AND IS YOURS.** It has been pending since
+  lesson 21 closed the Part V one. Lesson 27 checked only `replication/logical/` and
+  `replication/pgoutput/` (clean) and that does **not** discharge it. The one-liner is in the
+  playbook; run it against `src/backend/access/nbtree/*` and `src/include/access/nbtree.h`.
+- **`src/backend/access/nbtree/README` is the longest and best design document in the tree** and it
+  is the backbone of lessons 28-29. Read it before the code, not after.
 
-**DISCHARGED, do not carry forward.** Lesson 23's `remote_write`/`on`/`remote_apply` and
-`SyncRepWaitForLSN`'s queue: **closed** (E3, five levels, 2,000 commits each). Lesson 25's
-`minRecoveryPoint` no-op: **closed** (E2 -- `shut down in recovery` with
-`Minimum recovery ending location: 0/14F73328`, and `consistent recovery state reached` at exactly
-that LSN). Lesson 22's `XLogSaveBufferForHint`: **closed by construction** -- the cluster was
-converted with `pg_checksums --enable` (948 files / 2,820 blocks, seconds) so `data_checksums` is
-**on**, and every run from here gets WAL-logged hint bits for free. Lesson 24's hot-standby freeze
-path: **NOT taken**, and it is now unowned -- claim it in lesson 35 or abandon it in writing.
+**Lesson 28's starting position.**
 
-**NEW OPEN ITEMS, with homes.** (1) **The lost-wakeup race was NOT reproduced** in 6,250 isolated
-synchronous commits (max 5.26 ms, zero over 1 s). It is in the binary; provoking it needs a GDB
-breakpoint on `WalSndWait` with a commit issued from a second session while stopped. Any spare
-20 minutes. (2) **Cascading replication is unexercised** -- `am_cascading_walsender`,
-`GetStandbyFlushRecPtr` (L3267) and the `becameHistoric` path are the only `XLogSendPhysical`
-branches untouched, and they are where `2ac618d7`'s second half lives. (3) **Promotion and timeline
-switching** -- `pg_promote`, `.partial` segments, `tliSwitchPoint`, slot survival. Unowned.
-(4) **redo past the resident working set** is STILL unmeasured (inherited from 25); every redo rate
-in this log is a page-cache number.
+- **GIFT 1: logical decoding ignores nbtree entirely, and lesson 27 measured by how much.** Btree
+  was **65.5% of the record bytes** in an ordinary transaction (188 `INSERT_LEAF` records /
+  99,066 bytes out of 151,323) and `rm_decode == NULL` for every index AM, so none of it is
+  decodable. That is the cleanest possible opening contrast for a lesson on what nbtree actually
+  writes: the expensive half of the write path that the logical reader cannot see.
+- **GIFT 2: lesson 27 already produced a clean per-record inventory method.** `pg_walinspect`
+  grouped by `(resource_manager, record_type)` over a pinned LSN range, with `sum(record_length)`
+  and `sum(fpi_length)` side by side, is three lines of SQL and gives the whole WAL profile of a
+  statement. Re-use it verbatim; lesson 28 wants `INSERT_LEAF` vs `SPLIT_L`/`SPLIT_R` vs
+  `DEDUPLICATE` vs `VACUUM`/`DELETE` counts for the same workload at different fill factors.
+- **GIFT 3: `pageinspect` is already installed and lesson 27 only used `heap_page_items` and
+  `get_raw_page` from it.** `bt_page_stats`, `bt_page_items`, `bt_metap` and `bt_multi_page_stats`
+  are the direct instruments for the high key and the right-links and need no setup at all.
+- **DEBT: `wal_level` IS BACK TO `replica` AND `data_checksums` IS OFF.** Lesson 27 reset
+  `wal_level` deliberately so that logical-level WAL would not inflate lesson 28's FPI and record
+  counts. If lesson 28 wants WAL-logged hint bits it must re-run `pg_checksums --enable` or set
+  `wal_log_hints` (playbook trap 46) and **say which in the entry, because it changes the FPI
+  numbers.**
 
-**THE MISSING-COUNTER CONTRIBUTION IS NOW EIGHTEEN DEEP, UNWRITTEN, BLOCKED ON A HUMAN** (needs
+**DISCHARGED, do not carry forward.** Lesson 26's GIFT 1/2/3 handoffs to 27: **all taken** --
+`XLogSendLogical`, `WalSndWaitForWal` and `logical_read_xlog_page` are in §1's table,
+`ReplicationSlotReserveWal`'s logical branch is folded into §1.2's snapbuild argument, and
+`confirmed_flush_lsn` vs `restart_lsn` is in §3.3's catalog-horizon paragraph. The second cluster was
+**not** rebuilt and did not need to be, exactly as lesson 26 predicted.
+
+**NEW OPEN ITEMS, with homes.** (1) **The tuplecid Assert is unreached** -- preconditions measured
+twice on the running binary, failure not reachable from SQL because the open top-level transaction
+pins the vacuum horizon against its own aborted subxact's debris. Needs an assert build or GDB.
+**Unowned, and it is the only open claim in lesson 27's entry.** (2) **The nine `stream_*`
+callbacks are untouched** -- `debug_logical_replication_streaming = immediate` is PGC_USERSET, so
+this is one `SET` away and would cost one arm. (3) **The `catalog_xmin` horizon is unpriced** --
+abandon a logical slot, run DDL, measure `pg_attribute`/`pg_class` bloat. (4) **Logical decoding on
+a standby** and (5) **TOAST reassembly** (`ReorderBufferToastReplace`) are both named and unread.
+Inherited and still open: **redo past the resident working set (from lesson 25, now three lessons
+old -- claim it in 34 or abandon it in writing)**, the lost-wakeup race under GDB, cascading
+replication and `becameHistoric`, promotion and timeline switching, and lesson 24's hot-standby
+freeze path.
+
+**THE MISSING-COUNTER CONTRIBUTION IS NOW NINETEEN DEEP, UNWRITTEN, BLOCKED ON A HUMAN** (needs
 Aryant to post to `pgsql-hackers`; an unattended run must not). **A blocked item, not a to-do; the
-first seventeen are in the entries and TRACK-ARCHIVE.md -- summarise and point, never re-list.**
-Eighteen: nothing distinguishes "the standby is keeping up" from "the standby flushes but does not
-replay" -- `restart_lsn` tracked `flush_lsn` to the byte while replay sat a 23.4 MB median behind,
-so WAL retention saw a healthy standby throughout. Lesson 25's `wal_fpi` conflation reproduced on
-the replicated path: **58,164 counted FPIs, 4,082 real, 93% fiction.**
+first eighteen are in the entries and TRACK-ARCHIVE.md -- summarise and point, never re-list.**
+Nineteen is the strongest of the set because it is a plain arithmetic error rather than a conflation:
+**`pg_stat_replication_slots.spill_bytes` reports `txn->size` captured BEFORE the write, so it omits
+`ReorderBufferDiskChange`'s 8-byte `Size` prefix on every change** -- 230,400,000 reported against
+233,600,000 measured on disk, and the error scales with change COUNT, so it is 1.4% on 472-byte rows
+and 4.6% on 69-byte ones. There is no counter for the real figure at all; `du` on `pg_replslot/`
+during a decode is the only instrument and it works only while the files exist.
 
-**Do not re-teach — lesson 26's §1-§4 and its Takeaways are the index.** Read both AS TAUGHT notes
-below before writing a word of lesson 27.
+**Do not re-teach — lesson 27's §1-§4 and its Takeaways are the index.** Read both AS TAUGHT notes
+below before writing a word of lesson 28.
 
-**Daily Diff — TWO-DAY GAP, NOT THIS LOG'S FAULT. Covered 11-08 through 12-11 inclusive, NO GAPS;
-12-12 AND 12-13 ARE BOTH OUTSTANDING. THE NEXT RUN TAKES THE OLDEST THAT FETCHES, AND ALL OF THEM IF
-ALL HAVE APPEARED.** Lesson 26 probed four endpoints: `/archive/` and the root (both stored copies
-from 12-12, both still showing 12-11 / 64 stories, with 12-12 and 12-13 unlinked in the calendar),
-and `/2026-12-12/` and `/2026-12-13/` (**both `client_error`, no content**). 12-12 has now failed on
-two consecutive runs; still recorded as **not yet published at fire time**, never as non-existent.
-**With no new edition, the digest took the unspent item this file had flagged for it -- the 12-09
-ClickHouse WalListener post -- and said so in its first line. That is the right move when the ledger
-has a flagged pairing: the lesson explained why the post's trick is legal (`ANY 1` quorum release;
-only the 8-byte `flush` field of a 34-byte `'r'` message is load-bearing at `synchronous_commit =
-on`) and named the limit the post never states (it can never serve `remote_apply`).** Unspent, take
-or drop: 12-07 LSM asymptotics (**six runs running -- DROP**); 12-10 ParadeDB unified text+vector
-index (**take this one if nothing better appears**). Lever unchanged: ~6 dense topic-phrase theme
+**Daily Diff — THE GAP IS CLOSED. Covered 11-08 through 12-13 inclusive, NO GAPS. 12-14 was probed
+directly (`/2026-12-14/`, `client_error`, no content) and is recorded as not yet published at fire
+time, never as non-existent. THE NEXT RUN TAKES 12-14 IF IT HAS APPEARED, PLUS ITS OWN DAY.**
+**12-12 PUBLISHED AFTER ALL, WITH 48 STORIES, AFTER TWO CONSECUTIVE RUNS RECORDED IT AS
+UNFETCHABLE** -- the honesty rule in the playbook earned its place today, and the corollary is new
+and worth keeping: **two failed fetches are not a death certificate; re-probe a dated edition on
+every run until it either resolves or the window genuinely closes.** The digest covered 12-12 (48
+stories) and 12-13 (54 stories) at **13.8 KB, i.e. 6.9 KB per edition**, confirming the two-edition
+amortisation for the second time. Deep dive was 12-13's **eBPF + DWARF tracing of stripped
+production PostgreSQL builds** -- the best pairing shape the playbook names, because the lesson had
+spent the day deriving `sizeof(ReorderBufferChange)` by bisecting a GUC and the post builds the tool
+that would have read it directly; the unpriced lever is **tracing overhead** (842 uprobes on an LTO
+build and not one cycle measured). Unspent, take or drop: **12-10/12-13 ParadeDB unified text+vector
+index (LISTED AND PASSED OVER TWICE NOW -- DROP IT)**. Lever unchanged: ~6-7 dense topic-phrase theme
 bullets per edition from the first draft, never a per-story list.
 
 **EVERYTHING ABOUT THE ENVIRONMENT AND THE TOOLING LIVES IN
 [`tracks/postgresql-run-playbook.md`](tracks/postgresql-run-playbook.md) — READ IT BEFORE MEASURING
-ANYTHING.** Lesson 26 added traps (41)-(46), including the full two-cluster recipe and the Debian
-config trap that makes a `pg_basebackup` standby refuse to start.
+ANYTHING.** Lesson 27 added traps (47)-(53): `pg_recvlogical -f` appending, the
+`pg_get_wal_records_info` column names, the 10-slot ceiling, the free `peek_changes` GUC sweep, **the
+build-a-band-table-from-the-commits method (52), which is the cheapest provenance tool in the file**,
+and the `wal_level = logical` set-and-reset. Lesson 26 added (41)-(46), including the two-cluster
+recipe and the Debian config trap that makes a `pg_basebackup` standby refuse to start.
 
 ## Syllabus
 
@@ -293,7 +342,7 @@ config trap that makes a `pg_basebackup` standby refuse to start.
 - [x] 24 — Checkpoints: the checkpointer's spread writes and the REDO pointer
 - [x] 25 — Crash recovery: the redo loop and the per-page LSN comparison
 - [x] 26 — Streaming replication: walsender, walreceiver, and physical replication slots
-- [ ] 27 — Logical decoding: the reorder buffer and the output plugin callbacks
+- [x] 27 — Logical decoding: the reorder buffer and the output plugin callbacks
 
 ### Part VI — Access methods (`access/nbtree`, `indexam`)
 
@@ -518,74 +567,19 @@ full-page image did not ride on the UPDATE** -- heap_page_prune_opt reached the 
 between two identical UPDATE rounds), so treat it as a standing property of this cluster, not a
 one-off. Its parallel-vacuum reassignment to lesson 34 stands and is written into the syllabus.
 
--- LESSON 25 (2026-12-12) AS TAUGHT ------------------------------------------------------------
-Document: 2026/12/2026-12-12-postgres-crash-recovery-redo-loop-page-lsn/README.md (single README,
-38.9 KB, not split -- deciding recovery is needed, the loop, the per-page comparison and where redo
-stops are one path). **38.9 KB against 49.8 (24), 37.4 (23), 52.9 (22). The 11 KB gain over lesson 24
-came from ONE thing, exactly as its note predicted: bare `file L123` citations in the body with
-permalinks only in Sources, applied FROM THE FIRST DRAFT. Keep it. Everything else was identical --
-four sections, five experiments, three diagrams, seven cited files, one clause per file in Sources,
-provenance as a TABLE. THIS NOTE WAS 7.0 KB AGAINST THE ~6 KB CAP and the lesson 26 run
-cut its "WHAT LESSON 25 OWNS" paragraph to a pointer rather than cut a measurement, as this note
-asked. That is the correct trim and the next run should make it again.** Daily Diff 10.2 KB for ONE 64-story
-edition, against the 9.9 KB record -- the theme-bullet lever worked, the overrun is the deep dive's
-three quoted-constraint paragraphs and is honest. Four Mermaid diagrams (three in the lesson: the
-pg_control state switch down to the redo start; the apply loop with ApplyWalRecord's eight steps as a
-subgraph; XLogReadBufferForRedoExtended's four outcomes with both PANIC gates -- plus one in the
-digest contrasting per-page redo against DSQL's per-key compaction). All four rendered from the
-FINISHED markdown with labels read back, none needing a second pass; stadium nodes `([""])` and
-`&le;` both work and a `|` inside a quoted label survives again.
-
-WHAT LESSON 25 OWNS, so no later lesson re-teaches it: **the entry's four numbered sections ARE
-the index -- read them, do not read a restatement here.** In one line each: recovery is triggered
-by `ControlFile->state != DB_SHUTDOWNED` and nothing else; `ApplyWalRecord`'s eight steps run in
-a fixed order with `CheckRecoveryConsistency` last and a no-op in crash recovery (closed by
-lesson 26's E2); `XLogReadBufferForRedoExtended`'s four outcomes turn on
-`lsn <= PageGetLSN(page)` with two PANIC gates; `include_image = needs_backup ||
-XLR_CHECK_CONSISTENCY` while `BKPIMAGE_APPLY` is set only `if (needs_backup)`, which is the whole
-difference between restore and compare; and `ValidXLogRecordHeader` checks the prev-link BEFORE
-the CRC.
-
-MEASUREMENTS THAT CLOSED EXACTLY, so they can be cited rather than redone: **986,485 records /
-94,758,576 bytes replayed in 0.40 s, accounted to ZERO bytes** -- 94,059,507 record bytes + 421,357
-MAXALIGN padding + 277,712 page headers (11,563 short + 5 long) = the LSN span exactly; **2,466,212
-records/s and 225.9 MB/s with 0.38 s of CPU inside 0.40 s elapsed**, i.e. single-threaded and
-CPU-bound on a resident working set, reproduced at 2.68M and 2.62M records/s on two other streams;
-**1,049,091 block references over 7,869 distinct blocks against 7,877 buffers written by the
-end-of-recovery checkpoint** (within 8); only **30 of 1,049,091 references carried an image** in a
-bulk load because 6,350 are `+INIT` references on pages the WAL initializes; the redo-to-checkpoint
-gap at **56 bytes** quiesced, twice, matching lesson 24; **E2's designed split: 1,400 block
-references = 400 BLK_RESTORED / 600 BLK_DONE / 400 BLK_NEEDS_REDO, and 400 of the 600 skips were
-decided by EQUALITY (lsn == PageGetLSN), not by strict less-than** -- so `<` instead of `<=` would
-redundantly re-apply 29% of the block work in that one experiment; **wal_consistency_checking at
-45.9x the WAL (3,878,863 -> 177,877,411 bytes for IDENTICAL statements) and 7.7x the redo time
-(15 ms -> 116 ms), i.e. 2.5 us per masked comparison**, with 40,165 images present and NOT applied
-against 30 applied; and **E4: an interrupted recovery restarted at the byte-identical
-`redo starts at 0/25BC2AB8`** with pg_control reading `in crash recovery` / minRecoveryPoint `0/0`,
-replaying all 3,404,785 records again in 1.30 s for correct final data.
-
-THE SURPRISE WORTH REPEATING: **a zeroed WAL tail destroys committed data silently and the cluster
-reports a clean start.** 12.7 MB of zeros written from the flush LSN produced
-`invalid record length ... expected at least 24, got 0`, redo stopped at the previous record,
-**20,000 committed rows were gone**, and the next log line was
-`database system is ready to accept connections`. Nothing says recovery stopped short of your last
-commit, because nothing knows where it was. Second variant, a mechanism finding: **4,096 bytes of
-random garbage never reached the CRC** -- it failed on `record with incorrect prev-link`, a 64-bit
-back-link being a far cheaper filter than a checksum over the payload.
-
-LEFT OPEN, with homes: (1) **BLK_NOTFOUND / XLogCheckInvalidPages** -- see the open items above.
-(2) **redo past the resident working set** -- every rate here is a page-cache number. (3) **the sync
-phase is still unmeasurable here** (fsync 25-35 us, lesson 23), so "the sync phase is where
-checkpoints hurt" remains received wisdom in this log. (4) **the per-tablespace write ORDER** is not
-observable from userspace; the slice arithmetic is exercised and its inputs are exact, which is all
-lesson 25 claimed.
-
-Throwaway objects left by this run: NONE -- all eleven pg25_* tables and tablespace pg25_ts2 are
-dropped, `pg_tables where tablename like 'pg25%'` is empty, pg_tablespace is back to 2 rows.
-**THE pgNN_* PREFIX CONVENTION HELD for the third run running.** `wal_keep_size` was ALTER SYSTEM
-RESET and re-verified at `0 / default`. **NOTE: E5 deliberately left the tail of WAL segment ...03E
-corrupted** -- harmless, recovery truncated there and the cluster is consistent, but a later run
-inspecting old WAL should not be surprised. Harness scripts live in /var/tmp/pglab.
+-- LESSON 25 (2026-12-12) NOTE ARCHIVED ON 2026-12-14 -------------------------------------------
+Lesson 25's full "AS TAUGHT" note was rotated out by the lesson 27 run to keep this block at the
+two most recent lessons. It is preserved verbatim in this file's git history: read TRACK.md at
+commit e939c9354c7a7726fdd4043d2ce6a3c3fa0ee925, blob
+a624e9e3e5c902c4d33d1e76f818664f8e6873e4 (60,489 bytes, byte-verified by that run before editing),
+lines 521-589. See TRACK-ARCHIVE.md, row "PG 25". Its durable findings are carried forward above and
+in lesson 26's note: the zeroed-WAL-tail surprise (12.7 MB of zeros, 20,000 committed rows gone,
+`database system is ready to accept connections` on the next line), 4,096 bytes of random garbage
+failing on the prev-link BEFORE the CRC, the 986,485-record / 94,758,576-byte redo accounted to
+ZERO bytes, and 2.5 us per masked comparison -- which lesson 26 then replicated at 16.3 us and
+lesson 27 cited as the local-vs-replicated baseline. Its still-open item **redo past the resident
+working set** is carried in the open items above and is now THREE lessons old; claim it or abandon
+it in writing.
 
 -- LESSON 26 (2026-12-13) AS TAUGHT ------------------------------------------------------------
 Document: 2026/12/2026-12-13-postgres-streaming-replication-walsender-walreceiver-slots/README.md
@@ -675,6 +669,112 @@ their defaults. **THE pgNN_* PREFIX CONVENTION HELD for the fourth run running.*
 `pg_checksums --enable` while the cluster was down, 948 files / 2,820 blocks, seconds), which closes
 lesson 22's `XLogSaveBufferForHint` item and makes hint-bit writes WAL-logged. A FRESH container is
 back to checksums off, so **re-run the conversion if a lesson depends on it** (playbook trap 46).
+Harness scripts live in /var/tmp/pglab.
+
+-- LESSON 27 (2026-12-14) AS TAUGHT ------------------------------------------------------------
+Document: 2026/12/2026-12-14-postgres-logical-decoding-reorder-buffer/README.md (single README,
+51.8 KB, not split -- the dispatch, the buffer, the replay and the plugin are one pipeline and the
+commit record is the hinge). **51.8 KB against 50.9 (26), 38.9 (25), 49.8 (24). The bare-citation
+lever was applied from the first draft and held; the overrun against lesson 25 is content and the
+arithmetic is the playbook's: SIX measurement arms, THREE diagrams, sixteen cited sources, a
+nine-row provenance table AND six band tables. The band tables are the new cost -- ~3 KB that
+lesson 26 did not pay, because lesson 26 had three differing files and this lesson had six. If a
+later lesson again finds half a directory changed between the tags, budget 3 KB for the maps or put
+them in the playbook instead of the entry.** Daily Diff 13.8 KB for TWO editions (48 + 54 stories)
+= 6.9 KB each, which confirms the two-edition economics for the second time. Four Mermaid diagrams
+(three in the lesson: the rmgr dispatch with the snapbuild state machine as a subgraph; the memory
+accounting and the two eviction selectors down to the spill file; the replay path with the
+binaryheap merge -- plus one in the digest contrasting name-based uprobes against DWARF
+copy-address probing). **All four rendered from the FINISHED markdown on the FIRST pass with labels
+read back; `&rarr;`, `&rArr;`, `&ge;`, `&lt;slot&gt;`, a stadium node, a hexagon `{{...}}`, and a
+label containing `txn-&gt;size += sz; rb-&gt;size += sz` with a semicolon all survive.**
+
+WHAT LESSON 27 OWNS, so no later lesson re-teaches it: **the entry's four numbered sections are the
+index.** In one line each: §1 is the pipeline -- the two front ends (`XLogSendLogical` walsender.c
+L3134 / logicalfuncs.c) sharing `LogicalDecodingProcessRecord` (decode.c L91), the
+`ReorderBufferAssignChild` call that runs BEFORE the switch for every record, the `rm_decode` table
+as the filter (SIX rmgrs define it; every index AM is NULL), and `SnapBuildFindSnapshot`'s four
+states each needing one drained RUNNING_XACTS. §2 is the buffer -- the twelve-member tagged union of
+which FIVE reach a plugin, the slab/slab/generation context triple, `ReorderBufferChangeSize`
+L4378, `ReorderBufferCheckMemoryLimit` L3847's `>=` loop, and the two selectors differing in that
+`ReorderBufferLargestTXN` CAN pick a subtransaction while
+`ReorderBufferLargestStreamableTopTXN` cannot. §3 is replay -- commit order outside, the
+`binaryheap` over (toplevel + subxacts) x (memory + .spill) inside, `ReorderBufferBuildTupleCidHash`
+L1750 keyed on (RelFileLocator, ItemPointer), and `max_changes_in_memory` = 4096 being restore-only.
+§4 is the plugin -- the 22-entry callback table (5 mandatory), the
+`OutputPluginPrepareWrite`/`Write` pair, and `output_plugin_libraries` as a security boundary.
+**NOT read and NOT blob-verified: worker.c, applyparallelworker.c, tablesync.c, relation.c --
+i.e. the whole SUBSCRIBER side. `ReorderBufferToastReplace` L4997 and the tup_context were named
+and not read.**
+
+MEASUREMENTS THAT CLOSED EXACTLY, so they can be cited rather than redone: **the per-change
+accounting constant pinned TWICE independently** -- a slope of exactly **1.000** across tuple
+lengths 69 and 472 (173.00 and 576.00 bytes per change) giving a **104.00-byte intercept**, and a
+1 kB bisection putting the eviction cliff at **exactly 11,520,000 = 20,000 x 576** with
+**11,520,000 itself still spilling once, proving `>=` not `>`**; **`spill_count` = ceil(total /
+work_mem) in 4 of 4 arms** (176 / 44 / 11 / 3 at 64 kB / 256 kB / 1 MB / 4 MB) with **`spill_bytes`
+INVARIANT at 11,520,000 across all four** -- work_mem buys write events, not bytes; **spilling
+11.52 MB in 176 events cost 47 ms over not spilling at all (0.151 vs 0.104 s), a page-cache
+number**; **E2d, the counter bug: 230,400,000 reported vs 233,600,000 actually on disk at the peak
+of a 400,000-row transaction, a difference of exactly 400,000 x 8** (= `ReorderBufferDiskChange`'s
+`Size` prefix), with **13 spill files, one per WAL segment spanned, not one per spill event**, and a
+mean 65,667 bytes per event against the 65,536 limit; **E1's filter -- 406 records / 151,323 bytes
+of WAL yielding 117 changes, with Btree at 65.5% of the record bytes and 115,528 bytes of FPI all
+discarded**, 42 NEW_CID records at exactly 60 bytes each all attributed to the one DDL transaction,
+and 4,176 bytes over 51 records of pure logical-only overhead; **E3a's ordering -- interleaved
+writes at 0/F81CAF0, B70, BB8, C00 emerging as two contiguous blocks ordered by commit LSN, higher
+xid FIRST**; **E3b's merge -- five xids, six heap INSERTs, output at LSNs 550/590/5D8/690/6D8 with
+0/F995618 (the aborted subxact's) missing and nothing marking the gap**, and `ROLLBACK TO SAVEPOINT`
+proven to allocate a FRESH subxid for the next statement (772, not 769); **E4b -- a row decoded as
+`c[integer]:55` while the live catalog reads `........pg.dropped.4........`**; **E5c -- 67,322
+pgoutput payload bytes + 1,120 pg_recvlogical newlines = 68,442 exactly**, B=21 / C=26 / I=59 /
+U=59 / D=17 / R=51 with **ONE R message for 1,111 changes**, against 111,469 test_decoding text
+bytes = **60.4%**; **E6 -- slot creation blocking 5.045 s on one open writer (log lines 5.003 s
+apart) against 0.050 s quiet**.
+
+THE SURPRISE WORTH REPEATING: **the provenance check found a live bug again, and this time the
+preconditions were reproducible on the running binary but the failure was not.** `ff5ba5f1`
+(2026-10-14, Bug #19555, backpatched to 14) is in 16.16 and NOT in 16.15: TUPLECID changes are
+queued on the TOP-LEVEL transaction and a subxact abort never removed them, so
+`ReorderBufferBuildTupleCidHash` can see two entries under one (RelFileLocator, ItemPointer) key.
+Two independent traces produced exactly that -- pg_attribute **tid 1/13** (cmax 1 from the aborted
+subxact, cmax 3 from the survivor) and **tid 6/10** (cmax 1 vs cmax 7). **Both of the function's
+Asserts HOLD in both traces**, because command ids grow monotonically inside a transaction and the
+aborted subxact always ran earlier, so its cmax is always the smaller one; the decoded output was
+correct both times. Tripping it needs the dead catalog TID RE-INSERTED with a fresh cmin, which
+needs the aborted subxact's dead pg_attribute tuple pruned before the second DDL -- and
+**`VACUUM (FREEZE) pg_attribute` from a second session, timed into the gap, did NOT reclaim it,
+because the still-open top-level transaction pins the vacuum horizon against its own aborted
+subxact's debris** (lesson 14's MyProc->xmin finding, biting from a new side). The remaining path is
+an assert-enabled build or a GDB breakpoint. **This is the one OPEN claim in the entry and it is
+flagged as such in Where This Breaks Down §5.** Second finding, cheaper and fully closed:
+`07963803` added a `check_hook` to `output_plugin_libraries` in 16.16 only, so on 16.15 both `SET`
+and `set_config()` **accept a syntactically invalid list**, and `StartupDecodingContext` then reads
+an unparseable list as the EMPTY list -- every plugin is refused and the error names the plugin
+rather than the typo. **Verified on the running binary, both entry points.**
+
+LEFT OPEN, with homes: (1) **reach the tuplecid Assert** -- assert build or GDB; unowned, and the
+only way to close §5. (2) **the nine `stream_*` callbacks are completely unexercised** --
+`debug_logical_replication_streaming = immediate` is one PGC_USERSET away; unowned. (3) **price the
+`catalog_xmin` horizon** (pg_attribute/pg_class bloat behind an abandoned logical slot) -- the
+logical counterpart to lesson 26's hot_standby_feedback arm; unowned. (4) **logical decoding on a
+standby** -- `xlog_decode`'s XLOG_PARAMETER_CHANGE branch exists for it and was not touched.
+(5) **TOAST reassembly** -- `ReorderBufferToastReplace` and the generation context are a different
+accounting problem from §2's. Inherited and still open: redo past the resident working set
+(25, now three lessons old), the lost-wakeup race under GDB (26), cascading replication and
+`becameHistoric` (26), promotion and timeline switching (26), and lesson 24's hot-standby freeze
+path, still unowned.
+
+Throwaway objects left by this run: NONE -- all pg27_* tables are dropped
+(`pg_tables where tablename like 'pg27%'` returns 0), `pg_replication_slots` is EMPTY,
+`pg_publication` is EMPTY, `pg_replslot/` has no slot directories, and `logical_decoding_work_mem`,
+`debug_logical_replication_streaming` and `output_plugin_libraries` are all back to `default`.
+**THE pgNN_* PREFIX CONVENTION HELD for the fifth run running.**
+**NO PERMANENT CHANGE: `wal_level` was set to `logical` for this lesson and ALTER SYSTEM RESET
+afterwards, re-verified at `replica / default`** -- deliberately, because logical-level WAL adds
+NEW_CID records to every transaction and would distort lessons 28-30's index measurements. A lesson
+that needs logical decoding must re-set it; it costs one `ALTER SYSTEM` and one restart.
+`data_checksums` is back OFF (fresh container, playbook trap 46) and this run did not re-enable it.
 Harness scripts live in /var/tmp/pglab.
 
 -->
