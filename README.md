@@ -31,7 +31,7 @@ Every lesson is written to be *runnable*: it carries a hands-on exercise you can
 
 ## Current Track
 
-**PostgreSQL Internals**: **Lesson 27 of 35** next · mode `lesson` · 26 shipped · [syllabus and
+**PostgreSQL Internals**: **Lesson 28 of 35** next · mode `lesson` · 27 shipped · [syllabus and
 progress &rarr;](TRACK.md) · [run playbook &rarr;](tracks/postgresql-run-playbook.md)
 
 The track was paused on 2026-10-30 after lesson 10 so that JanusGraph could be the active subject.
@@ -55,8 +55,13 @@ that comparison check itself. Lesson 26 took streaming replication on 2026-12-13
 loops and their four-message protocol, the four LSNs and the three synchronous-replication queues
 they feed, the physical slot as the one object that pins WAL on the primary, and the state machine
 that decides where a standby's next page comes from. It built the second cluster that lessons 23, 24
-and 25 had all deferred to it, and discharged all three of their inherited items. Lesson 27 takes
-logical decoding: the reorder buffer and the output plugin callbacks.**
+and 25 had all deferred to it, and discharged all three of their inherited items. Lesson 27 closed
+Part V on 2026-12-14 with logical decoding — the rmgr dispatch that discards every index record in
+the stream, the reorder buffer's per-change accounting and its two eviction selectors, the binary
+heap that merges a transaction's subtransactions back into LSN order, the historic snapshot that
+reconstructs a tuple descriptor the live catalog has thrown away, and the 22-entry output plugin
+callback table that turned into a security boundary in 16.15. Lesson 28 opens Part VI, access
+methods, with nbtree: the Lehman-Yao variant, the high key, and right-links.**
 
 The source is **pinned in `TRACK.md`'s front matter**. Lessons 07-20 read Ubuntu source package
 `postgresql-16` 16.15-0ubuntu0.24.04.1, which was also the build the container's cluster runs.
@@ -359,7 +364,7 @@ there never even reached the CRC, failing on the 64-bit `xl_prev` back-link firs
 The `tracks/` folder therefore holds no paused syllabus at the moment. What it does hold is
 [`tracks/postgresql-run-playbook.md`](tracks/postgresql-run-playbook.md) — the active track's
 operational knowledge: the pre-installed cluster, how source provenance is proved, how to recover a
-file too large for one tool call, and forty cumulative measurement traps — plus the JanusGraph
+file too large for one tool call, and fifty-three cumulative measurement traps — plus the JanusGraph
 track's two frozen PR-candidate registers. None of those are tracks.
 
 ### Previous track: JanusGraph Codebase — complete
@@ -544,3 +549,4 @@ Entries before 2026-09-16 predate the track model. They came from a five-slot to
 | 2026-12-11 | 24 | [Checkpoints: the checkpointer's spread writes and the REDO pointer](2026/12/2026-12-11-postgres-checkpoints-redo-spread-writes/README.md) | PostgreSQL | [digest (2026-12-09 + 2026-12-10 editions)](2026/12/2026-12-11-postgres-checkpoints-redo-spread-writes/daily-diff.md) |
 | 2026-12-12 | 25 | [Crash recovery, the redo loop, and the per-page LSN comparison](2026/12/2026-12-12-postgres-crash-recovery-redo-loop-page-lsn/README.md) | PostgreSQL | [digest (2026-12-11 edition)](2026/12/2026-12-12-postgres-crash-recovery-redo-loop-page-lsn/daily-diff.md) |
 | 2026-12-13 | 26 | [Streaming replication: walsender, walreceiver, and physical replication slots](2026/12/2026-12-13-postgres-streaming-replication-walsender-walreceiver-slots/README.md) | PostgreSQL | [digest (no 2026-12-12 or 2026-12-13 edition; deep dive on an unspent 2026-12-09 item)](2026/12/2026-12-13-postgres-streaming-replication-walsender-walreceiver-slots/daily-diff.md) |
+| 2026-12-14 | 27 | [Logical decoding: the reorder buffer and the output plugin callbacks](2026/12/2026-12-14-postgres-logical-decoding-reorder-buffer/README.md) | PostgreSQL | [digest (2026-12-12 + 2026-12-13 editions)](2026/12/2026-12-14-postgres-logical-decoding-reorder-buffer/daily-diff.md) |
