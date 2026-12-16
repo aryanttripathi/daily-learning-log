@@ -11,7 +11,7 @@ carries the whole file content inline, and this run measured where that breaks: 
 one row to it would have risked the file. The same split was made the same day for the run playbook
 (`tracks/postgresql-run-playbook-2.md`), and the JanusGraph PR-candidate registers already use it.
 **The rule, now recorded in `TRACK.md`: keep any file this log pushes under ~45 KB, and split rather
-than gamble.**
+than gamble.** (Lesson 29 moved that line: see the `PG 27` row below.)
 
 **What an archive row is for.** `TRACK.md` keeps the handover notes for the two most recent lessons
 only. Older notes are never deleted — they stay verbatim in `TRACK.md`'s own git history — and a row
@@ -19,6 +19,51 @@ here names the exact commit, blob and line range to read one back. The note-bloc
 explicit that a note may not be dropped without its archive row being added first.
 
 ## Rows
+
+### PG 27 — PostgreSQL lesson 27 (2026-12-14), logical decoding and the reorder buffer
+
+| field | value |
+|---|---|
+| archived on | 2026-12-16, by the lesson 29 run |
+| read `TRACK.md` at commit | `fdc747fba34c5219809d12afd72cb88424338685` |
+| blob | `9f755f2fcd754be19c06ecdce82ea597d11cb023` |
+| blob size | 46,302 bytes |
+| lines | **406–467** (the `-- LESSON 27 (2026-12-14) AS TAUGHT --` block) |
+| entry it indexes | [`2026/12/2026-12-14-postgres-logical-decoding-reorder-buffer/README.md`](2026/12/2026-12-14-postgres-logical-decoding-reorder-buffer/README.md) |
+
+Rotated out because the note-block policy caps the block at the two most recent lessons, and lesson
+29's own note took its slot. At 5,310 bytes it was inside the ~6 KB cap, so nothing was cut from it
+before archiving — unlike the PG 26 row below, this one was rotated on schedule rather than because
+it had outgrown the block.
+
+**Durable findings were carried forward before the note was dropped**, so reading the archived copy
+is for provenance, not for facts still in use:
+
+- The byte-equality index for `src/backend/replication`, `replication/logical` and
+  `replication/pgoutput`, and for the ~24 headers lesson 27 cited, is in `TRACK.md`'s front matter
+  under *VERIFIED BYTE-EQUAL AT BOTH TAGS*, including the `snapbuild.c` special case (it differs
+  across the tags but its one hunk is line-count preserving, so its line numbers are identical).
+- The `reorderbuffer.c` / `decode.c` / `logical.c` / `pgoutput.c` / `walsender.c` band tables are
+  pointed to from the *KNOWN TO DIFFER* list and live in full in the lesson 27 entry.
+- The **tuplecid bug `ff5ba5f1`** (Bug #19555), present in the running 16.15 binary — TUPLECID
+  changes queued on the top-level transaction that a subxact abort never removes — is the one still
+  **open claim** in lesson 27's entry, and is carried in `TRACK.md`'s open-items list as needing an
+  assert build or GDB. The second provenance finding, `07963803`'s missing `check_hook` on
+  `output_plugin_libraries`, is fully closed and lives in the entry.
+- The `logical_decoding_work_mem` sweep method, the `peek_changes` non-advancement trick, the
+  `pg_recvlogical` append trap and the `max_replication_slots` wall are playbook volume 1 traps
+  (47)–(53).
+- **The strongest of the nineteen missing counters** —
+  `pg_stat_replication_slots.spill_bytes` omitting `ReorderBufferDiskChange`'s 8-byte `Size` prefix
+  per change, 230,400,000 reported against 233,600,000 on disk — is summarised in `TRACK.md`'s
+  missing-counter paragraph and measured in full in the entry.
+
+**And a correction this row exists to record.** The "~45 KB push ceiling" stated at the top of this
+file is **conservative by at least 1.5 KB**: lesson 29 pushed `TRACK.md` at 46,357 bytes and the root
+`README.md` at 46,213 bytes, both first try, and the file this row archives from was itself pushed at
+46,302 bytes by the lesson 28 run that wrote the rule. **The known-good band is therefore ≤ ~46.4 KB,
+and the known-bad point is still 66 KB.** The rule stands as a planning target — split before you
+reach it — but a run that lands at 46 KB should not spend an hour trimming.
 
 ### PG 26 — PostgreSQL lesson 26 (2026-12-13), streaming replication
 
