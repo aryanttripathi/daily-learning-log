@@ -165,6 +165,111 @@ split_part(ltrim(ctid::text, '('), ',', 1)      -- block number
 rtrim(split_part(ctid::text, ',', 2), ')')      -- offset number
 ```
 
+## (58) NEW 2026-12-16: `stateDiagram-v2` REJECTS `<br/>` AND NAMED HTML ENTITIES IN TRANSITION LABELS.
+
+Everything the cumulative Mermaid set says about `<br/>`, `&rarr;`, `&ge;` and friends is true of
+`flowchart`, `sequenceDiagram` and the rest — **and false of `stateDiagram-v2`.** A state machine
+written as
+
+```
+A --> B: _bt_mark_page_halfdead<br/>downlink removed<br/>XLOG_BTREE_MARK_PAGE_HALFDEAD
+```
+
+fails with a parser error listing the tokens it expected (`sDef`, `style`, `class`, `direction_tb`,
+...) and `got 'INVALID'`. A `note right of X ... end note` block in the same diagram is a second
+candidate cause; neither was isolated, because the fix is not to isolate it.
+
+**The fix: draw the state machine as a `flowchart TD`.** Nodes carry the state name and its
+mechanics, edges carry the transition, and everything in the verified entity/`<br/>` set works again.
+Stadium nodes `(["..."])` for entry and exit, a `{{"..."}}` hexagon as an inline annotation in place
+of a `note`, and a **cycle** (`Recyclable --> Allocbuf --> Live`) all render. Lesson 29 did this and
+all three of its diagrams rendered from the finished markdown on the first pass afterwards.
+
+Corollary worth stating because it saves a cycle: **`mmdc` failing on one block does not tell you
+the markdown is broken** — render each fenced block separately, and check `os.path.getsize(svg) > 5000`
+rather than the exit code (volume 1 already warns that a successful render followed by `grep -c`
+returning 0 exits nonzero).
+
+## (59) NEW 2026-12-16: `index_form_tuple` COMPRESSES A WIDE VARLENA INDEX KEY, SO `repeat('x', N)` CANNOT BUILD A WIDE INDEX TUPLE.
+
+To make an index whose tuples approach `BTMaxItemSize` (2,704 bytes on an 8 kB page) — which you want
+whenever the experiment needs frequent splits or a large `INSERT_UPPER` record — the obvious move is a
+`text` column holding `repeat('x', 2600)`. It does not work: index tuples over `TOAST_INDEX_TARGET`
+are compression candidates, and a run of one character compresses to nothing. **The signature is an
+index that is far too small: 75 pages for 20,000 rows, with `avg_item_size` around 40.**
+
+Use incompressible bytes instead, and note the second limit in the same breath:
+
+```sql
+-- gen_random_bytes is capped at 1024 bytes per call: "ERROR: Length not in range"
+CREATE TABLE t(k bytea);
+CREATE INDEX t_i ON t(k);
+INSERT INTO t SELECT gen_random_bytes(1000)||gen_random_bytes(1000)||gen_random_bytes(680)
+              FROM generate_series(1,300) g;
+```
+
+That gives `avg_item_size = 2696` and `avg_live_items = 2.5` per leaf — 355 index pages for 300 rows.
+Verify with `bt_multi_page_stats(..., type='l')` before building anything on top of it; a run of
+`md5()` output is hex and still compresses usefully, so random bytes, not random text.
+
+## (60) NEW 2026-12-16: A CRASH-TIMING CAMPAIGN NEEDS A NEVER-COMMITTING LOOP, NOT A BOUNDED `INSERT`.
+
+To catch a transient on-disk state (`BTP_INCOMPLETE_SPLIT`, `BTP_HALF_DEAD`) you must `kill -9` the
+postmaster **while the operation is in flight**. A bounded `INSERT ... FROM generate_series(1,6000)`
+finishes in well under a second on this host, so ten attempts with sleeps from 0.8 s to 3.0 s all
+killed an *idle* cluster: the row count rose by exactly 6,000 every time and the flag was never
+caught. The signature is a clean per-attempt delta — if the work completed, you killed nothing.
+
+```sql
+DO $$ BEGIN LOOP
+  INSERT INTO t SELECT gen_random_bytes(1000)||gen_random_bytes(1000)||gen_random_bytes(680)
+                FROM generate_series(1,200) g;
+END LOOP; END $$;
+```
+
+Launch it with a plain `&` (volume 1 trap (24)), sleep past the warm-up, `pkill -9 -u postgres
+postgres`, then volume 1 trap (35)'s socket-lock cleanup before `pg_ctlcluster 16 main start`, and
+**poll `psql -c 'select 1'` in a short loop instead of a fixed `sleep`** — a query issued while the
+cluster is still in recovery fails and the attempt reports a false negative.
+
+**The probability lever is the size of the record you want recovery to MISS.** Recovery stops at the
+end of valid WAL; a record the cut lands inside is not replayed. So make that record large: ~6 kB
+`UNLINK_PAGE` records caught a half-dead page on **attempt 1**, while `BTP_INCOMPLETE_SPLIT` needed
+`INSERT_UPPER` to be ~2.7 kB (trap 59's wide keys) and still took **three** kills. Eleven `kill -9`
+cycles in one run, all recovering cleanly, is a normal cost for this class of experiment.
+
+## (61) NEW 2026-12-16: ANY `pg_walinspect` RANGE THAT SPANS A CHECKPOINT NEEDS `wal_keep_size` PINNED FIRST.
+
+Volume 1 trap (36) records this for crash experiments. It is not specific to crashes: **the standard
+measurement shape — `CHECKPOINT; SELECT pg_current_wal_lsn(); <workload>; CHECKPOINT; SELECT
+pg_current_wal_lsn();` — recycles its own starting segment** as soon as the workload is large enough
+to advance the checkpoint, and `pg_get_wal_records_info` then fails with
+`requested WAL segment pg_wal/0000000100000000000000NN has already been removed`. Three of lesson
+29's first four arms died this way, and the failure arrives *after* the workload has run, so the
+measurement is lost rather than skipped.
+
+```sql
+ALTER SYSTEM SET wal_keep_size = '4GB';   -- PGC_SIGHUP
+SELECT pg_reload_conf();                  -- then SHOW wal_keep_size, do not assume
+```
+
+`ALTER SYSTEM RESET wal_keep_size` at the end of the run and re-check `pg_settings.source = 'default'`.
+Do this **before the first arm**, not after the first failure.
+
+## (62) NEW 2026-12-16: `text || "char"` IS AMBIGUOUS, SO `bt_page_stats.type` NEEDS AN EXPLICIT CAST.
+
+`bt_page_stats` and `bt_multi_page_stats` return `type` as `"char"` (one byte: `l`, `i`, `r`, `d`,
+`D`, `e`), not `text`. Building a display string with `'... type='||type` fails with
+`operator is not unique: text || "char"` and a hint about explicit casts — and inside a multi-`-c`
+script the surrounding statements keep running, so the arm reports its other numbers and silently
+drops the one you wanted. Write `type::text`. The page types worth knowing: **`d` = deleted leaf,
+`D` = deleted internal, `e` = EMPTY, which is what a half-dead page reports** — not a type you would
+guess, and the only way `bt_page_stats` distinguishes it is the `btpo_flags & 16` test.
+
+Same run, same shape, already written down and still paid for: **trap (33)** bit again
+(`'x '||rm||' n='||count(*)` with `group by 1` → `aggregate functions are not allowed in GROUP BY`).
+Aggregate in a subquery, concatenate in the outer one.
+
 ## Standing notes added 2026-12-15
 
 **Mermaid, cumulative verified set.** Lesson 28 rendered three diagrams from the finished markdown
@@ -184,6 +289,34 @@ whole-index form, and it needs `WHERE type <> 'e'` to drop empty pages before an
 (200,546 leaf items = 200,000 rows + 546 non-rightmost leaves). `bt_page_stats` exposes
 `btpo_flags`, so `BTP_HALF_DEAD`, `BTP_DELETED` and `BTP_INCOMPLETE_SPLIT` are all directly
 observable without a debugger.
+
+## Standing notes added 2026-12-16
+
+**THE PUSH CEILING IS HIGHER THAN ~45 KB, AND NOW HAS A BAND.** Volume 2 was created on the strength
+of "44.6 KB pushed, 66 KB rejected". Lesson 29 pushed **`TRACK.md` at 46,762 bytes, the root
+`README.md` at 46,213 and its own entry at 45,435, all first try**, and the `TRACK.md` the lesson 28
+run itself wrote was 46,302. **Known-good is therefore ≤ ~46.8 KB; known-bad is still 66 KB; the gap
+46.8-66 KB is untested.** (`TRACK-ARCHIVE-2.md`'s `PG 27` row quotes 46,357 for `TRACK.md` — that was
+the draft size before a last edit; **this figure is the measured one**.) Keep ~45 KB as the planning target and split before you reach it, but **do not spend a
+pass trimming a file from 46.3 KB to 44.9 KB** — that is the cheapest thing in this file to get wrong
+in the expensive direction. Measure in BYTES: `len(t.encode())`, not `len(t)`, because em dashes and
+arrows are multi-byte and a 46,095-character file is a 47,098-byte push.
+
+**nbtree instruments, extended by lesson 29.** On top of volume 2's 2026-12-15 note: `bt_page_items`
+returns `tids` as an array, so `coalesce(array_length(tids,1),0)` is `nposting` (NULL for a
+non-posting tuple), and `itemlen` plus `nposting` together identify a posting list without any
+decoding. The flag tests are `(btpo_flags & 16) <> 0` for half-dead, `& 4` for deleted, `& 128` for
+incomplete split, and `& 256` for `BTP_HAS_FULLXID`; a deleted leaf reads **261**, a deleted internal
+page **260**, an incomplete-split leaf **129**, and a half-dead leaf **17**. To count downlinks to a
+block across the whole index, unnest `bt_page_items` over the internal and root pages and parse the
+`ctid` with volume 2 trap (57)'s `split_part` idiom — `(ctid::text)::point` still does not work.
+
+**Cluster state left by lesson 29.** `wal_level = replica`, `data_checksums = off`,
+`wal_log_hints = off`, all `source = default`; `wal_keep_size` was set to `4GB` for the run and
+`ALTER SYSTEM RESET` at the end, re-verified `default`. `pageinspect`, `pg_walinspect` and `pgcrypto`
+are installed and left installed. Three PostgreSQL-29 fixtures were deliberately left in the
+`postgres` database (`pg29_p`, `pg29_q`, `pg29_r` with their indexes, ~10 MB each) as ready-made
+tombstone-chain and diverged-fast-root test subjects; drop them if unwanted.
 
 **Cluster state left by lesson 28, unchanged from lesson 27's reset.** `wal_level = replica`,
 `data_checksums = off`, `wal_log_hints = off`, all `source = default`; **nothing was
