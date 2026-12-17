@@ -11,7 +11,10 @@ carries the whole file content inline, and this run measured where that breaks: 
 one row to it would have risked the file. The same split was made the same day for the run playbook
 (`tracks/postgresql-run-playbook-2.md`), and the JanusGraph PR-candidate registers already use it.
 **The rule, now recorded in `TRACK.md`: keep any file this log pushes under ~45 KB, and split rather
-than gamble.** (Lesson 29 moved that line: see the `PG 27` row below.)
+than gamble.** (Lesson 29 moved that line, and lesson 30 moved it again: see the `PG 27` row below.
+**Known-good is now ≤ ~47.6 KB, measured** — `TRACK.md` at 47,152 bytes and the root `README.md` at
+47,552 both accepted first try on 2026-12-17. 66 KB remains the only known-bad point and the band
+between them is still untested.)
 
 **What an archive row is for.** `TRACK.md` keeps the handover notes for the two most recent lessons
 only. Older notes are never deleted — they stay verbatim in `TRACK.md`'s own git history — and a row
@@ -19,6 +22,45 @@ here names the exact commit, blob and line range to read one back. The note-bloc
 explicit that a note may not be dropped without its archive row being added first.
 
 ## Rows
+
+### PG 28 — PostgreSQL lesson 28 (2026-12-15), nbtree's high key and right-links
+
+| field | value |
+|---|---|
+| archived on | 2026-12-17, by the lesson 30 run |
+| read `TRACK.md` at commit | `f414300193e3e08da40379da67668178eccc48f3` |
+| blob | `a0cf1b3a51535a2ecbe0a7b32b6ab18ece3e728a` |
+| blob size | 46,762 bytes |
+| lines | **398–465** (the `-- LESSON 28 (2026-12-15) AS TAUGHT --` block) |
+| entry it indexes | [`2026/12/2026-12-15-postgres-nbtree-high-key-right-links/README.md`](2026/12/2026-12-15-postgres-nbtree-high-key-right-links/README.md) |
+
+Rotated out on schedule: the note-block policy caps the block at the two most recent lessons, and
+lesson 30's own note took its slot. At 5,885 bytes it was a little under the ~6 KB cap, so nothing
+was cut from it before archiving.
+
+**Durable findings were carried forward before the note was dropped**, so reading the archived copy
+is for provenance, not for facts still in use:
+
+- The byte-equality index for the whole of `src/backend/access/nbtree` — eleven files plus
+  `nbtree.h` and `nbtxlog.h` — is in `TRACK.md`'s front matter under *VERIFIED BYTE-EQUAL AT BOTH
+  TAGS*, and **lesson 30 re-verified every one of those files by local blob hash this run**, adding
+  `indexam.c`, `genam.c`, `tidbitmap.c`, `nodeBitmapHeapscan.c`, `nodeBitmapIndexscan.c`,
+  `nodeIndexscan.c`, `heapam_handler.c`, `amapi.h`, `relscan.h`, `genam.h` and `tidbitmap.h` to the
+  same list.
+- The `nbtpage.c` band table it built from two intervening commits was **independently re-derived
+  by fetch-and-diff by lesson 29 and came out identical**; it is recorded as confirmed and
+  discharged in the front matter, and lesson 30 cited no line in `nbtpage.c`.
+- The instrument-rot finding this note is most worth reading for — **the playbook's own
+  Debian-patch audit one-liner failing by passing**, reporting 12 path lines instead of 24 and
+  silently dropping `guc_tables.c` — is playbook volume 2 trap (54), and is the eighteenth entry in
+  the root README's corrections taxonomy.
+- The `edits`-parameter process failure that truncated `TRACK.md` to 11 bytes is in the push-ceiling
+  paragraph of `TRACK.md` and in playbook volume 2.
+
+The shape worth noting here: lesson 28's note promised four specific gifts to lesson 29 and
+**all four were taken**, which is only checkable against the original text. Lesson 29's note made
+three to lesson 30; **two were taken and the third — pricing `_bt_afternewitemoff` on its winning
+arm — was abandoned in writing**, which is the other outcome the policy is meant to make visible.
 
 ### PG 27 — PostgreSQL lesson 27 (2026-12-14), logical decoding and the reorder buffer
 

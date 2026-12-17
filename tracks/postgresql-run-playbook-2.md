@@ -328,19 +328,23 @@ encoded data, so it can't be sent by reference and nothing was sent"*, and no co
 same refusal hit both `push_files` and `create_or_update_file`, so it is a property of the reference
 mechanism, not of one tool.
 
-**It is the index table, not the prose.** Splitting the file at `## Index` and probing the two halves
-separately: the 31 KB index section alone is refused on its own. 104 rows of
-`2026/12/2026-12-17-postgres-index-am-interface/README.md`-shaped tokens read as encoded data to
-whatever heuristic guards that path, and the table is the file's whole point, so there is nothing to
-fix in the content.
+**TWO DIFFERENT CONTENT SHAPES TRIGGER IT, AND THE FIRST GUESS WAS WRONG.** Splitting the README at
+`## Index` and probing the halves showed the 31 KB index section is refused on its own — 104 rows of
+`2026/12/2026-12-17-postgres-index-am-interface/README.md`-shaped tokens. On that evidence this trap
+was first written as "it is the index table, not the prose". **Then `TRACK-ARCHIVE-2.md` was refused
+too** — 11 KB of ordinary prose whose only unusual feature is a high density of 40-character hex
+commit and blob SHAs. So the heuristic fires on **long alphanumeric runs of any kind**, link paths
+and hex digests alike, and both of those are load-bearing content in this repository. There is
+nothing to fix in the files.
 
 **The fix is the one the error message gives: write the text out inline in the call.** That works,
 has no size problem at ~47.6 KB (the inline limit is 64 KB a call), and cost one `Read` of the 104
 index rows plus one write. Budget for it:
 
-- **`TRACK.md`, the playbooks and the archive volumes all push by reference fine** — they are mostly
-  prose and their SHA references were accepted this run. Only the root `README.md` needs the inline
-  path, and it needs it on **every** run that touches the index.
+- **`TRACK.md` and the playbook volumes push by reference fine** (accepted this run at 47,152 and
+  27,152 bytes). **The root `README.md` and `TRACK-ARCHIVE-2.md` both need the inline path**, and the
+  README needs it on **every** run that touches the index. Assume any file you add dense SHAs to will
+  join them.
 - **Read the index rows before you start editing**, not after a refused push: you need the whole
   file's text in context to write it out, and discovering that at push time costs an extra round
   trip. `sed -n '<index start>,$p' README.md` is enough.
