@@ -2,7 +2,7 @@
 
 **Continuation of [`postgresql-run-playbook.md`](postgresql-run-playbook.md), started 2026-12-15 by
 the lesson 28 run. Numbering is continuous across the two volumes: volume 1 holds (1)-(53) and
-everything about the container and the tools, volume 2 holds (54) onward.** Read volume 1 first; it
+everything about the container and the tools, volume 2 holds (54)-(65) and onward.** Read volume 1 first; it
 is still the main file and nothing in it has been deleted. This volume exists for one practical
 reason and one structural one.
 
@@ -270,6 +270,83 @@ Same run, same shape, already written down and still paid for: **trap (33)** bit
 (`'x '||rm||' n='||count(*)` with `group by 1` → `aggregate functions are not allowed in GROUP BY`).
 Aggregate in a subquery, concatenate in the outer one.
 
+## (63) NEW 2026-12-17: AN AUTOVACUUM SILENTLY ERASES THE LP_DEAD HINTS YOU JUST MEASURED, AND REPORTS A BARE `0`.
+
+The `kill_prior_tuple` experiment has a window: an `amgettuple` scan sets LP_DEAD bits on index
+tuples, and you then count them with `bt_page_items(...).dead`. **An autovacuum firing in that window
+removes every one of them** — index vacuuming deletes dead index tuples outright — and the counting
+query returns `dead_index_tuples = 0` with no error, no warning and no clue that anything ran. On the
+first attempt this read as "the hints were never set", which is the opposite of what had happened.
+
+```sql
+-- load-bearing, not hygiene:
+CREATE TABLE t(id int, g int) WITH (autovacuum_enabled=off);
+```
+
+**The tell, if you did not set it:** the total heap TID count across the index drops by exactly the
+number of rows you deleted (198,176 against 200,000 for a 2,000-row delete, once the 177 high keys
+are subtracted). A bare `0` plus an intact TID total means the hints were never set; a bare `0` plus
+a *reduced* TID total means they were set and then vacuumed away. Check both before concluding.
+
+Two companions in the same experiment class:
+
+- **`enable_indexonlyscan = off` is also load-bearing.** An index-only scan never calls
+  `index_fetch_heap`, which is the only place `kill_prior_tuple` is ever set (`indexam.c` L645), so
+  it can never produce a hint. `count(*)` over an indexed column will happily plan one.
+- **`REINDEX` after the `DELETE` destroys the experiment rather than resetting it.** A rebuilt index
+  contains no entries for deleted rows at all, so the bitmap arm returns `actual rows=0` and 2
+  buffers and looks like a spectacular win. Rebuild the whole fixture (table + index + delete) per
+  arm instead; at 200,000 rows that is under a second.
+
+## (64) NEW 2026-12-17: THE CONTAINER IS FRESH EVERY RUN — "PRE-INSTALLED" MEANS THE PACKAGE, NOT A RUNNING CLUSTER.
+
+Volume 1 says the `postgresql-16` cluster is "pre-installed in this container and is the biggest time
+saver available", which is true and still the right first move. It is also easy to read as *state
+persists between runs*. It does not. On this run:
+
+- `pg_lsclusters` showed `16 main` present and **down**; `pg_ctlcluster 16 main start` as root
+  brought it up in ~2 s. (Volume 1 already says to check this first. Do.)
+- **`pg_extension` contained only `plpgsql`** — `pageinspect`, `pg_walinspect` and `pgcrypto` all had
+  to be `CREATE EXTENSION`-ed again despite three previous runs recording them as "left installed".
+- **Not one `pg29_*` fixture existed**, despite lesson 29 deliberately leaving three of them.
+- `/var/tmp/pgsrc` did not exist; `apt-get update` plus `apt-get source postgresql-16` took ~4 s
+  (33.8 MB), and the deb-src edit on lines 32 and 40 was needed again.
+- `/var/tmp/pglab` did not exist and needed `mkdir` + `chmod 777` (volume 1 trap: the `postgres` user
+  cannot read the scratchpad directory).
+
+**Treat every "objects left by lesson NN" line in `TRACK.md` as a courtesy to a run that happens to
+land on a warm container, never as a precondition.** Budget ~10 s of setup at the top of every run
+and build your own fixtures. The corollary for the entry: a lesson may not cite a measurement taken
+against a fixture it did not build this run.
+
+## (65) NEW 2026-12-17: A FILE WHOSE CONTENT LOOKS LIKE ENCODED DATA CANNOT BE PUSHED BY REFERENCE. WRITE IT OUT.
+
+The GitHub write tools accept a large text argument as `sha256:<hex>:<absolute path>` instead of
+inline text, which is how this log pushes 40-plus KB files without re-emitting them. **The root
+`README.md` is refused by that path**: the call comes back with *"README.md contains what looks like
+encoded data, so it can't be sent by reference and nothing was sent"*, and no commit is made. The
+same refusal hit both `push_files` and `create_or_update_file`, so it is a property of the reference
+mechanism, not of one tool.
+
+**It is the index table, not the prose.** Splitting the file at `## Index` and probing the two halves
+separately: the 31 KB index section alone is refused on its own. 104 rows of
+`2026/12/2026-12-17-postgres-index-am-interface/README.md`-shaped tokens read as encoded data to
+whatever heuristic guards that path, and the table is the file's whole point, so there is nothing to
+fix in the content.
+
+**The fix is the one the error message gives: write the text out inline in the call.** That works,
+has no size problem at ~47.6 KB (the inline limit is 64 KB a call), and cost one `Read` of the 104
+index rows plus one write. Budget for it:
+
+- **`TRACK.md`, the playbooks and the archive volumes all push by reference fine** — they are mostly
+  prose and their SHA references were accepted this run. Only the root `README.md` needs the inline
+  path, and it needs it on **every** run that touches the index.
+- **Read the index rows before you start editing**, not after a refused push: you need the whole
+  file's text in context to write it out, and discovering that at push time costs an extra round
+  trip. `sed -n '<index start>,$p' README.md` is enough.
+- The refusal happens **before** anything is sent, so a rejected reference is safe — nothing is
+  half-written and no `sha` is consumed.
+
 ## Standing notes added 2026-12-15
 
 **Mermaid, cumulative verified set.** Lesson 28 rendered three diagrams from the finished markdown
@@ -322,3 +399,34 @@ tombstone-chain and diverged-fast-root test subjects; drop them if unwanted.
 `data_checksums = off`, `wal_log_hints = off`, all `source = default`; **nothing was
 `ALTER SYSTEM`-ed this run.** Any lesson that turns on checksums or `wal_log_hints` changes every
 FPI figure in lessons 27 and 28 and must say which it changed (volume 1 trap (46)).
+
+## Standing notes added 2026-12-17
+
+**THE PUSH CEILING MOVED AGAIN, UPWARD — MEASURED, NOT ESTIMATED.** Lesson 30 pushed `TRACK.md` at
+**47,152 bytes** and the root `README.md` at **47,552 bytes**, both accepted first try (GitHub echoed
+`"size":47552` back). **Known-good is therefore ≤ ~47.6 KB; 66 KB remains the only known-bad point,
+and 47.6-66 KB is untested.** The planning target stays ~45 KB. Lesson 30 funded its additions the usual way — archiving
+lesson 28's note (-5.9 KB) and compressing four paragraphs it had discharged (the `nbtpage.c` band
+table, the per-hunk bug statement, the lesson 26 archive stub and the in-tree README listing, ~2.6 KB
+together) — which is still the pattern worth copying: **every addition funds itself from something it
+makes obsolete.**
+
+**nbtree and index-AM instruments, extended by lesson 30.** On top of volume 2's 12-15 and 12-16
+notes: `bt_page_items(...).dead` is the direct readout of LP_DEAD, and
+`sum(coalesce(array_length(tids,1),1)) FILTER (WHERE dead)` converts killed index tuples into the
+heap TIDs they cover (a non-posting tuple counts 1, so high keys inflate a whole-index total by the
+non-rightmost leaf count — subtract it). **`EXPLAIN (ANALYZE, BUFFERS)`'s `dirtied` counter is an
+exact readout of how many leaves received a hint**, because `MarkBufferDirtyHint` is the only thing
+dirtying a buffer in a read-only scan: `dirtied=3` matched the three leaves carrying dead items,
+independently confirmed per block. For the planner-facing side, `pg_indexam_has_property(am_oid, ...)`
+and `pg_index_has_property(index_oid, 'index_scan'|'bitmap_scan')` report `amgettuple`/`amgetbitmap`
+presence without reading C, and `split_part(ltrim(ctid::text,'('),',',1)` (trap (57)) is still how you
+count distinct heap blocks for a predicate — which is the number a bitmap heap scan's `exact=` must
+equal.
+
+**Cluster state left by lesson 30.** `wal_level = replica`, `data_checksums = off`,
+`wal_log_hints = off`, all `source = default`; `wal_keep_size` set to `4GB` for the run and
+`ALTER SYSTEM RESET` at the end, re-verified `default`. `pageinspect`, `pg_walinspect` and `pgcrypto`
+installed (from scratch — see trap (64)). `pg30_t`/`pg30_t_g` and `pg30_r`/`pg30_r_g` left as
+correlated/uncorrelated 10,310-block bitmap fixtures; **do not rely on them existing.** No `kill -9`
+this run; the cluster was never restarted after the initial start.
