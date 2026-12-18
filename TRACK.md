@@ -6,8 +6,8 @@ started: 2026-10-19
 paused: 2026-10-30 (after lesson 10, to make JanusGraph the active track)
 resumed: 2026-11-27 (JanusGraph track completed; capstone 2026-11-27)
 lessons-total: 35
-lessons-done: 30
-resume-at: 31
+lessons-done: 31
+resume-at: 32
 paused-tracks: none
 run-playbook: tracks/postgresql-run-playbook.md (volume 1, traps 1-53) PLUS
   tracks/postgresql-run-playbook-2.md (volume 2, traps 54 on). READ BOTH BEFORE MEASURING AND
@@ -22,13 +22,11 @@ source-pin: **Ubuntu source package postgresql-16 = 16.16-0ubuntu0.24.04.1; the 
   REL_16_15 = `7d3e000c5961a544302072058a1184e9a588837b`. Run `apt-get update` BEFORE believing
   `apt-cache policy`, and do the deb-src edit on lines 32 and 40 by number.
 
-  **PROVENANCE NARRATIVE COMPRESSED 2026-12-15 (lesson 28).** Lessons 21-27 each added a paragraph
-  here describing HOW its files were checked; the methods now live in the playbook (band-table build
-  at trap (52); oversized-fetch recovery and the `list_commits`-per-path shortcut at the top of
-  volume 1), the per-lesson reasoning lives in the entries, and what remains below is the flat index
-  a future lesson needs. Full narrative in git history at commit
-  `04925f7f8a85fb720f581887eb532258027244e4`, blob `705197bf5257b3e06db72f2c99cd988ad8790a98`
-  (70,591 bytes), front matter lines 1-157.
+  **PROVENANCE NARRATIVE COMPRESSED 2026-12-15 (lesson 28).** The HOW lives in the playbook
+  (band-table build at trap (52); oversized-fetch recovery and the `list_commits`-per-path shortcut
+  in volume 1), the per-lesson reasoning in the entries; what remains below is the flat index. Full
+  narrative in git history at commit `04925f7f8a85fb720f581887eb532258027244e4`, blob
+  `705197bf5257b3e06db72f2c99cd988ad8790a98` (70,591 bytes), front matter lines 1-157.
 
   **VERIFIED BYTE-EQUAL AT BOTH TAGS, so their 16.16 line numbers describe the running 16.15 binary
   exactly.** Cite these freely.
@@ -45,23 +43,29 @@ source-pin: **Ubuntu source package postgresql-16 = 16.16-0ubuntu0.24.04.1; the 
     nodeBitmapAnd.c `4c5eb2b2`, heapam_handler.c `5a17112c` (76,500 B); headers amapi.h `2d70c567`,
     relscan.h `d03360ea`, genam.h `7188d428`, tidbitmap.h `b64e3643`. **Cite these freely — no band
     table is owed to lesson 31 either.**
+  - **`optimizer` (lesson 31, Part VII's first read): `path/costsize.c` `38b28743` (208,455 B),
+    `path/indxpath.c` `1e179f71`, `util/plancat.c` `d5f00345`, `util/joininfo.c` `968a5a48`,
+    `util/restrictinfo.c` `c1fbbb6b`, and `optimizer/README` `2ab4f3db` (81,141 B) are ALL
+    BYTE-EQUAL at both tags — cite freely**; `costsize.c` being equal means every cost-model line
+    number is exact for the running binary. **DIFFER, band tables built and text-verified by lesson
+    31 (16.16 -> 16.15 offsets): `pathnodes.h` `299fe031` (0 below L1533, -19 for L1562-2624);
+    `relnode.c` `fd4159e0` (every change at L1872+, so all lower citations are 0); `pathnode.c`
+    `cc4971d1` (0 below L1268, -2 above L1270); `allpaths.c` `7c87516f` (0 below L1049, -14 from
+    L1284, -15 from L3392); `joinrels.c` `1a94b39f` (0 below L636, -21 for L>=681).** Also differing
+    and NOT line-cited: `joinpath.c`, `equivclass.c`, `clausesel.c`, `pathkeys.c`, `util/clauses.c`,
+    `util/var.c`, and **`utils/adt/selfuncs.c` (`30f67bda` vs `591192e2`, a CVE-2026-120148
+    backpatch) — lesson 31 MEASURED `numIndexPages` rather than cite it.**
   - `access/transam`: xlog.c `a3aa997b`, xlogrecovery.c `2bc615a6`, clog.c `4a431d58`,
     generic_xlog.c `6e747bf1`, rmgr.c `7d67eda5`, xloginsert.c `258cbd70`, xlogutils.c `2352dcd6`,
     xlogfuncs.c `5044ff06`, README `6de23787`; plus pruneheap.c `95c3128a`, visibilitymap.c
     `2e18cd88`, vacuumlazy.c `9fa88960`, checkpointer.c `147abe92`, sync.c `04fcb060`,
     bgwriter.c `f2e4f23d`, walwriter.c `266fbc23`, syncrep.c `2455841d`, lwlock.c `59bbec7d`.
-  - `replication` + `replication/logical` + `replication/pgoutput` (lessons 26-27): walreceiverfuncs.c
-    `e116e4a3`, slotfuncs.c `612bdd99`, replication/README `8fcd78da`, logicalfuncs.c `55a24c02`,
-    proto.c `504f94d4`, message.c `c5de14af`, origin.c `b0255ffd`, launcher.c `a49c6648`,
-    tablesync.c `66a2cf6d`, applyparallelworker.c `2495ad56`, snapbuild.c `b7502b74` (differs
-    across tags but its ONE hunk is line-count preserving, so its line numbers are identical at
-    both); headers walsender.h `9df7e50f`, walsender_private.h `48e1bd1a`, walreceiver.h `62067468`,
-    slot.h `96e9181a`, syncrep.h `0aec4cb1`, output_plugin.h `3ac67293`, logical.h `61471fce`,
-    snapbuild.h `f49b941b`, decode.h `14fa921a`, logicalproto.h `c5be981e`, message.h `6ce7f203`,
-    origin.h `53135109`, pgoutput.h `b4a80154`, worker_internal.h `343e7818`, buf_internals.h
-    `98cd2499`, pg_control.h `dc953977`, xact.h `7d3b9446`, xlog.h `287b8af4`, xlogrecord.h
-    `f355e08e`, rmgrlist.h `463bcb67`, xlogreader.h `da32c7db`, xlog_internal.h `b0fd338a`,
-    xloginsert.h `31785dc5`, xlogutils.h `d0545248`.
+  - **`replication` + `replication/logical` + `replication/pgoutput` (lessons 26-27): ELEVEN files
+    and fourteen headers all verified byte-equal at both tags, full blob list in this file's git
+    history at commit `edbd51c5aa01676b23097307d38e76fb23d05502`, blob `00d020ae` (47,152 bytes).**
+    Part V is closed and no remaining syllabus item (32 executor, 33 row locking, 34 parallel query,
+    35 table AM) touches `replication/*`, so the list is pointed to rather than carried. `snapbuild.c`
+    differs across tags but its ONE hunk is line-count preserving.
 
   **KNOWN TO DIFFER ACROSS THE TAGS — never cite one at 16.15 line numbers from a 16.16 tree.**
   htup_details.h, tableam.h, xact.c, multixact.c, twophase.c, gin_private.h, gist.h, reloptions.h,
@@ -70,63 +74,84 @@ source-pin: **Ubuntu source package postgresql-16 = 16.16-0ubuntu0.24.04.1; the 
   slot.c, procarray.c. **Band tables for all of these are in the entries that built them
   (23, 24, 25, 26, 27); do not rebuild one without checking there first.**
 
-  **`nbtpage.c`'s BAND TABLE IS CONFIRMED AND DISCHARGED (lesson 29, 2026-12-16), and NOTHING in
-  Part VII needs it.** 16.16 `cd7895d8` / 3,117 lines vs 16.15 `6558aea4` / 3,110. The map — offset 0
-  below 16.16 L1957; +1 for 1957-2392; unmapped 2393-2407; -7 for L >= 2408, **non-monotonic, trap
-  (37)** — was built from the two intervening commits by lesson 28 and then independently re-derived
-  by fetch-and-diff by lesson 29, identical both ways. Full derivation in lessons 28 and 29's entries.
-  `access/nbtree`'s other eleven files and both headers are byte-equal at both tags, re-verified by
-  local hash by lessons 29 AND 30.
+  **`nbtpage.c`'s BAND TABLE IS CONFIRMED AND DISCHARGED (lessons 28-29); Part VII never needed it
+  and Part VII is now closed.** 16.16 `cd7895d8`/3,117 lines vs 16.15 `6558aea4`/3,110; the map is
+  non-monotonic (trap (37)) and the full derivation, built from the commits and then independently
+  re-derived by fetch-and-diff with identical results, is in lessons 28 and 29's entries.
+  `access/nbtree`'s other eleven files and both headers are byte-equal at both tags.
 
 
-  **THE BUG IN THE RUNNING BINARY IS STATED PER HUNK (lesson 29's assignment, discharged).** Hunk 3
-  is `4bd8a961` (2026-10-26, backpatched through 14): 16.16 L2395-L2404 re-reads
-  `leafleftsib`/`leafrightsib` after re-locking `leafbuf`; **16.15 L2396-L2397 has NO re-read**, so
-  the running binary has the buggy shape and, with the leaf registered `REGBUF_WILL_INIT`, redo
-  applies a stale `leafleftsib`: **corrupted half-dead leaf pages on standbys.** Hunk 2 (`b87cc7a3`)
-  leaves a faulty `Assert` at 16.15 L1954, unreachable on this non-assert build; hunks 1 and 4 are
-  comment reflows. **Triggering it needs a multi-level deletion racing a split of the half-dead
-  page's LEFT sibling — NOT attempted and not claimed; open, lesson 34 is its home.**
+  **THE BUG IN THE RUNNING BINARY IS STATED PER HUNK (lesson 29's assignment, discharged); the
+  details live in lesson 29's entry.** Hunk 3 is `4bd8a961`: the running 16.15 binary LACKS the
+  re-read of `leafleftsib`/`leafrightsib` after re-locking `leafbuf`, so with the leaf registered
+  `REGBUF_WILL_INIT` redo applies a stale `leafleftsib` — **corrupted half-dead leaf pages on
+  standbys.** Triggering it needs a multi-level deletion racing a split of the half-dead page's LEFT
+  sibling: **NOT attempted and not claimed; open, lesson 34 is its home.**
 
 
-  **DEBIAN PATCHES — THE PART VI BOUNDARY AUDIT IS DISCHARGED (lesson 28, 2026-12-15).** 14 series
-  entries, 24 `+++` path lines, 23 real files; **none touches `access/nbtree/*`, `nbtree.h` or
-  `nbtxlog.h`**. The next boundary audit is due at **Part VII, lesson 31** (`optimizer`,
-  `executor`). The two files Debian DOES patch and that this track has had to work around are
-  `storage/buffer/bufmgr.c` (local `3a8e7f56` vs upstream `9c8ff00f`, 2 bytes) and
-  `utils/misc/guc_tables.c` (local `2f6ac1f2` vs upstream `5b047b2d`) — never cite an upstream
-  permalink with line numbers for a GUC definition; confirm defaults from `pg_settings` instead.
-  **AND THE AUDIT ONE-LINER ITSELF WAS ROTTEN: it globbed `debian/patches/*.patch`, which silently
-  skips the SEVEN series entries that carry no `.patch` extension** and reports 12 path lines
-  instead of 24 — dropping `guc_tables.c` among them. Fixed as trap (54) in playbook volume 2.
+  **DEBIAN PATCHES — THE PART VII BOUNDARY AUDIT IS DISCHARGED AND CLEAN (lesson 31, 2026-12-18),
+  AND IT IS THE FIRST ONE RUN WITH A WORKING INSTRUMENT.** Volume 2 trap (54)'s one-liner, both
+  sanity checks exact: 14 series entries, **24** `+++` path lines, 23 real files; **none touches
+  `optimizer/*`, `executor/*`, `nodes/*`, `costsize.c`, `selfuncs.c` or `plancat.c`.** Independently
+  corroborated: all eleven optimizer files lesson 31 cites hashed locally to their upstream 16.16
+  blobs, which is only possible if Debian left them alone. Part VI's was closed by lesson 28 (none
+  touching `access/nbtree/*`). **NO BOUNDARY AUDIT IS NOW OUTSTANDING — Parts V, VI and VII are all
+  closed, and the syllabus has no Part VIII.** The two files Debian DOES patch and that this track works around are
+  `storage/buffer/bufmgr.c` (local `3a8e7f56` vs upstream `9c8ff00f`) and `utils/misc/guc_tables.c`
+  (local `2f6ac1f2` vs upstream `5b047b2d`) — **never cite an upstream permalink with line numbers
+  for a GUC definition; confirm defaults from `pg_settings`, where `source = 'default'` is stronger
+  evidence than the C.** Lesson 31 did exactly that for all five cost constants.
 -->
 
 # Current Track: PostgreSQL Internals
 
 Sequential deep dive. One lesson per day, each building on the last.
 
-**STATUS: active. Lesson 30 shipped 2026-12-17 and left nbtree's interior for the boundary above
-it** — `IndexAmRoutine`, the two mutually exclusive scan entry points, and the `TIDBitmap` only one of
-them can fill. The structural finding is that **`amgettuple` and `amgetbitmap` share everything below
-the boundary and differ only in who holds the loop**: `btgetbitmap` has no bulk path into a leaf, it
-spins on `so->currPos.items` calling `tbm_add_tuples(tbm, heapTid, 1, false)` one TID at a time, so
-**the index-side buffer count is identical between the two (11 against 11, 3 against 3)** and the
-entire divergence is heap revisits — **10,011 buffers against 609 for the same 10,000 rows on 598
-distinct blocks, with index-scan heap accesses equal to rows returned EXACTLY and bitmap heap accesses
-equal to distinct blocks EXACTLY.** Arm A is the honest counterweight: when every match is on its own
-page, the two cost **503 buffers each, identical**. The bitmap's memory bound reduced to one division
-— **`maxentries = work_mem_bytes / 64`**, from `sizeof(PagetableEntry) = 48` plus two pointers, with
-`MAX_TUPLES_PER_PAGE = 291`, `WORDS_PER_PAGE = 5`, `PAGES_PER_CHUNK = 256` — and the threshold for a
-10,310-page bitmap was **predicted at 644.375 kB before measuring and landed on the kilobyte: 645 kB
-`exact=10310 lossy=0`, 644 kB `exact=5116 lossy=5194`.** Lossification then costs **zero extra
-buffers (10,400 both ways) and 856,725 rechecks = 8.58 discards per returned row, 95.66% of the whole
-relation visited one line pointer at a time.** The decisive arm is `kill_prior_tuple`: **one
-`amgettuple` pass turned 2,000 dead TIDs into 16 LP_DEAD bits on exactly 3 leaves (132 + 1,188 + 680 =
-2,000, `dirtied=3`) and cut the next scan 892 -> 4 buffers; three `amgetbitmap` passes set nothing and
-paid 889 each; and the bitmap scan then free-rode the hints (889 -> 4, its `ntids` 2,000 -> 0).** And
-the channel is **all-or-nothing per index tuple** — 1,000 of 2,000 dead, interleaved through the same
-posting lists, produced **zero** hints and a second scan at full price. **The next run takes lesson 31,
-the planner — and owes the Part VII boundary audit.**
+**STATUS: active. Lesson 31 shipped 2026-12-18, opened Part VII, and discharged both of its standing
+debts** — the Debian boundary audit (clean, above) and the rule never to cite a GUC default from
+upstream C (all five cost constants confirmed from `pg_settings` at `source = default`). The lesson's
+spine is that **the cost model is closed-form arithmetic, and it can be inverted from outside**:
+`cost_seqscan` reproduced to the cent twice (**22,810.00 and 20,310.00 predicted, both measured
+exactly**), and every internal page count of `cost_index` and `cost_bitmap_heap_scan` was recovered
+by differentiating `EXPLAIN`'s total against `random_page_cost` and `seq_page_cost` — **nine
+predictions, residual <= 0.003**, with `numIndexPages` isolated by the same trick on an index-only
+scan over an all-visible table (9 / 10 / 9).
+
+**THE STRUCTURAL FINDING, AND IT IS A MEASURED COST-MODEL BLIND SPOT.** Three tables, 1,000,000 rows
+and 10,310 heap blocks each, differing only in physical order: `pg31_c` (correlation **+1.000000**,
+**104** blocks for `g < 20`), `pg30_t` (`g = i % 2000`, correlation **-0.004631**, **598** blocks)
+and `pg30_r` (random, **+0.006190**, **6,276** blocks). `cost_index` interpolates on `csquared`
+between a correlated end of `ceil(sel x pages)` and an uncorrelated end of Mackert-Lohman pages all
+charged at `random_page_cost`. **So `pg30_t` and `pg30_r` — statistically indistinguishable, truly
+10.5x apart — are priced within 8% of each other (28,023.28 vs 25,995.63), and `pg30_t` is charged
+for 6,950 random pages when it touches 598: an 11.6x overestimate.** The formula is excellent where
+its statistic is the right summary (`pg30_r` estimated to **3%**, `pg31_c` to **11%**); the statistic
+is a GLOBAL Pearson coefficient and local clustering has no representation anywhere in `RelOptInfo`
+or `Path`. **The bitmap cost ignores correlation entirely** — `sqrt(pages/T)` per-page interpolation,
+the three tables spanning **3%** (10,616 / 10,934 / 10,721) against the index scan's **97x** — which
+is precisely why the planner reaches for it.
+
+**LESSON 30'S OPEN ITEM (2) IS DISCHARGED, AND THE ANSWER IS THAT THE `/2` IS THE PLANNER'S ALONE.**
+`compute_bitmap_pages` (costsize.c L6173) triggers on plain `maxentries < heap_pages` and only then
+sets `lossy_pages = Max(0, heap_pages - maxentries/2)`, a "crude approximation" by its own comment.
+The executor's threshold is plain `maxentries` against the TRUE page count. Both land at `pages/16`
+and **six threshold predictions closed exactly**: planner jumps at 390->391 / 434->435 / 403->404 kB
+(= 6,244 / 6,950 / 6,449 over 16), executor flips at 392->393 kB for `pg30_r` (= 6,276/16) and never
+lossifies for the other two (37.4 and 6.5 kB, under the 64 kB floor). **`maxentries =
+work_mem_bytes/64` is thereby reconfirmed from the planner side, on a different instrument.** The gap
+in one line: at 434 kB the planner prices `pg30_t` at 17,123.71 believing 3,478 of 6,950 pages go
+lossy, while the executor runs it `exact=598`, zero lossy, 609 buffers.
+
+**AND THE JOIN-ORDER SURPRISE: the search space is the EQUIVALENCE-CLASS CLOSURE of the query, not
+the query.** Chain, star and clique of equijoins on one column planned within 8% of each other at
+every n (9.29 / 9.31 / 9.32 ms at n=8; 2,160 / 2,284 / 2,341 ms at n=13), because `equivclass.c`
+closes equality transitively and `has_eclass_joins` then turns a path into a clique. The control is
+decisive: a graph that CANNOT be closed (each link on a different column pair) plans **0.947 ms
+against 2,356.76 ms at n=13 — 2,489x** — and is near-perfectly linear in `n(n-1)/2` joinrels
+(0.0119 / 0.0111 / 0.0121 ms per joinrel at n = 8 / 10 / 13). Visible in a plan too: one written
+`t1.a = 7` produced `Index Cond: (a = 7)` on all three tables. GEQO's cutover is exactly at
+`geqo_threshold = 12` — **707.13 -> 49.01 ms (14.4x) at n=12 and 2,356.76 -> 56.45 ms (41.8x) at
+n=13**, near-flat where the DP triples. **The next run takes lesson 32, the executor.**
 
 
 PREVIOUSLY: lesson 29 shipped 2026-12-16 with nbtree's split point, deduplication and page deletion —
@@ -161,135 +186,95 @@ readable as the other answer to a question SQLite already answered.
 ## Notes For The Next Run — READ THIS FIRST
 
 **NOTE BLOCK POLICY, unchanged since 2026-12-06:** rotate the oldest note, keep **two**, cap your own
-at **~6 KB, written as an index into the entry, not a restatement of it.** Lesson 28's AS TAUGHT note
-was archived today (TRACK-ARCHIVE-**2**.md, row `PG 28`) exactly as the policy requires, leaving 29
-and 30 below. Measurements go in the entry, tooling in the playbook; this section is about the TRACK.
+at **~6 KB, an index into the entry and not a restatement of it.** Lesson 29's note was archived today
+(TRACK-ARCHIVE-**2**.md, row `PG 29`), leaving 30 and 31. Measurements go in the entry, tooling in the
+playbook; this section is about the TRACK.
 
-**The next item is lesson 31 — the planner: `RelOptInfo`, `Path`, the cost constants, and the
-join-order search.** First unchecked item, nothing skipped: 01-10 shipped 2026-10-20 to 2026-10-29,
-paused 29 days, then 11 on 2026-11-28 through **30 on 2026-12-17**, one per day; all thirty are
-indexed in the root [`README.md`](README.md). **No syllabus revision was needed** — lesson 30's scope
-matched its title exactly, and the seam to 31 is clean: 30 owns the two scan *shapes* the AM offers,
-31 owns how a cost is put on choosing between them. **Lesson 31 OPENS PART VII**, which means two
-things beyond the lesson itself.
+**The next item is lesson 32 — the executor: the `PlanState` tree, `ExecProcNode`, and tuple slots.**
+First unchecked item, nothing skipped: 01-10 shipped 2026-10-20 to 2026-10-29, paused 29 days, then
+11 on 2026-11-28 through **31 on 2026-12-18**, one per day; all thirty-one are indexed in the root
+[`README.md`](README.md). **No syllabus revision was needed** — lesson 31's scope matched all four
+clauses of its title, and the seam to 32 is clean: 31 owns how a plan is *priced and chosen*, 32 owns
+how the chosen one is *run*. **Lesson 31's two debts are both PAID and nothing is owed to 32**: the
+Part VII audit came back clean (front matter; **no audit is outstanding now — Parts V, VI and VII are
+closed and there is no Part VIII**) and every cost constant was confirmed from `pg_settings`.
 
-**LESSON 31'S TWO STANDING DEBTS, BOTH DUE THIS RUN.**
+**LESSON 32'S STARTING POSITION.**
 
-1. **THE PART VII DEBIAN-PATCH BOUNDARY AUDIT IS DUE** (`optimizer`, `executor`). Part VI's was
-   closed by lesson 28. **Use playbook volume 2 trap (54)'s one-liner, not volume 1's — volume 1's
-   is wrong and fails by passing.** Expect `wc -l debian/patches/series` = 14 and 24 path lines for
-   23 files; anything else means the package changed and the audit needs re-reading, not re-running.
-   This is the first audit that will run with a working instrument.
-2. **`guc_tables.c` IS ONE OF THE TWO FILES DEBIAN PATCHES** (local `2f6ac1f2` vs upstream
-   `5b047b2d`), and lesson 31 is about *cost constants*, which are GUCs. **Never cite an upstream
-   permalink with a line number for a GUC definition.** Confirm every default from
-   `select name, setting, boot_val, source from pg_settings` instead — `source = 'default'` is
-   stronger evidence than the C anyway. The other patched file is `storage/buffer/bufmgr.c`.
-
-**LESSON 31'S STARTING POSITION.**
-
-- **GIFT 1: the thing lesson 31 has to predict has already been measured, twice, on fixtures that are
-  still on disk.** `pg30_t` (correlated-by-construction, `g = i % 2000`) and `pg30_r` (random `g`),
-  both 1,000,000 rows / **10,310 heap blocks** / ~897 index blocks / correlation ≈ 0. The numbers a
-  cost model has to reproduce: `g < 20` touches **598 distinct heap blocks for 10,000 rows**, and the
-  index scan pays **one heap buffer access per returned row**. `random_page_cost`, `seq_page_cost`
-  and `effective_cache_size` are all at `source = default`; **state them before quoting a cost.**
-- **GIFT 2: `maxentries = work_mem_bytes / 64` is exact and derived, not fitted**, so the planner's
-  bitmap-lossiness estimate can be checked against a known threshold rather than a guess. 645 kB
-  exact / 644 kB lossy for a 10,310-page bitmap.
-- **GIFT 3: the two scan shapes are fully characterised at the AM boundary**, so lesson 31 does not
-  have to re-derive what `amgettuple` and `amgetbitmap` do — only what they *cost*. Lesson 30's §1-§5
-  are the index; **do not re-teach them.**
+- **GIFT 1: the three fixtures are characterised to the block and the formula.** `pg31_c` /
+  `pg30_t` / `pg30_r`, each 1,000,000 rows and 10,310 heap blocks, correlation **+1.000000 /
+  -0.004631 / +0.006190**, touching **104 / 598 / 6,276** distinct heap blocks for `g < 20`. Rebuild
+  cost is ~3 s for all three (recipe in lesson 31's §3). **Do not re-derive their geometry.**
+- **GIFT 2: the cost model is invertible from outside, proved nine times.** Differentiate
+  `EXPLAIN`'s total against `random_page_cost` / `seq_page_cost` to recover page counts the planner
+  never prints; isolate the index side with an index-only scan over an all-visible table. **The
+  cheapest instrument this track has found for a planner question — reuse it rather than GDB.**
+- **GIFT 3: lesson 31's §1-§5 are the index for `RelOptInfo`, `Path`, `add_path`'s four-way
+  `PathCostComparison`, `STD_FUZZ_FACTOR = 1.01`, the DP, and the GEQO cutover — do not re-teach
+  them.** Lesson 32 picks up at `create_plan`, where a `Path` is frozen into a `Plan`.
 - **DEBT, unchanged and deliberately not paid: `wal_level` is `replica`, `data_checksums` is OFF and
-  `wal_log_hints` is OFF, all at `source = default`.** Lesson 30 measured at those settings and said
-  so, so **the `dirtied=3` figure in its §5 carries no FPI**; a lesson that turns either on changes
+  `wal_log_hints` is OFF, all at `source = default`.** A lesson that turns any of them on changes
   every hint-bit and LP_DEAD number in lessons 27-30 and must say which it changed (trap (46)).
 
-**DISCHARGED, do not carry forward.** Lesson 29's three gifts to 30: **two taken, one abandoned in
-writing, exactly as it offered.** Posting lists were taken (they are what `_bt_readpage` flattens and
-what `_bt_killitems` cannot partially kill); the two-point descent measurement was taken as the §3
-baseline; **and open item (2), pricing `_bt_afternewitemoff` on the arm where its bet is RIGHT, is
-ABANDONED — it is an insertion-path question with no home in a lesson about scanning, and lesson 29
-explicitly permitted dropping it in writing.** Lesson 29's tombstone and diverged-fastroot fixtures
-were not reusable because the container is rebuilt every run; see the note below.
+**DISCHARGED, do not carry forward.** Lesson 30's three gifts to 31: **all three taken.** The
+`pg30_t`/`pg30_r` fixtures became §3's centrepiece (`pg31_c` added for the correlated extreme);
+`maxentries = work_mem_bytes/64` was **reconfirmed from the planner side**, six thresholds closing
+exactly; and the two scan shapes were priced without re-deriving them. **Lesson 30's open item (2) — the `maxentries/2` reading — is RESOLVED: the `/2` is in the
+planner's `compute_bitmap_pages` and nowhere else, the executor's threshold is plain `maxentries`
+against the TRUE page count, and that is why lesson 30 could not reconcile its 643 kB row.**
 
-**NEW OPEN ITEMS, with homes.** (1) **`tbm_lossify`'s victim selection is admitted-bad in its own
-comment** ("essentially random order… should be paying some attention to the number of bits set")
-and nobody has priced how bad. **Unowned — take it in 31 alongside the cost model, or drop it in
-writing.** (2) **The `maxentries/2` reading of the 644 kB split is consistent but NOT proven**:
-`nchunks` is exposed by no view and the 643 kB row cannot be reconciled with it. Needs GDB or a
-relation small enough to enumerate chunk-header blocks. **Unowned.** (3) **`BitmapAnd`/`BitmapOr`
-and `tbm_union`/`tbm_intersect` were deliberately not read** — the only path by which one bitmap's
-lossiness infects another. **Lesson 32 (the executor) is its home.** (4) **Everything in lesson 30's
-§5 is primary-only** (`genam.c` L120); repeating it on a standby would confirm `dead_items` stays 0
-for both entry points. **Unowned, cheap, needs the two-cluster recipe at traps (41)-(46).**
-Inherited and still open: bottom-up index deletion never triggered (33), the tuplecid Assert (27),
-the nine `stream_*` callbacks (27), the `catalog_xmin` horizon (27), logical decoding on a standby
-(27), TOAST reassembly (27), **redo past the resident working set (25, now six lessons old — claim it
-in 34 or abandon it in writing)**, the lost-wakeup race under GDB (26), cascading replication and
-`becameHistoric` (26), promotion and timeline switching (26), lesson 24's hot-standby freeze path,
-and `4bd8a961`'s actual failure (34).
+**NEW OPEN ITEMS, with homes.** (1) **`amcostestimate` was used as a black box** — `numIndexPages`
+was measured, not read, because `selfuncs.c` differs across the tags. A band table for it would let
+the index-side term be cited. **Unowned, cheap.** (2) **The Mackert-Lohman `T > b` branch was never
+exercised** (`T = 10,310 <= b = 482,368` in all three arms); drop `effective_cache_size` below the
+relation size and check whether the `lim = 2Tb/(2T-b)` crossover closes as exactly as the `T <= b`
+branch did. **Unowned.** (3) **Whether extended statistics can see what `correlation` cannot** —
+`CREATE STATISTICS` offers only `ndistinct` and `dependencies`, neither a locality measure, so the
+expected answer is no; worth establishing. **Unowned.** (4) **`tbm_lossify`'s admitted-bad victim
+selection: taken to the boundary by 31 and DROPPED IN WRITING** — isolating victim choice from victim
+count needs a modified build, and §4 only needed the threshold, which is exact. Inherited and still open: `BitmapAnd`/`BitmapOr` and `tbm_union`/`tbm_intersect`
+(**lesson 32 is its home**), bottom-up index deletion (33), the tuplecid Assert, the nine `stream_*`
+callbacks, the `catalog_xmin` horizon, logical decoding on a standby and TOAST reassembly (all 27),
+**redo past the resident working set (25, seven lessons old — claim it in 34 or abandon it in
+writing)**, the lost-wakeup race under GDB, cascading replication and `becameHistoric`, promotion and
+timeline switching (all 26), lesson 24's hot-standby freeze path, LP_DEAD on a standby (30), and
+`4bd8a961`'s actual failure (34).
 
 **THE MISSING-COUNTER CONTRIBUTION IS STILL NINETEEN DEEP, UNWRITTEN, BLOCKED ON A HUMAN** (needs
 Aryant to post to `pgsql-hackers`; an unattended run must not). **A blocked item, not a to-do; the
 entries and the two TRACK-ARCHIVE volumes hold all nineteen — summarise and point, never re-list.**
-Lesson 30 added none, and like 28 and 29 it is worth saying so: `EXPLAIN (ANALYZE, BUFFERS)`,
-`pageinspect` and the property API all reported honestly, and **both arithmetic predictions this
-lesson made closed against them** — `maxentries = work_mem/64` to the kilobyte and
-`exact + lossy = total blocks` in every row. The strongest of the nineteen remains
+Lesson 31 added none, for the fourth lesson running: `EXPLAIN`, `pg_settings` and `pg_stats` all
+reported honestly and **every arithmetic prediction closed against them**. The 11.6x gap in §3 is a
+*modelling* limit the code states openly in its own comments, not a reporting bug. The strongest of
+the nineteen remains
 `pg_stat_replication_slots.spill_bytes` omitting `ReorderBufferDiskChange`'s 8-byte `Size` prefix per
 change (230,400,000 reported vs 233,600,000 on disk).
 
-**Do not re-teach — lesson 29's §1-§5 and lesson 30's §1-§5 are the index.** Read both AS TAUGHT
-notes below before writing a word of lesson 31.
+**Do not re-teach — lesson 30's §1-§5 and lesson 31's §1-§5 are the index.** Read both AS TAUGHT
+notes below before writing a word of lesson 32.
 
-**Daily Diff — COVERAGE IS GAP-FREE THROUGH 2026-12-16 INCLUSIVE.** Lesson 30 took **12-16 (87
-stories)**, which the previous run had correctly recorded as *not yet published at fire time*. **That
-honesty rule has now paid for the fifth time.** `/2026-12-17/` returned a **client error** this run
-while the front page served cleanly and labelled 12-16 "Latest" at 87 — recorded the same way:
-**not yet published at fire time. THE NEXT RUN TAKES 12-17 IF IT HAS APPEARED, PLUS ITS OWN DAY.**
-Endpoint behaviour: the dated Markdown permalink `/2026-12-16.md` served but **truncates at 100,000
-of ~120,000 characters** and WebFetch says so explicitly in a note; the front page returned all 87
-headlines with source domains in ONE call, so **take the headline list from the front page and use
-the dated `.md` only to resolve the specific URLs you will cite** — that is cheaper than two
-offset fetches and it is new. Digest **11.7 KB for one edition**, in line with 11.5 KB for each of the
-last two single-edition days; **pair editions whenever there is a backlog (≈6.9 KB each).** Deep dive
-was **DirtyWrap, CVE-2026-145930** — a kTLS `sk_msg` cursor left on an empty slot after a splice, so
-the next `send()` wraps to `sg.start` and writes 34 bytes over `/bin/su`'s entry point *in the page
-cache*; every kernel since v4.20, deterministic where `splice_to_socket()` exists. **Paired because
-the lesson supplies the mirror image**: `indexam.c` L719's "just make sure this is false..." is the
-same unchecked convention between two code paths, and PostgreSQL gets away with it only because a
-lost hint costs performance rather than a root shell. **Caveat stated in the digest: a stored copy
-retrieved 2026-12-16 17:51 UTC, exploit not run.** Unspent: **DuckIR** (vector search beyond memory
-in DuckDB — lesson 30's §4 question answered by another system; strongest pairing candidate offered)
-and **the log 13 years later** (companion to 21-27). **pg_vexec still held for lesson 32**;
-**PickBucket dropped as stale.** Lever unchanged: ~7-8 dense
-topic-phrase theme bullets per edition from the first draft, never a per-story list.
-
-**EVERYTHING ABOUT THE ENVIRONMENT AND THE TOOLING LIVES IN THE RUN PLAYBOOK, WHICH IS TWO FILES —
-READ BOTH BEFORE MEASURING ANYTHING.**
-[`tracks/postgresql-run-playbook.md`](tracks/postgresql-run-playbook.md) is volume 1, traps (1)-(53)
-plus everything about the container; [`tracks/postgresql-run-playbook-2.md`](tracks/postgresql-run-playbook-2.md)
-is volume 2, traps (54) onward, **with numbering continuous across the two**.
-**(54) SUPERSEDES THE DEBIAN-PATCH AUDIT ONE-LINER PRINTED IN VOLUME 1 — volume 1's copy is wrong and
-fails by passing; use volume 2's**, and lesson 31 is the run that needs it. Lesson 30 added trap
-**(63)**: an autovacuum silently erasing LP_DEAD hints between the scan that set them and the query
-that counts them, reported as a bare `0`. **THE CONTAINER IS FRESH EVERY RUN** — volume 1 still says
-the cluster is "pre-installed", which is true, but it is **down**, the extensions are gone and no
-previous run's fixtures survive; budget ~5 s for `pg_ctlcluster 16 main start` plus three
-`CREATE EXTENSION`s and ~4 s for `apt-get update` + `apt-get source`.
-
-**THE PUSH CEILING, WITH A BAND RATHER THAN A GUESS.** A single `create_or_update_file` /
-`push_files` call carries the whole file inline. **Known-good is ≤ ~46.8 KB** — lesson 29 pushed
-`TRACK.md` at 46,762 bytes and the root `README.md` at 46,213, both first try — while **66 KB is
-still the only known-bad point**; 46.8-66 KB is untested. Keep ~45 KB as the planning target and
-split before you reach it, but **do not burn a pass trimming 46.3 KB down to 44.9 KB.** Measure in
-BYTES (`len(t.encode())`, not `len(t)`): em dashes and arrows are multi-byte. Lesson 30 paid for its
-new front matter and note by archiving lesson 28's note and compressing the two paragraphs it
-discharged (the `nbtpage.c` band table and the per-hunk bug statement), which remains the pattern:
-**every addition funds itself from something it makes obsolete.** And `create_or_update_file` **DOES
-NOT ACCEPT AN `edits` PARAMETER** — passing one is silently ignored and `content` is written instead,
-which truncated this file to 11 bytes on 2026-12-15. Always send complete content and re-read after.
+**Daily Diff — COVERAGE IS GAP-FREE THROUGH 2026-12-17 INCLUSIVE.** Lesson 31 took **12-17 (79
+stories)**, which the previous run had correctly recorded as not yet published at fire time.
+**`/2026-12-18/` returned a client error on a direct probe this run while the front page served
+cleanly and labelled 12-17 "Latest" at 79 — recorded the same way: not yet published at fire time.
+THE NEXT RUN TAKES 12-18 IF IT HAS APPEARED, PLUS ITS OWN DAY.** That honesty rule has now paid for
+the sixth time. Endpoint behaviour unchanged: **the front page returns every headline with its source
+domain in ONE call; the dated `.md` is 120,000 characters, truncates at 100,000 with an explicit
+note, and is worth using ONLY to resolve the specific URLs you will cite** — one of four asked for
+fell past the cut. Digest **11.8 KB for one edition**, in line with 11.7 and 11.5 for the last two;
+**pair editions whenever there is a backlog (~6.9 KB each).** Deep dive was **ACES (arXiv 2612.26905), assumption
+contracts for agent-specialized query engines**: permitted data properties stated as
+machine-checkable predicates, refinement-based verification against over-specialization and
+witness-guided optimization against under-specialization; 67.9-85.8% of assumptions exploited vs
+<=26.8% prior, up to 23.9x over DuckDB. **Paired because the lesson is the same problem with the knobs
+at the opposite extreme** — PostgreSQL assumes nothing it cannot read out of a four-byte float and
+eats an 11.6x error for it — and the pairing cuts back, since ACES verifies a static dataset and says
+nothing about drift.
+**Caveat stated in the digest: stored copy retrieved 2026-12-17 11:28 UTC, nothing reproduced.**
+Unspent and still strong: **Jolt** (Postgres on managed disks at 94-104% of local NVMe — a storage
+companion to lessons 01-10) and **quantized codecs for index-free vector search** (ClickHouse).
+**pg_vexec still held for lesson 32.** Lever unchanged: ~7-8 dense topic-phrase theme bullets per
+edition from the first draft, never a per-story list.
 
 ## Syllabus
 
@@ -343,7 +328,7 @@ which truncated this file to 11 bytes on 2026-12-15. Always send complete conten
 
 ### Part VII — Planner and executor (`optimizer`, `executor`)
 
-- [ ] 31 — The planner: `RelOptInfo`, `Path`, the cost constants, and the join-order search
+- [x] 31 — The planner: `RelOptInfo`, `Path`, the cost constants, and the join-order search
 - [ ] 32 — The executor: the `PlanState` tree, `ExecProcNode`, and tuple slots
 - [ ] 33 — Row locking in the executor: `LockRows`, `table_tuple_lock`, and EvalPlanQual re-checks
 - [ ] 34 — Parallel query: parallel safety, the Gather node, and shared tuple queues — **also owns the parallel vacuum path (`vacuumparallel.c`, `parallel_vacuum_bulkdel_all_indexes`, `parallel_vacuum_get_dead_items`), assigned here by lesson 24 after lesson 19 read it only at its call sites; take it or abandon it in writing**
@@ -399,74 +384,14 @@ in this file's git history: TRACK.md at commit `f414300193e3e08da40379da67668178
 index (re-verified by lesson 30), the discharged nbtpage.c band table, and the Debian-patch
 instrument-rot finding now living as playbook volume 2 trap (54).
 
--- LESSON 29 (2026-12-16) AS TAUGHT ------------------------------------------------------------
-Document: 2026/12/2026-12-16-postgres-nbtree-splits-dedup-page-deletion/README.md (single README,
-45.4 KB, not split -- the split point, the strategies, the posting list and the page deletion are one
-argument about scoring candidate lists). Daily Diff 11.5 KB for ONE edition (76 stories).
-**Five sections, SEVEN arms, three diagrams, nine sources, one provenance table: 0.6 KB over lesson
-28 for two extra arms, the cheapest arm-per-KB this track has managed** -- bare citations from the
-first draft, a provenance TABLE, and both crash arms folded into one section. **NEW MERMAID RULE:
-`stateDiagram-v2` REJECTS `<br/>` and named HTML entities in transition labels** (`got 'INVALID'`);
-redrawn as a `flowchart TD`, first try. Newly confirmed on top of lessons 27-28's set: `&nbsp;`,
-`&mdash;`, `&amp;` inside a quoted label, a `{{hexagon}}` annotation node, and a cycle in a
-`flowchart TD`.
-
-WHAT LESSON 29 OWNS, so no later lesson re-teaches it: **the entry's five numbered sections are the
-index.** §1 is split-point *choice* -- `_bt_findsplitloc` L129 as enumerate / rank / narrow / choose,
-`_bt_recsplitloc` L449's legality test charging firstright to BOTH sides plus an 8-byte leaf heap-TID
-reserve, `_bt_deltasortsplits` L578's two delta formulas, `_bt_defaultinterval` L881's 0.050 tolerance
-band, and **`_bt_split_penalty` L1136 being two different quantities: distinguishing attnum on a leaf,
-firstright BYTE SIZE on an internal page.** §2 is
-`_bt_strategy` L939's three strategies plus `_bt_afternewitemoff` L635's six gates. §3 is
-deduplication -- `_bt_delete_or_dedup_one_page` nbtinsert.c L2683's three-way ordering,
-`maxpostingsize`, `_bt_do_singleval` L781 and `_bt_singleval_fillfactor` L823. §4 is the deletion
-state machine. §5 is the two interrupted states on disk. **NOT read: `nbtsort.c` and `nbtutils.c`
-still, `_bt_simpledel_pass`, `_bt_bottomupdel_pass`'s body, `_bt_delitems_*`,
-`_bt_lock_subtree_parent`'s loop, and `nbtxlog.c`'s redo routines beyond `REGBUF_WILL_INIT`.**
-
-MEASUREMENTS THAT CLOSED EXACTLY, citable rather than redoable: **fillfactor 90/100/50 ->
-firstrightoff 367/407/204, record_length 752/112/3360**, 273/246/492 SPLIT_R each at min = max, and
-**`record_length = 64 + block_data_length(0) + block_data_length(1)` four for four** (64+16+672,
-64+16+32, 64+16+3280, 64+24+288), so block 1's data length over the item size IS the right page's
-item count; **fillfactor 100 stopping at 407 because 408 is illegal by exactly 16 bytes** (leftfree
-12 - 20 - 8), mean leaf free_size **30.8**; **73 of 82 splits at `firstrightoff == newitemoff` in a
-two-attribute index against 0 of 45 in a single-attribute one**, the optimization costing **54.7% vs
-84.7% leaf density** (159.3/291 vs 344.8/407) when the groups stopped growing -- widths differ, so
-capacity is the normalisation and raw leaf counts are NOT comparable; **222 TIDs / 1352 bytes per
-posting list and 168 / 1024 for the reduced sixth, derived before measured**, seen as 781 tuples at
-222 and 156 at 168 over 158 leaves, i.e. **1,278 TIDs on leaf block 5 = 5x222 + 168**, 160 index pages
-against 605 for 200,000 rows, and **live_items = 6.0 dead flat across 200 leaves** in the 1,000-dup
-arm; 3,586 DEDUP records (190,468 B) buying 348,960 B of avoided splits; **818 MARK_PAGE_HALFDEAD +
-820 UNLINK_PAGE, the difference being exactly the 2 deleted internal pages btpo_flags 260 counts**
-against 818 at 261; **minimum record sizes 74 and 98 decomposing to the byte** (24+20+8+2+20 and
-24+20+8+8+2+36, pinning SizeOfBtreeUnlinkPage at 36 with its safexid padding); **7,478 bytes of WAL
-per 8,192-byte page reclaimed** (6,131,900 B / 820), 1,479 of 1,480 records with an FPI; **`0
-reusable` then `820 reusable` across two VACUUMs of an unchanged index**; and **btm_fastroot 1098 /
-fastlevel 0 against btm_root 290 / level 2**, the point lookup falling `shared hit=4` -> `2`.
-
-THE SURPRISE WORTH REPEATING: **both transient flags were catchable with `kill -9`, and the trick is
-to make the record you want recovery to MISS as large as possible.** Half-dead fell on attempt 1
-(UNLINK_PAGE is ~6 kB, so the end of valid WAL lands inside one easily) -- block 855, flags 17, ONE
-8-byte item at P_HIKEY with no key data and `ctid = (4294967295,0)` = InvalidBlockNumber, i.e.
-BTreeTupleSetTopParent saying the leaf is its own top parent; **zero downlinks to it anywhere in the
-index while btpo_prev/btpo_next still stitched it into the leaf chain**, a full range scan across it
-returning 99,999 rows / 99,999 distinct, and the next VACUUM resuming with `107 newly deleted`.
-`bt_page_stats` calls a half-dead page `type='e'`. Incomplete split took three kills and two failed
-designs: **`index_form_tuple` COMPRESSES a wide varlena index key, so `repeat('x',2600)` became ~40
-bytes**, and a bounded `INSERT ... generate_series` always finished before the kill -- the fix was
-incompressible `gen_random_bytes` (capped at 1024 per call) in a never-committing `DO $$ LOOP ... END
-LOOP $$`. Block 32221, flags 129, ONE such page in 35,337, **1 downlink to the left half and 0 to the
-right**, cleared to flags 65 by `_bt_finish_split` on the next insert into that key space. Honest
-limit, stated in the entry: that transaction never committed, so the table has 0 visible rows and the
-scan-correctness claim is made only for the half-dead arm.
-
-Objects left: pg29_s, pg29_d, pg29_g, pg29_hd and pg29_is dropped; **pg29_p/pg29_pi, pg29_q/pg29_qi
-and pg29_r/pg29_ri deliberately LEFT** as ready-made tombstone-chain and diverged-fastroot fixtures
-for lesson 30 (~10 MB each; drop if unwanted). `wal_keep_size` set to `4GB` and **ALTER SYSTEM RESET
-at the end**, re-verified `source = default`; `wal_level`, `data_checksums` and `wal_log_hints`
-untouched. **The cluster was `kill -9`'d eleven times and recovered cleanly every time**; trap (35)'s
-socket-lock cleanup was needed before every restart.
-
+-- LESSON 29 (2026-12-16) NOTE ARCHIVED ON 2026-12-18 ------------------------------------------
+Lesson 29's note (nbtree splits, deduplication, page deletion) was rotated out by the lesson 31 run,
+leaving 30 and 31 below as the policy requires. Verbatim in this file's git history: TRACK.md at
+commit `edbd51c5aa01676b23097307d38e76fb23d05502`, blob
+`00d020ae8231fdfdaa172e9dbcb0e5a85154fa38` (47,152 bytes), lines 402-470 (5,981 bytes). **Row
+"PG 29" in TRACK-ARCHIVE-2.md records what was carried forward** -- the discharged nbtpage.c band
+table (compressed into the front matter above), the `_bt_findsplitloc` / dedup / page-deletion
+section index, the `record_length = 64 + bd0 + bd1` closure, and playbook volume 2 traps (58)-(62).
 
 -- LESSON 30 (2026-12-17) AS TAUGHT ------------------------------------------------------------
 Document: 2026/12/2026-12-17-postgres-index-am-interface/README.md (single README, 39.1 KB, not
@@ -477,7 +402,7 @@ three extra arms** -- the saving is that §1-§2 are code reading with no measur
 lives in §3-§5. Three Mermaid diagrams rendered from the FINISHED markdown on the first pass with
 labels read back; newly confirmed on top of lessons 27-29's set: **`&mdash;` and `&hellip;` inside a
 `subgraph` title, `&rarr;` and `&ge;` inside a cylinder `[("...")]`, a `{{hexagon}}` as the join
-point of two edges, and `-- "label" -->` carrying `&amp;` in a `flowchart LR`.**
+point of two edges, and a quoted edge label carrying `&amp;` in a `flowchart LR`.**
 
 WHAT LESSON 30 OWNS, so no later lesson re-teaches it: **the entry's five numbered sections are the
 index.** §1 is `IndexAmRoutine` amapi.h L210-289 -- **`amgettuple` L279 and `amgetbitmap` L280 are
@@ -536,6 +461,82 @@ and `pageinspect`/`pg_walinspect`/`pgcrypto` all had to be CREATEd again. **Trea
 left" line in this file as a courtesy, never as a precondition.** `wal_keep_size` set to `4GB` and
 **ALTER SYSTEM RESET at the end**; `wal_level` `replica`, `data_checksums` off, `wal_log_hints` off,
 all `source = default`, untouched. No `kill -9` this run.
+
+
+-- LESSON 31 (2026-12-18) AS TAUGHT ------------------------------------------------------------
+Document: 2026/12/2026-12-18-postgres-planner-reloptinfo-path-cost-model/README.md (single README,
+41.1 KB, not split -- the two structures, the constants, the two interpolations and the join search
+are one argument about a four-number summary of a plan). Daily Diff 11.8 KB for ONE edition (79
+stories). **Five numbered sections plus a §0 provenance section, SEVEN arms, three diagrams, eleven
+sources: 2.0 KB UNDER lesson 30 for one fewer arm but a whole extra section** -- the saving is that
+§1 and §5's code half are reading with no measurement, and the provenance went in a TABLE (two of
+them: blob status and band offsets) rather than prose. All three Mermaid diagrams rendered from the
+FINISHED markdown on the first pass with labels read back; **newly confirmed on top of lessons 27-30's
+set: `&sup2;` and `&rArr;` inside quoted labels, `&minus;` standing in for `->` in a C member
+reference (`rel&minus;>pathlist` reads correctly), and a `[("...")]` cylinder carrying a colon.**
+
+WHAT LESSON 31 OWNS, so no later lesson re-teaches it: **the entry's sections are the index.** §0 is
+the Part VII audit and the two provenance tables. §1 is `RelOptInfo` pathnodes.h L844-L1031 as the
+memo entry (one per `relids` L856, with `rows` L862, `pages`/`tuples`/`allvisfrac` L927-L929,
+`pathlist` L883, the two cheapest pointers L886-L887) against **`Path` L1609-L1656 being only 48
+lines and four estimates -- `rows`, `startup_cost`, `total_cost`, `pathkeys` -- with NO field for
+which pages or how clustered**; plus relnode.c's `build_simple_rel` L191 / `build_join_rel` L645 and
+plancat.c's `estimate_rel_size`. §2 is the five constants at costsize.c L120-L129 confirmed from
+`pg_settings`, and `cost_seqscan` L256 as a closed form. §3 is `cost_index` L521: the `csquared`
+interpolation, `index_pages_fetched` L870 (Mackert-Lohman, `b = ceil(ECS x T / total_pages)`), and
+the blind spot. §4 is `cost_bitmap_heap_scan` L985 + `compute_bitmap_pages` L6173. §5 is
+`compare_path_costs_fuzzily` pathnode.c L171 (`COSTS_DIFFERENT`, `STD_FUZZ_FACTOR` L52), `add_path`
+L427, `standard_join_search` allpaths.c L3434, `join_search_one_level` joinrels.c L71's three
+phases, and the GEQO switch L3395-L3400. **NOT read: `equivclass.c` itself (its
+EFFECT is measured in §5 but its code is unread, and it differs across the tags), `geqo/*`,
+`joinpath.c` and the three join-cost functions, `indxpath.c`'s path construction, `clausesel.c` and
+`selfuncs.c`'s selectivity estimation, and `create_plan` -- all of `plan/` is untouched.**
+
+MEASUREMENTS THAT CLOSED EXACTLY, in the entry's tables rather than here: **`cost_seqscan` to the
+cent twice** (22,810.00, 20,310.00); **nine cost derivatives, residual <= 0.003**, from
+d/d(rpc) = `numIndexPages + (1-c^2) x ML + c^2` and d/d(spc) = `c^2 x (ceil(sel x T) - 1)`;
+**`numIndexPages` = 9/10/9** isolated on an index-only scan over an all-visible table; **ML pages
+6,244/6,950/6,449**, correlated-end pages **93/109/97**, `T = 10,310 <= b = 482,368` so the `T > b`
+branch never ran; **the bitmap `sqrt` interpolation exact on all three, with the invariant that its
+two derivatives sum to `pages_fetched + numIndexPages`** because the sqrt terms cancel
+(1,253.79 + 5,706.21 = 6,960.00 = 6,950 + 10); **six lossy thresholds at `pages/16`, all exact**, with
+`exact + lossy = 6,276` in every lossy row; and **chain/star/clique within 8% at every n against a
+non-closable path graph at 0.947 vs 2,356.76 ms at n=13 (2,489x)**, the path graph linear in
+`n(n-1)/2` at 0.0111-0.0121 ms per joinrel, GEQO at 49.01 (n=12) and 56.45 ms (n=13).
+
+THE SURPRISE WORTH REPEATING, and it is two things. **First: the cost model is fully invertible from
+outside.** `EXPLAIN` prints one number, but that number is linear in each page-cost GUC, so two
+`EXPLAIN`s at different `random_page_cost` recover a page count the planner never prints -- no debug
+build, no GDB, and it closed nine times running. **Second: `pg_stats.correlation` is a GLOBAL Pearson
+coefficient and cannot see local clustering, so two tables that are statistically identical and
+physically 10.5x apart get the same price.** `pg30_t` is charged for 6,950 random pages and touches
+598. The formula is not the problem -- it estimates the genuinely random table to 3% and the
+genuinely clustered one to 11% -- the *statistic* is the wrong summary, and §1's field tables show
+there is nowhere in `RelOptInfo` or `Path` to put a better one. The error is asymmetric in the
+dangerous direction: it over-prices the index scan on the one table where it is cheapest.
+
+HONEST LIMITS STATED IN THE ENTRY: `selfuncs.c` differs across the tags so **no line number from it
+is cited and `numIndexPages` is measured instead**; `equivclass.c`'s effect is measured but its code
+unread; GEQO timed but not read; every number single-backend, primary-only and uncontended with the
+working set inside 128 MB of `shared_buffers`; costs unitless.
+
+ONE PROCESS FAILURE WORTH CARRYING: the first bitmap-derivative table was built with several
+`set_config()` calls inside one SELECT list, whose evaluation order is not guaranteed -- two columns
+came back byte-identical and a third carried a stale `random_page_cost`, which looks like a real
+result rather than an error. **Any GUC sweep must be sequential `SET` statements, one per
+`EXPLAIN`.** Written up as playbook volume 2 trap (67). A second slip, caught by the hash check doing
+its job in reverse: a recovered file was declared BAD against an expected blob SHA that was itself
+wrong (TRACK-ARCHIVE-2.md's, copied from the wrong row of a root listing) -- **take the expected SHA
+from a listing of the file's own directory, not from whichever listing is in context.**
+
+Objects left: **pg30_t/pg30_t_g, pg30_r/pg30_r_g and pg31_c/pg31_c_g (~81 MB each + ~7 MB indexes)
+deliberately LEFT** as the three-point correlation ladder, plus schema `j` with 13 trivial tables for
+join-search timing. **THIS CONTAINER IS FRESH EVERY RUN** -- none of lesson 30's fixtures existed,
+the cluster was `down`, and all three extensions had to be CREATEd again; the three big tables
+rebuild in ~3 s total. **Treat every "objects left" line in this file as a courtesy, never as a
+precondition.** `work_mem`, `random_page_cost` and `seq_page_cost` were moved per-session only and
+never with ALTER SYSTEM; `wal_level` `replica`, `data_checksums` off, `wal_log_hints` off, all
+`source = default`, untouched. No `kill -9` this run.
 
 -->
 
