@@ -12,9 +12,10 @@ one row to it would have risked the file. The same split was made the same day f
 (`tracks/postgresql-run-playbook-2.md`), and the JanusGraph PR-candidate registers already use it.
 **The rule, now recorded in `TRACK.md`: keep any file this log pushes under ~45 KB, and split rather
 than gamble.** (Lesson 29 moved that line, and lesson 30 moved it again: see the `PG 27` row below.
-**Known-good is now ≤ ~47.6 KB, measured** — `TRACK.md` at 47,152 bytes and the root `README.md` at
-47,552 both accepted first try on 2026-12-17. 66 KB remains the only known-bad point and the band
-between them is still untested.)
+**Known-good is now ≤ ~48.4 KB, measured** — `TRACK.md` at 47,152 bytes and the root `README.md` at
+47,552 both accepted first try on 2026-12-17, and lesson 31 pushed `TRACK.md` at 47,315 and the root
+`README.md` at 48,358 on 2026-12-18. 66 KB remains the only known-bad point and the band between
+them is still untested.)
 
 **What an archive row is for.** `TRACK.md` keeps the handover notes for the two most recent lessons
 only. Older notes are never deleted — they stay verbatim in `TRACK.md`'s own git history — and a row
@@ -22,6 +23,53 @@ here names the exact commit, blob and line range to read one back. The note-bloc
 explicit that a note may not be dropped without its archive row being added first.
 
 ## Rows
+
+### PG 29 — PostgreSQL lesson 29 (2026-12-16), nbtree splits, deduplication and page deletion
+
+| field | value |
+|---|---|
+| archived on | 2026-12-18, by the lesson 31 run |
+| read `TRACK.md` at commit | `edbd51c5aa01676b23097307d38e76fb23d05502` |
+| blob | `00d020ae8231fdfdaa172e9dbcb0e5a85154fa38` |
+| blob size | 47,152 bytes |
+| lines | **402–470** (the `-- LESSON 29 (2026-12-16) AS TAUGHT --` block, 5,981 bytes) |
+| entry it indexes | [`2026/12/2026-12-16-postgres-nbtree-splits-dedup-page-deletion/README.md`](2026/12/2026-12-16-postgres-nbtree-splits-dedup-page-deletion/README.md) |
+
+Rotated out on schedule: the note-block policy caps the block at the two most recent lessons, and
+lesson 31's own note took its slot, leaving 30 and 31. At 5,981 bytes it was just inside the ~6 KB
+cap, so nothing was cut from it before archiving.
+
+**Durable findings were carried forward before the note was dropped**, so reading the archived copy
+is for provenance, not for facts still in use:
+
+- The `nbtpage.c` band table — built by lesson 28 from the two intervening commits and then
+  **independently re-derived by fetch-and-diff by lesson 29, identical both ways** — is recorded as
+  confirmed and discharged in `TRACK.md`'s front matter, now compressed to its shape (non-monotonic,
+  trap (37)) plus a pointer to the two entries that derived it. **Part VII never needed it, and
+  Part VII is now closed.**
+- The per-hunk statement of `4bd8a961`'s presence in the running 16.15 binary — the missing re-read
+  of `leafleftsib`/`leafrightsib`, and therefore corrupted half-dead leaf pages on standbys under
+  redo — is compressed into the front matter with its trigger condition stated as **not attempted and
+  not claimed**. It remains open and **lesson 34 is its home**.
+- The split-point, deduplication and page-deletion section index (`_bt_findsplitloc`,
+  `_bt_recsplitloc`, `_bt_deltasortsplits`, `_bt_defaultinterval`, `_bt_split_penalty`,
+  `_bt_strategy`, `_bt_afternewitemoff`, `_bt_do_singleval`) lives in the entry, which is permanent.
+- The `record_length = 64 + block_data_length(0) + block_data_length(1)` closure, the 1,278 heap TIDs
+  on one leaf, and both transient on-disk flags caught with `kill -9` are measured in full in the
+  entry and summarised in the root README's Part VI paragraph.
+- The method findings are playbook volume 2 traps **(58)–(62)**: `stateDiagram-v2` rejecting `<br/>`
+  and named entities in transition labels, `index_form_tuple` compressing a wide varlena index key,
+  the never-committing-loop recipe for a crash-timing campaign, `wal_keep_size` needing to be pinned
+  before any `pg_walinspect` range spanning a checkpoint, and the `text || "char"` cast.
+
+The shape worth noting here, because it is the point of keeping notes rather than summaries: lesson
+29's note made **three** offers to lesson 30 and said in advance which could be dropped. Two were
+taken and **the third — pricing `_bt_afternewitemoff` on the arm where its bet is right — was
+abandoned in writing**, exactly as the note permitted. Lesson 30 in turn made three to lesson 31 and
+**all three were taken**, including one the note itself flagged as unproven: the `maxentries/2`
+reading of its 644 kB split. **Lesson 31 resolved it against the note** — the `/2` is in the
+planner's `compute_bitmap_pages`, never in `tbm_lossify`, which is why lesson 30 could not reconcile
+its 643 kB row. That correction is only checkable against the original text.
 
 ### PG 28 — PostgreSQL lesson 28 (2026-12-15), nbtree's high key and right-links
 
