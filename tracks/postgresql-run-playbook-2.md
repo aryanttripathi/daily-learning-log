@@ -2,7 +2,7 @@
 
 **Continuation of [`postgresql-run-playbook.md`](postgresql-run-playbook.md), started 2026-12-15 by
 the lesson 28 run. Numbering is continuous across the two volumes: volume 1 holds (1)-(53) and
-everything about the container and the tools, volume 2 holds (54)-(65) and onward.** Read volume 1 first; it
+everything about the container and the tools, volume 2 holds (54)-(68) and onward.** Read volume 1 first; it
 is still the main file and nothing in it has been deleted. This volume exists for one practical
 reason and one structural one.
 
@@ -351,6 +351,80 @@ index rows plus one write. Budget for it:
 - The refusal happens **before** anything is sent, so a rejected reference is safe — nothing is
   half-written and no `sha` is consumed.
 
+## (66) NEW 2026-12-18: A SAVED OVERSIZED RESULT NOW HOLDS THE CONTENT **TWICE** — CUT AT `{"content"`, DON'T "TAKE ELEMENT 0".
+
+Volume 1's big-file recovery says to `json.load` the saved file and take element 0. **The harness no
+longer saves JSON.** It saves a *plain text* file that is the content with a
+`[Resource from github at ...] ` prefix, and then **appends the whole thing again as a JSON blob**.
+So the naive strip-the-prefix-and-hash gives almost exactly double the right size — 271,953 bytes for
+a 132,565-byte `pathnodes.h`, 166,829 for a 79,658-byte `relnode.c` — which is volume 1's doubling
+trap wearing a new coat. The byte count being ~2x is the tell; the SHA check is what catches it.
+
+The recovery that works, five files first try:
+
+```python
+raw  = open(saved_path, 'rb').read()
+cut  = raw.find(b'{"content"')          # start of the appended JSON duplicate
+body = raw[:cut] if cut > 0 else raw
+body = re.sub(rb'^\[Resource from github at [^\]]*\] ', b'', body, count=1)
+# then try body, body.rstrip(b'\n'), body[:expected_size] and hash each
+```
+
+**Both halves are usable and either hashes correctly** — `json.loads(raw[cut:])` and taking
+`content[*]['resource']['text']` works too, and is the better path for a file that came back
+*inline* (no `_save_result_to_file`), which is how `TRACK-ARCHIVE-2.md` was recovered this run.
+**And always hash against the blob SHA from a listing of the file's OWN directory.** This run
+declared a correctly-recovered file BAD against an expected SHA copied from the wrong row of a root
+listing (`TRACK-ARCHIVE-2.md`'s, for `tracks/postgresql-run-playbook-2.md`) and spent two calls
+chasing a non-existent corruption. The check works in both directions; trust it, then check what you
+fed it.
+
+## (67) NEW 2026-12-18: A GUC SWEEP MUST BE SEQUENTIAL `SET` STATEMENTS — `set_config()` IN A SELECT LIST IS NOT ORDERED.
+
+Sweeping a cost GUC to differentiate `EXPLAIN`'s total is the cheapest planner instrument there is
+(see (68)), but the compact form of it is wrong:
+
+```sql
+-- WRONG: evaluation order within a SELECT list is not guaranteed, and set_config(...,false)
+-- persists, so a later column can read a GUC an earlier column set.
+SELECT t,
+  (SELECT cost(t) FROM (SELECT set_config('random_page_cost','4',false)) _) AS rpc4,
+  (SELECT cost(t) FROM (SELECT set_config('random_page_cost','5',false)) _) AS rpc5
+FROM unnest(ARRAY['a','b']) t;
+```
+
+This run produced a table in which **two columns came back byte-identical and a third carried a
+stale `random_page_cost` from the previous column** — 16640.28 appearing twice where the two
+settings must differ. It does not error. It looks like a finding: "seq_page_cost has no effect on
+this plan" is a perfectly plausible sentence, and it is false.
+
+Write the sweep as plain sequential statements, one `SET` per `EXPLAIN`, generated into a `.sql`
+file by a loop in the shell rather than expressed inside one query. Costs recomputed that way
+differed from the broken table on 6 of 9 cells.
+
+## (68) NEW 2026-12-18: `EXPLAIN`'S COST IS LINEAR IN EACH PAGE-COST GUC, SO TWO `EXPLAIN`s RECOVER A PAGE COUNT THE PLANNER NEVER PRINTS.
+
+The strongest instrument this track has found for a planner question, and it needs no debug build,
+no GDB and no extension. `cost_index` and `cost_bitmap_heap_scan` build their I/O term as a sum of
+`pages x page_cost`, so differentiating the single printed `total_cost` against a page-cost GUC
+returns the page count:
+
+```
+index scan:  d(total)/d(random_page_cost) = numIndexPages + (1-c^2) x pages_fetched_ML + c^2
+             d(total)/d(seq_page_cost)    = c^2 x (ceil(selectivity x pages) - 1)
+bitmap scan: d(total)/d(random_page_cost) = numIndexPages + pages x (1 - sqrt(pages/T))
+             d(total)/d(seq_page_cost)    =                 pages x sqrt(pages/T)
+             -- the two bitmap derivatives SUM to pages + numIndexPages; the sqrt terms cancel.
+```
+
+Nine predictions closed with residual <= 0.003 against the hundredth `EXPLAIN` prints. Two practical
+notes. **Isolate the index-side term with an index-only scan over an all-visible table**: with
+`allvisfrac = 1` the heap term is `ceil(pages x (1 - allvisfrac)) = 0`, so the whole derivative is
+`numIndexPages` (measured 9 / 10 / 9 on three tables this run) — do this FIRST, because otherwise it
+is an unknown inside every other equation. And **`c^2` comes from `pg_stats.correlation` squared**,
+so read it out of `pg_stats` rather than assuming 0 or 1; a sawtooth column reports ~0 and a
+physically ordered one reports exactly 1.000000.
+
 ## Standing notes added 2026-12-15
 
 **Mermaid, cumulative verified set.** Lesson 28 rendered three diagrams from the finished markdown
@@ -403,6 +477,33 @@ tombstone-chain and diverged-fast-root test subjects; drop them if unwanted.
 `data_checksums = off`, `wal_log_hints = off`, all `source = default`; **nothing was
 `ALTER SYSTEM`-ed this run.** Any lesson that turns on checksums or `wal_log_hints` changes every
 FPI figure in lessons 27 and 28 and must say which it changed (volume 1 trap (46)).
+
+## Standing notes added 2026-12-18
+
+- **The container is still fresh every run, confirmed for the second run in a row.** Cluster `down`,
+  all three extensions gone, none of lesson 30's fixtures present. `pg_ctlcluster 16 main start`
+  ~2 s, three `CREATE EXTENSION`s, `apt-get update` + `apt-get source` ~4 s (33.8 MB in 3 s), and
+  **three 1,000,000-row / 10,310-block fixtures with indexes and `VACUUM ANALYZE` rebuilt in ~3.3 s
+  total.** Budget ~15 s of setup and treat every "objects left" line in `TRACK.md` as a courtesy.
+- **The deb-src edit is still exactly lines 32 and 40**, and `apt-cache policy` still reports
+  Installed 16.15 / Candidate 16.16 only *after* `apt-get update`.
+- **Mermaid, newly confirmed on top of lessons 27-30's set:** `&sup2;` and `&rArr;` inside quoted
+  labels; `&minus;` standing in for the arrow in a C member reference, so `rel&minus;>pathlist`
+  renders and reads correctly where a literal `->` would be ambiguous; and a `[("...")]` cylinder
+  carrying a colon. All four diagrams this run rendered first try from blocks extracted from the
+  **finished** markdown, with labels read back.
+- **A literal `-->` inside `TRACK.md`'s note-block comment silently closes it.** Lesson 30's note
+  contained `` `-- "label" -->` `` as a Mermaid example, in backticks, which ended the HTML comment
+  early and published the remainder of the private notes as visible page text — while the file still
+  parsed, every tool still passed, and nothing flagged it. Fixed this run by rephrasing. **Never
+  write `--` followed by `>` inside a handover note, even in backticks; grep for `-->` and expect
+  exactly two before pushing `TRACK.md`.**
+- **Push ceiling moved again: `TRACK.md` at 47,315 bytes and the root `README.md` at 48,358 both
+  accepted first try.** Known-good is now ≤ ~48.4 KB; 66 KB is still the only known-bad point.
+  Planning target stays ~45 KB, and the funding rule still holds — this run paid for a new front
+  matter block, a rewritten notes section and a 6.6 KB note by archiving lesson 29's note,
+  compressing two discharged paragraphs, and collapsing the root README's narratives for Parts III
+  through VI into one paragraph now that all four are closed.
 
 ## Standing notes added 2026-12-17
 
