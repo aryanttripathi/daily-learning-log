@@ -15,7 +15,10 @@ than gamble.** (Lesson 29 moved that line, and lesson 30 moved it again: see the
 **Known-good is now ≤ ~48.4 KB, measured** — `TRACK.md` at 47,152 bytes and the root `README.md` at
 47,552 both accepted first try on 2026-12-17, and lesson 31 pushed `TRACK.md` at 47,315 and the root
 `README.md` at 48,358 on 2026-12-18. 66 KB remains the only known-bad point and the band between
-them is still untested.)
+them is still untested. **Lesson 32 moved it again and by a wide margin: `TRACK.md` at 53,911 bytes,
+the lesson entry at 53,914, the root `README.md` at 51,865 and this file at 18,459 all accepted first
+try on 2026-12-19 — so known-good is now ≤ ~53.9 KB.** The useful reading is that the ceiling was
+never 45 KB and three runs spent effort trimming toward a number nobody had measured.)
 
 **What an archive row is for.** `TRACK.md` keeps the handover notes for the two most recent lessons
 only. Older notes are never deleted — they stay verbatim in `TRACK.md`'s own git history — and a row
@@ -23,6 +26,59 @@ here names the exact commit, blob and line range to read one back. The note-bloc
 explicit that a note may not be dropped without its archive row being added first.
 
 ## Rows
+
+### PG 30 — PostgreSQL lesson 30 (2026-12-17), the index AM interface
+
+| field | value |
+|---|---|
+| archived on | 2026-12-19, by the lesson 32 run |
+| read `TRACK.md` at commit | `844c2ce7d06fe2ced6a4f5632f5edeb00ebcd3c5` |
+| blob | `39c91f3de808beca386c51a058839948d7a14689` |
+| blob size | 47,315 bytes |
+| lines | **396–465** (the `-- LESSON 30 (2026-12-17) AS TAUGHT --` block, 5,936 bytes) |
+| entry it indexes | [`2026/12/2026-12-17-postgres-index-am-interface/README.md`](2026/12/2026-12-17-postgres-index-am-interface/README.md) |
+
+Rotated out on schedule: lesson 32's own note took its slot, leaving 31 and 32. At 5,936 bytes it was
+just inside the ~6 KB cap, so nothing was cut from it before archiving.
+
+**Durable findings were carried forward before the note was dropped**, so reading the archived copy
+is for provenance, not for facts still in use:
+
+- The byte-equality index for `access/index`, `nodes/tidbitmap.c`, the three scan executor nodes and
+  `heapam_handler.c` is in `TRACK.md`'s front matter. **Lesson 32 independently re-verified
+  `tidbitmap.c` at `29a18584` for the third consecutive run**, and added the whole of
+  `backend/executor/` plus `tableam.c` as a sibling block.
+- `maxentries = work_mem_bytes / 64`, derived in lesson 30 from `sizeof(PagetableEntry) = 48` plus
+  two pointers and compiled standalone rather than assumed, has now been **confirmed on three
+  independent instruments**: the executor's own lossy threshold (30), the planner's
+  `compute_bitmap_pages` (31), and the `BitmapAnd`/`BitmapOr` asymmetry at 64 kB (32).
+- Lesson 30's **open item (2)** — whether the `/2` in the lossy-page estimate was the planner's or
+  the executor's — was **RESOLVED by lesson 31**: `compute_bitmap_pages` alone, costsize.c L6173.
+- Lesson 30's named gap, `tbm_union`/`tbm_intersect` and therefore `BitmapAnd`/`BitmapOr` being
+  **UNTOUCHED**, was **RESOLVED by lesson 32**, which read both fold functions and measured the
+  lossy-input asymmetry. That is the finding worth keeping: `tbm_union` lossifies (tidbitmap.c L530)
+  and `tbm_intersect` never does — it sets `apage->recheck = true` (L640) and keeps the page exact,
+  so a `work_mem`-starved AND reports `exact=822` where a well-fed one reports `exact=125`, with no
+  `lossy=` line anywhere.
+- The `IndexAmRoutine` / `indexam.c` section index, `MaxTIDsPerBTreePage = (8192-24-16)/6 = 1358`,
+  the `kill_prior_tuple = all_dead` single assignment site, and `_bt_killitems`'s
+  `if (j == nposting)` all-or-nothing rule all live in the entry, which is permanent.
+- The method findings are playbook volume 2 traps **(63)–(65)**: autovacuum silently erasing LP_DEAD
+  hints and reporting a bare `0`, "pre-installed" meaning the package and not a running cluster, and
+  a file whose content looks like encoded data not being pushable by reference. **Trap (65) fired
+  again on this very file this run**, which is why it was written out inline rather than sent by
+  reference.
+
+**Still open from this note:** LP_DEAD on a standby, and `nodeBitmapHeapscan.c`'s prefetch machinery
+(L357–L560), which is now **four lessons** old and unread by every lesson that has passed through its
+neighbourhood — 30, 31 and 32 each cited the file and each skipped that block.
+
+The shape worth noting: lesson 30 made three offers to lesson 31 and **all three were taken**,
+including the `maxentries/2` reading it flagged as unproven and which 31 then corrected. Lesson 31
+made four offers to lesson 32 and **two were declined in writing** — the three-table correlation
+ladder and the cost-model inversion trick, both per-page instruments with nothing to say about a
+per-tuple question. A declined gift is only visible against the original text, which is the argument
+for archiving notes rather than folding them into a summary.
 
 ### PG 29 — PostgreSQL lesson 29 (2026-12-16), nbtree splits, deduplication and page deletion
 
@@ -143,7 +199,7 @@ is for provenance, not for facts still in use:
 - The `logical_decoding_work_mem` sweep method, the `peek_changes` non-advancement trick, the
   `pg_recvlogical` append trap and the `max_replication_slots` wall are playbook volume 1 traps
   (47)–(53).
-- **The strongest of the nineteen missing counters** —
+- **The strongest of the twenty missing counters** —
   `pg_stat_replication_slots.spill_bytes` omitting `ReorderBufferDiskChange`'s 8-byte `Size` prefix
   per change, 230,400,000 reported against 233,600,000 on disk — is summarised in `TRACK.md`'s
   missing-counter paragraph and measured in full in the entry.
@@ -153,7 +209,8 @@ file is **conservative by at least 1.5 KB**: lesson 29 pushed `TRACK.md` at 46,3
 `README.md` at 46,213 bytes, both first try, and the file this row archives from was itself pushed at
 46,302 bytes by the lesson 28 run that wrote the rule. **The known-good band is therefore ≤ ~46.4 KB,
 and the known-bad point is still 66 KB.** The rule stands as a planning target — split before you
-reach it — but a run that lands at 46 KB should not spend an hour trimming.
+reach it — but a run that lands at 46 KB should not spend an hour trimming. (Lesson 32 took this
+further still: see the top of this file. Known-good is now ≤ ~53.9 KB.)
 
 ### PG 26 — PostgreSQL lesson 26 (2026-12-13), streaming replication
 
@@ -213,4 +270,7 @@ Reading one back is: take the commit from its volume 1 row, `get_file_contents` 
 commit, and read the line range the row gives. **The older blobs, around 60 KB, still return inline
 from one call; the newer ones do not** and need the oversized-result recovery described at the top
 of playbook volume 1 — the tool saves the raw JSON to a local path that the error message names,
-which is the fast path rather than a failure.
+which is the fast path rather than a failure. **Anchor that cut on the full `{"content":[{"text"`
+prefix and take the candidate that parses, not on the bare `{"content"` string: volume 2's own
+trap (66) heading now contains that string, and lesson 32's first recovery of this playbook returned
+a plausible 21 KB truncation of a 34 KB file. See trap (71).**
