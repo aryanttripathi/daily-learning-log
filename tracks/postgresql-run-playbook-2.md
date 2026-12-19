@@ -478,6 +478,95 @@ tombstone-chain and diverged-fast-root test subjects; drop them if unwanted.
 `ALTER SYSTEM`-ed this run.** Any lesson that turns on checksums or `wal_log_hints` changes every
 FPI figure in lessons 27 and 28 and must say which it changed (volume 1 trap (46)).
 
+## (69) NEW 2026-12-19: `OFFSET 0` IS FOLDED AWAY. `OFFSET (SELECT 0)` IS THE WAY TO ADD PASS-THROUGH PIPELINE NODES.
+
+The cleanest executor instrument this track has found, and it is one keyword away from useless.
+
+To measure anything per-plan-node — dispatch cost, instrumentation overhead, slot handling — you need
+to vary the **number of nodes** a fixed number of tuples passes through, without varying the work
+each node does. `OFFSET 0` looks like the classic optimisation barrier and **is not one here**: with
+a constant offset the planner removes the `Limit` entirely, so
+
+```sql
+select count(*) from (select * from (select * from pg32_p offset 0) s0 offset 0) t;
+```
+
+plans as a bare `Aggregate -> Seq Scan` at **any** nesting depth. Six levels and two levels are the
+same plan, so a timing sweep over depth measures nothing and looks perfectly linear in noise.
+
+**`OFFSET (SELECT 0)` survives**, because the offset is no longer a `Const`:
+
+```sql
+select i, g from (select i, g from pg32_p offset (select 0)) s0
+```
+
+Each nesting level then yields **one `Limit` node that passes every tuple** plus a one-row
+`InitPlan ... Result` that runs once and costs nothing measurable. Depth *d* gives *d* `Limit`s over
+the same row count, so per-node cost is the **slope of a regression on depth** and the intercept
+absorbs the scan and the aggregate. Lesson 32 used five depths (2, 4, 6, 8, 10) x 7 repetitions x
+3 modes and got R² = 0.966 / 0.992 / 0.998 for plain / `TIMING OFF` / `TIMING ON`.
+
+**Generate the queries from a script, and `EXPLAIN` the deepest one before timing anything.** The
+failure mode is silent: both forms run, both return the right answer, and only the plan shape tells
+you which one you got.
+
+Numbers from that sweep, 1,000,000 rows, so 1 ms of slope is 1 ns per tuple per node: a pass-through
+node costs **3.09 ns**, `EXPLAIN (ANALYZE, TIMING OFF)` **9.21 ns**, `TIMING ON` **64.39 ns**. Use
+`TIMING OFF` for anything that needs counts rather than times: it is a seventh of the distortion and
+the row and loop counts are identical.
+
+## (70) NEW 2026-12-19: TWO COLUMNS BOTH DERIVED FROM `generate_series` ARE NOT INDEPENDENT, AND `g * k` OVERFLOWS `integer`.
+
+Building a fixture for `BitmapAnd` needs two indexed columns whose predicates actually intersect.
+The obvious construction fails twice over:
+
+```sql
+-- WRONG, twice
+insert into t select g, g % 1000, (g * 7919) % 1000 from generate_series(1,1000000) g;
+```
+
+1. **`ERROR: integer out of range`** — `g * 7919` exceeds `int4` well before 1,000,000. Cast to
+   `bigint` first: `(g::bigint * 7919 % 1000)::int`.
+2. **Even cast, the column is useless.** For `k` coprime to the modulus, `g % m` and `k*g % m` are a
+   **bijection**, so `x = 5` fixes `y` to exactly one value and `where x = 5 and y = 7` is
+   identically empty for every pair but one. The first version of lesson 32's fixture produced
+   `both = 0` and looked like a measurement result rather than a construction error. The same is
+   true of any `g % m1` / `g % m2` pair where one modulus divides the other.
+
+**Hash-derive the second column**: `(abs(hashint8(g)) % 1000)::int` gave 994 TIDs for `y = 260`
+against 1,000 for `x = 5`, intersecting in 5 — and intersecting with a third, dependent column
+(`z = g % 10`, 100,000 rows) in 126. **Always count the intersection in SQL before you plan a
+measurement on it**, with `count(distinct (ctid::text::point)[0]::int)` for the block count
+(trap (57) for why the cast has to look like that).
+
+## (71) NEW 2026-12-19: TRAP (66)'s OWN RECIPE BROKE ON TRAP (66)'s OWN TEXT. ANCHOR ON THE FULL JSON PREFIX.
+
+Trap (66) says to recover an oversized `get_file_contents` result by cutting the saved file at the
+first occurrence of the literal `{"content"`. **This file is now the counter-example to its own
+advice.** Recovering `postgresql-run-playbook-2.md` this run, the first `{"content"` in the saved
+file is **inside trap (66)'s own heading**, 13 KB before the real JSON, so the cut returned a
+21,097-byte truncation whose blob SHA matched nothing. Nothing errored; the hash check caught it.
+
+The instrument-rot shape again: **a rule that fails by producing a plausible, wrong, shorter
+answer.** Use a longer anchor and take the candidate that actually parses:
+
+```python
+import re, json, hashlib
+raw = open(path, 'rb').read()
+for i in [m.start() for m in re.finditer(rb'\{"content":\[\{"text"', raw)]:
+    try: j = json.loads(raw[i:].decode('utf-8'))
+    except Exception: continue
+    b = j["content"][1]["resource"]["text"].encode('utf-8')
+    for cand in (b, b.rstrip(b'\n') + b'\n'):
+        if hashlib.sha1(b'blob %d\0' % len(cand) + cand).hexdigest() == expected_blob:
+            open(out, 'wb').write(cand)
+```
+
+**And take `expected_blob` from a listing of the file's own directory**, which is already the rule
+lesson 31 added. All four files recovered this run (`execnodes.h`, `execTuples.c`, `executor.h`,
+`TRACK.md`, `TRACK-ARCHIVE-2.md`, `postgresql-run-playbook-2.md`) needed the **`rstrip + newline`**
+variant, as has every file since lesson 23 — try that one second, never first.
+
 ## Standing notes added 2026-12-18
 
 - **The container is still fresh every run, confirmed for the second run in a row.** Cluster `down`,
@@ -535,3 +624,37 @@ equal.
 installed (from scratch — see trap (64)). `pg30_t`/`pg30_t_g` and `pg30_r`/`pg30_r_g` left as
 correlated/uncorrelated 10,310-block bitmap fixtures; **do not rely on them existing.** No `kill -9`
 this run; the cluster was never restarted after the initial start.
+
+## Standing notes added 2026-12-19
+
+- **The container is still fresh every run, confirmed for the third run in a row.** Cluster `down`,
+  none of lesson 31's three correlation-ladder tables present. `pg_ctlcluster 16 main start` as ROOT
+  took under 2 s, `apt-get update` + `apt-get source postgresql-16` fetched 33.8 MB in **1 s**, and
+  lesson 32's four fixtures — one 1,000,000-row narrow table, two 2,000,000-row / 40-column tables
+  (46,512 and 48,781 pages) and one 1,000,000-row table with three indexes — built in **~16 s total**
+  including `VACUUM (ANALYZE, FREEZE)`. **No extension was needed this run at all**: `pageinspect`,
+  `pg_walinspect` and `pgcrypto` were not installed, because everything was measured through
+  `EXPLAIN`, `pg_class` and `ctid`. Budget ~20 s of setup.
+- **The deb-src edit is still exactly lines 32 and 40**, both reading `Types: deb` before and
+  `Types: deb deb-src` after, and `apt-cache policy` still reports Installed 16.15 / Candidate 16.16
+  only *after* `apt-get update`.
+- **The corrected Debian-patch audit (trap (54)) passed its own sanity checks again**: `series` has
+  14 entries, the glob-everything form reports 24 path lines, and none touches `executor/`,
+  `nodes/tidbitmap.c`, `execnodes.h` or `include/executor/*`.
+- **Mermaid, newly confirmed on top of lessons 27-31's set:** `&sect;` inside a quoted **edge** label
+  (`measured &rarr; &sect;2.1`); `&minus;` **opening** a node label as a minus sign, so
+  `&minus;1 tableoid` renders as `−1 tableoid`; a `[[double-bordered]]` subroutine node; and `&amp;`
+  as a C address-of inside a cylinder, `return &amp;tts_tid`. All four diagrams this run (three in
+  the lesson, one in the digest) rendered first try from blocks extracted from the **finished**
+  markdown, with every label read back from the SVG.
+- **`mmdc` needs no `-p`**, and reading labels back out of the SVG with
+  `re.findall(r'>([^<>]{2,})<', svg)` plus `html.unescape` is the check that matters — a diagram can
+  render perfectly and still show `&sup2;` literally.
+
+**Cluster state left by lesson 32.** `wal_level = replica`, `data_checksums = off`,
+`wal_log_hints = off`, all `source = default`, **nothing `ALTER SYSTEM`-ed this run.** `work_mem`,
+`enable_seqscan`, `enable_indexscan` and `max_parallel_workers_per_gather` were moved **per-session
+only**. No extensions installed. Objects left: `pg32_p`, `pg32_w`, `pg32_wn`, `pg32_b` (+ three
+indexes), `utrtest`/`utr1`/`utr2`, `plain1`, `trg1` and the function/trigger on it — roughly 1.1 GB
+in `postgres`. **Do not rely on any of them existing.** No `kill -9` and no restart after the initial
+start.
