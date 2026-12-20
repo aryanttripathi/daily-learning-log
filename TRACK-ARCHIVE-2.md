@@ -18,7 +18,35 @@ than gamble.** (Lesson 29 moved that line, and lesson 30 moved it again: see the
 them is still untested. **Lesson 32 moved it again and by a wide margin: `TRACK.md` at 53,911 bytes,
 the lesson entry at 53,914, the root `README.md` at 51,865 and this file at 18,459 all accepted first
 try on 2026-12-19 — so known-good is now ≤ ~53.9 KB.** The useful reading is that the ceiling was
-never 45 KB and three runs spent effort trimming toward a number nobody had measured.)
+never 45 KB and three runs spent effort trimming toward a number nobody had measured.
+**Lesson 33 moved it once more, on 2026-12-20: the root `README.md` written out inline at 55,110
+bytes, accepted first try — known-good inline is now ≤ ~55.1 KB.** It also pushed `TRACK.md` at
+58,633 bytes and the lesson entry at 54,844 **by reference**, which is a different and much larger
+limit; see the note on trap (65) immediately below.)
+
+**Trap (65) now has a measured threshold rather than a guess.** The `sha256:<hex>:<abs path>`
+reference form refuses a file that "contains what looks like encoded data", and three runs recorded
+that as an unpredictable property of individual files. Lesson 33 pushed six files through the same
+call shape on one day and the pattern is **density, not length**. Counting runs of 48 or more
+characters from `[A-Za-z0-9+/=_-]`:
+
+| file | bytes | runs ≥ 48 | longest | one run per | outcome |
+|---|---:|---:|---:|---:|---|
+| root `README.md` | 55,110 | 197 | 88 | **280 B** | **REFUSED** |
+| `TRACK-ARCHIVE-2.md` | 22,542 | 12 | 84 | **1,879 B** | **REFUSED** |
+| lesson entry `README.md` | 54,844 | 13 | **106** | 4,219 B | accepted |
+| `TRACK.md` | 58,633 | 4 | 65 | 14,658 B | accepted |
+| `postgresql-run-playbook-2.md` | 51,386 | 1 | 53 | 51,386 B | accepted |
+| `daily-diff.md` | 10,711 | 0 | — | — | accepted |
+
+**The accepted file with the longest single run (106 characters) was accepted, and a refused file's
+longest run was 84** — so no run-length rule explains it. The threshold sits between one run per
+1,879 bytes and one run per 4,219 bytes. The runs come almost entirely from day-folder paths inside
+markdown links (`2026/12/2026-12-18-postgres-planner-reloptinfo-path-cost-model/README.md` is 73
+characters of base64url alphabet), which is why the two files that refuse are exactly the two that
+carry a link table: the root README's 107-row index and this file's per-row *entry it indexes* lines.
+**Both files are structurally destined to refuse and always will.** Budget to write them out inline;
+do not spend calls re-testing the reference form on them.
 
 **What an archive row is for.** `TRACK.md` keeps the handover notes for the two most recent lessons
 only. Older notes are never deleted — they stay verbatim in `TRACK.md`'s own git history — and a row
@@ -26,6 +54,51 @@ here names the exact commit, blob and line range to read one back. The note-bloc
 explicit that a note may not be dropped without its archive row being added first.
 
 ## Rows
+
+### PG 31 — PostgreSQL lesson 31 (2026-12-18), the planner and the cost model
+
+| field | value |
+|---|---|
+| archived on | 2026-12-20, by the lesson 33 run |
+| read `TRACK.md` at commit | `538262459b8c538ca6dbdd7a569f8a46fbe67070` |
+| blob | `59bc2d4b0fc867d81e6ad2eb6f678a15f6dfc8c4` |
+| blob size | 53,654 bytes |
+| lines | **461–535** (the `-- LESSON 31 (2026-12-18) AS TAUGHT --` block, 6,511 bytes) |
+| entry it indexes | [`2026/12/2026-12-18-postgres-planner-reloptinfo-path-cost-model/README.md`](2026/12/2026-12-18-postgres-planner-reloptinfo-path-cost-model/README.md) |
+
+Rotated out on schedule: lesson 33's own note took its slot, leaving 32 and 33. At 6,511 bytes it was
+**511 bytes over the ~6 KB cap**, which is the first overrun since the cap was set — worth recording
+because the cap is advisory and nothing enforces it.
+
+**Durable findings were carried forward before the note was dropped**, so reading the archived copy
+is for provenance, not for facts still in use:
+
+- The `optimizer/` byte-equality index and the five band tables it built (`pathnodes.h`, `relnode.c`,
+  `pathnode.c`, `allpaths.c`, `joinrels.c`) are compressed into `TRACK.md`'s front matter. Lesson 33
+  added three more band tables there — `execMain.c`, `heapam.c` and a partial `nodeModifyTable.c` —
+  **discharging lesson 32's name-only rule for `execMain.c` and lesson 25's deliberate drop of
+  `heapam.c`.**
+- **The cost-model inversion trick is playbook volume 2 trap (68)** and remains the cheapest planner
+  instrument this track has. Lesson 32 declined it in writing (per-page instrument, per-tuple
+  question); **lesson 33 declined it too, for the same reason**, and built a two-session `NOWAIT`
+  probe harness and a `pg_get_wal_records_info` byte counter instead (trap (72)).
+- The `pg_stats.correlation` blind spot — two statistically indistinguishable tables 10.5× apart in
+  real clustering, priced within 8% of each other, 6,950 random fetches charged for 598 touched — is
+  in the entry, which is permanent, and is summarised in the root `README.md`'s narrative.
+- The GEQO cutover landing exactly at `geqo_threshold = 12`, and the 2,489× planning-time difference
+  between a closable and a non-closable join graph at thirteen relations, are likewise in the entry.
+- Lesson 30's **open item (2)** (the `maxentries/2` reading) was RESOLVED here: `compute_bitmap_pages`
+  alone, costsize.c L6173.
+
+**Still open from this note:** `amcostestimate` as a black box, the Mackert-Lohman `T > b` branch, and
+extended statistics versus local clustering — all three unowned, and all three now two lessons old.
+
+The shape worth noting: lesson 31 made four offers and **two were declined in writing by lesson 32**;
+lesson 33 then declined a third (the correlation ladder) and used only the byte-equality method. **A
+gift declined by two consecutive lessons is evidence the gift was about the wrong layer, not that the
+lessons were lazy** — 31's instruments are all per-page, and Part VII's remaining questions are all
+per-tuple. That distinction is only visible against the original text, which is the argument for
+archiving notes rather than folding them into a summary.
 
 ### PG 30 — PostgreSQL lesson 30 (2026-12-17), the index AM interface
 
@@ -67,7 +140,8 @@ is for provenance, not for facts still in use:
   hints and reporting a bare `0`, "pre-installed" meaning the package and not a running cluster, and
   a file whose content looks like encoded data not being pushable by reference. **Trap (65) fired
   again on this very file this run**, which is why it was written out inline rather than sent by
-  reference.
+  reference. *(Lesson 33 fired it a third time on this file, and finally measured the threshold —
+  see the table at the top.)*
 
 **Still open from this note:** LP_DEAD on a standby, and `nodeBitmapHeapscan.c`'s prefetch machinery
 (L357–L560), which is now **four lessons** old and unread by every lesson that has passed through its
@@ -210,7 +284,8 @@ file is **conservative by at least 1.5 KB**: lesson 29 pushed `TRACK.md` at 46,3
 46,302 bytes by the lesson 28 run that wrote the rule. **The known-good band is therefore ≤ ~46.4 KB,
 and the known-bad point is still 66 KB.** The rule stands as a planning target — split before you
 reach it — but a run that lands at 46 KB should not spend an hour trimming. (Lesson 32 took this
-further still: see the top of this file. Known-good is now ≤ ~53.9 KB.)
+further still: see the top of this file. Known-good is now ≤ ~53.9 KB. Lesson 33 took it to
+~55.1 KB inline and showed that the reference form has a far higher limit still.)
 
 ### PG 26 — PostgreSQL lesson 26 (2026-12-13), streaming replication
 
