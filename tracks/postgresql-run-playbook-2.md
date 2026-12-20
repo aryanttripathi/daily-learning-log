@@ -625,6 +625,110 @@ installed (from scratch — see trap (64)). `pg30_t`/`pg30_t_g` and `pg30_r`/`pg
 correlated/uncorrelated 10,310-block bitmap fixtures; **do not rely on them existing.** No `kill -9`
 this run; the cluster was never restarted after the initial start.
 
+## (72) NEW 2026-12-20: `pg_get_wal_records_info` IS THE CHEAPEST PER-OPERATION BYTE COUNTER THIS TRACK HAS. USE IT INSTEAD OF LSN ARITHMETIC.
+
+An LSN delta around a statement conflates the records you care about with the commit record, any
+FPIs, and whatever a background process wrote in the window. `pg_walinspect` separates all of it:
+
+```sql
+create extension if not exists pg_walinspect;
+checkpoint;  -- then sleep ~0.2 s, see below
+select pg_current_wal_insert_lsn() as l0 \gset
+-- ... the statement under test ...
+select pg_current_wal_insert_lsn() as l1 \gset
+select record_type, count(*), sum(record_length), round(avg(record_length),1), sum(fpi_length)
+  from pg_get_wal_records_info(:'l0', :'l1') group by 1 order by 2 desc;
+```
+
+**`record_length` and `fpi_length` are separate columns**, so the per-record figure needs no FPI
+arithmetic, and `main_data_length` gives the payload alone. Lesson 33 got "a row lock is 54 bytes with
+`main_data_length = 8`" out of one such query, and the `description` column printed the decoded
+infobits (`xmax: 770, off: 101, infobits: [LOCK_ONLY, EXCL_LOCK, KEYS_UPDATED]`) for free.
+
+**Two requirements.** (a) `CHECKPOINT` **then wait ~0.2 s** before reading `l0`, or the window
+contains the checkpoint's own records; `pg_get_wal_records_info` on a window that starts mid-record
+fails with `could not find a valid record after <lsn>`. (b) **An empty window is reported as that same
+error, not as zero rows** — which is itself a usable result: lesson 33 established "a plain `SELECT`
+writes no WAL at all" from exactly that error. Do not treat it as a tool failure without checking
+whether the statement was supposed to write anything.
+
+Prefer `record_type`-grouped counts over `pg_get_wal_stats`, whose output columns are
+`count / record_size / fpi_size / combined_size` with **no `resource_manager` column** despite what a
+reasonable guess suggests; grouping by `record_type` from `pg_get_wal_records_info` is both finer and
+simpler.
+
+## (73) NEW 2026-12-20: A TWO-SESSION RACE SCRIPT MUST ORDER THE WRITER'S UPDATE **BEFORE** THE READER'S LOCKING SELECT.
+
+Lesson 33's first attempt at Hermitage's P4 ran both sessions' reads first, then both updates. For a
+plain `SELECT` that is correct. For `SELECT ... FOR UPDATE` it **blocks**, so the harness scraped T2's
+output file while T2 was still waiting and got an **empty** value — which then produced
+`update ... set value = 1` (from `$((+1))` on an empty string) and a nonsense final value.
+
+The fix is one line of reordering: T1 reads, T1 updates, **then** T2 reads (blocking), **then** T1
+commits, **then** read T2's value. The general rule: **in a FIFO-driven psql harness, never scrape a
+session's output until the event that unblocks it has happened.** The tell was a *blank* field rather
+than a wrong number — blank cells in a results table are worth more than they look, and an
+`$((X+1))` on an empty variable silently yields 1 instead of erroring.
+
+Harness shape that works (two FIFOs, two background `psql -f`, `exec 4>` / `exec 5>` to write):
+
+```bash
+rm -f t1 t2; mkfifo t1 t2
+( psql -X -q -t -A -f t1 > t1.out 2>&1 ) & ( psql -X -q -t -A -f t2 > t2.out 2>&1 ) &
+exec 4>t1; exec 5>t2
+echo "begin transaction isolation level read committed;" >&4
+# ... interleave with sleeps, scraping only after the unblocking event ...
+exec 4>&-; exec 5>&-
+```
+
+A background holder for a *conflict probe* is simpler and needs no FIFO at all — one line, and it is
+the single most reusable instrument lesson 33 built:
+
+```bash
+psql -X -q -c "begin; select id from t where id=1 for $A; select pg_sleep(4); commit;" >/dev/null 2>&1 &
+sleep 0.7
+psql -X -q -c "begin; select id from t where id=1 for $B nowait; commit;" 2>&1 | grep -q "could not obtain lock" \
+  && echo CONFLICT || echo ok
+```
+
+Sixteen cells in 16 seconds. It works unchanged for `LOCK TABLE ... IN <mode> MODE NOWAIT`.
+
+## (74) NEW 2026-12-20: `psql -c "a; b; c"` RUNS EVERY STATEMENT IN **ONE** TRANSACTION, SO A SETUP SCRIPT CONTAINING `VACUUM` ROLLS ITSELF BACK.
+
+`psql -c` sends its whole argument as a single query string, which psql wraps in an implicit
+transaction. A setup line of `drop ...; create ...; insert ...; vacuum (analyze, freeze) t;` therefore
+fails at the `VACUUM` with
+
+```
+ERROR:  VACUUM cannot run inside a transaction block
+```
+
+**and discards the `create` and `insert` with it** — the next statement then reports
+`relation "t" does not exist`, which looks like a different bug and sent lesson 33 looking in the
+wrong place for a minute. Use **separate `-c` flags** (each is its own transaction) or `-f` with a
+file, and keep `VACUUM` in a `-c` of its own.
+
+## (75) NEW 2026-12-20: THE `postgres` OS USER CANNOT READ THIS AGENT'S SCRATCHPAD. PUT SQL FILES IN `/var/tmp`.
+
+`su postgres -c "psql -f <path>"` on a file under the session scratchpad directory fails with a bare
+`psql: error: <path>: Permission denied` — the directory is mode-restricted to the agent's own user,
+and the error names the file, not the reason. Write SQL and shell harnesses for `psql` into a
+world-readable directory instead:
+
+```bash
+mkdir -p /var/tmp/pgwork && chmod 777 /var/tmp/pgwork
+cat > /var/tmp/pgwork/setup.sql <<'EOF'
+...
+EOF
+chmod 644 /var/tmp/pgwork/setup.sql
+su postgres -c "psql -v ON_ERROR_STOP=1 -f /var/tmp/pgwork/setup.sql"
+```
+
+Related and worth stating once: **`psql` as `root` cannot connect at all** —
+`FATAL: Peer authentication failed for user "postgres"` — because Debian's default `pg_hba.conf` uses
+`peer` on the Unix socket. Every `psql` in this container goes through `su postgres -c "psql ..."`,
+and a shell script invoked that way can call bare `psql` inside itself.
+
 ## Standing notes added 2026-12-19
 
 - **The container is still fresh every run, confirmed for the third run in a row.** Cluster `down`,
@@ -658,3 +762,47 @@ only**. No extensions installed. Objects left: `pg32_p`, `pg32_w`, `pg32_wn`, `p
 indexes), `utrtest`/`utr1`/`utr2`, `plain1`, `trg1` and the function/trigger on it — roughly 1.1 GB
 in `postgres`. **Do not rely on any of them existing.** No `kill -9` and no restart after the initial
 start.
+
+## Standing notes added 2026-12-20
+
+- **The container is still fresh every run, confirmed for the fourth run in a row.** Cluster `down`,
+  no extension installed, none of lesson 32's six fixtures present. `pg_ctlcluster 16 main start` as
+  ROOT took under 2 s, `apt-get update` + `apt-get source postgresql-16` fetched 33.8 MB in **3 s**,
+  and lesson 33's seven small fixtures (1,000-2,000 rows each, largest 6 blocks) built in **well under
+  5 s total**. Budget ~15 s of setup. `pg_walinspect` and `pageinspect` were both needed and are both
+  installed and left installed.
+- **The deb-src edit is still exactly lines 32 and 40** of `/etc/apt/sources.list.d/ubuntu.sources`,
+  both reading `Types: deb` before and `Types: deb deb-src` after; `apt-cache policy postgresql-16`
+  still reports Installed 16.15 / Candidate 16.16 only *after* `apt-get update`.
+- **The corrected Debian-patch audit (trap (54)) passed its own sanity checks for the third run
+  running**: 14 `series` entries, 24 `+++` path lines, and none touching `executor/`, `access/heap/`,
+  `lockoptions.h`, `tableam.h` or `execnodes.h`.
+- **BAND TABLES CAN BE BUILT FROM `difflib.SequenceMatcher` ON THE TWO FILES, AND THE ANCHOR CHECK IS
+  WHAT MAKES THEM TRUSTWORTHY.** Lesson 33 mapped `execMain.c` (2 hunks), `heapam.c` (8 hunks) and
+  `nodeModifyTable.c` from local diffs, emitting `(16.16 range -> delta)` bands directly, then
+  confirmed each band with `grep -n '^<function>'` in **both** files. `heapam.c` took nine anchors and
+  all nine matched. **`nodeModifyTable.c` produced a NON-MONOTONIC map below L1282** (deltas 0, −1,
+  +3, +2, +1, −2, −4, −6 in quick succession), which is what alignment noise looks like on a 154 KB
+  file with many near-identical lines. **The honest response is to publish only the anchor-confirmed
+  bands and say in writing that the rest is unverified**, not to publish the whole map. Two of the
+  three maps cost one `get_file_contents` each plus one local diff.
+- **Mermaid, newly confirmed on top of lessons 27-32's set:** `&ndash;` inside a quoted node label;
+  `&quot;` inside a quoted label, which renders as real double quotes (so a label can carry a quoted
+  error message); `§N of 5` inside an **edge** label; and a `{{hexagon}}` whose text contains `()`.
+  All four diagrams this run (three in the lesson, one in the digest) rendered first try from blocks
+  extracted from the **finished** markdown, with every label read back from the SVG and every entity
+  checked for literal survival.
+- **The push ceiling moved again, and `TRACK.md` is now the largest file this log pushes.** Lesson 32
+  pushed `TRACK.md` at **53,654 bytes**, the root `README.md` at **51,574** and its own entry at
+  **52,626**, all first try. Known-good is therefore ≥ ~53.7 KB; 66 KB remains the only known-bad
+  point. **Planning target stays ~50 KB**, and the funding rule still holds — this run paid for a new
+  front-matter block and a new AS TAUGHT note by rotating lesson 31's note into git history first.
+
+**Cluster state left by lesson 33.** `wal_level = replica`, `data_checksums = off`,
+`wal_log_hints = off`, all `source = default`. **NOT ONE GUC was changed this run, not even
+per-session** — every measurement went through `EXPLAIN`, `pg_walinspect`, `pageinspect`, `pg_settings`
+and two-session races, none of which needs a knob moved. `CHECKPOINT` was issued roughly a dozen times
+by the WAL harness. Extensions installed and left: `pg_walinspect`, `pageinspect`. Objects left:
+`pg33`, `pg33c`, `pg33f`, `epq`, `epq2`, `mx`, `test` — a few hundred kB in all. **Do not rely on any
+of them existing.** No `kill -9` and no restart after the initial start.
+
