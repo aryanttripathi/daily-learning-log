@@ -806,3 +806,118 @@ by the WAL harness. Extensions installed and left: `pg_walinspect`, `pageinspect
 `pg33`, `pg33c`, `pg33f`, `epq`, `epq2`, `mx`, `test` — a few hundred kB in all. **Do not rely on any
 of them existing.** No `kill -9` and no restart after the initial start.
 
+## (76) NEW 2026-12-21: A **NUMERIC** HTML ENTITY IN A MERMAID LABEL RENDERS AS A LITERAL `&` PLUS THE CHARACTER. NAMED ENTITIES ONLY.
+
+Lessons 27-33 built up a long list of HTML entities confirmed to survive inside quoted Mermaid node
+and edge labels (`&rarr;`, `&rArr;`, `&ge;`, `&minus;`, `&hellip;`, `&nbsp;`, `&equiv;`, `&sect;`,
+`&ndash;`, `&quot;`, `&sup2;`, `&amp;&amp;`), and every one of those is a **named** entity. Lesson 34
+needed a subscript 3 for `log₃`, for which there is no named entity, and used the numeric form:
+
+```
+CW["compute_parallel_worker<br/>workers = 1 + floor(log&#8323;(pages / min_parallel_table_scan_size))"]
+```
+
+`mmdc` rendered it **without error** and the SVG contained `log&amp;₃(pages …` — i.e. the page
+displays `log&₃(`. The entity was half-decoded: the character arrived, and so did a stray ampersand.
+
+- **The fix is to not use numeric entities at all.** Write the plain word (`log3`), or use a named
+  entity if one exists for the character you want. `&sup1;` and `&sup2;` work, including adjacent
+  (`&sup1;&sup2;` renders `¹²`, newly confirmed this run in the digest's diagram) — there is simply
+  no named entity for subscripts.
+- **This is only catchable by reading the labels back out of the SVG**, which is why that step is in
+  the standing procedure rather than "it rendered, ship it". `mmdc` exiting 0 means the *grammar*
+  parsed; it says nothing about what the text became. Render, then
+  `grep -o '>[^<>]\{6,\}<' out.svg` and read the strings.
+
+Also newly confirmed to survive this run, on top of the list above: **`:=` inside a node label**,
+**`&rArr;` opening a label**, **`direction TB` inside a subgraph of a `flowchart LR`**, and a
+`[("…")]` cylinder carrying a `|`-free multi-line label. And one typo class worth naming: a
+**full-width closing parenthesis `）`** pasted into `[("…"）]` is accepted by the shell heredoc,
+invisible in a diff, and fails the Mermaid parse with an unhelpful message. Grep the extracted
+`.mmd` for non-ASCII punctuation before rendering if a parse fails for no visible reason.
+
+## (77) NEW 2026-12-21: TRAP (69)'s `OFFSET (SELECT 0)` INSTRUMENT **DE-PARALLELISES THE QUERY**. IT CANNOT BE USED INSIDE A PARALLEL PLAN.
+
+Trap (69) established `OFFSET (SELECT 0)` as the way to add pass-through pipeline nodes that the
+planner will not fold away, and it is still correct for that. Lesson 34 reached for it to isolate
+per-tuple tuple-queue cost — the idea being to force every row above an aggregate so that all of them
+cross the `Gather` — and got this:
+
+```sql
+EXPLAIN (COSTS OFF) SELECT count(*) FROM (SELECT * FROM pg34c OFFSET (SELECT 0)) s;
+-- Aggregate
+--   ->  Limit
+--         InitPlan 1 (returns $0)
+--           ->  Result
+--         ->  Seq Scan on pg34c        <-- NOT a Parallel Seq Scan. No Gather anywhere.
+```
+
+The `Limit` plus its `InitPlan` is exactly the shape `max_parallel_hazard_walker` treats as
+parallel-restricted (`clauses.c` L911's `Param` arm, plus the documented "plan nodes to which an
+`InitPlan` is attached"), so the subquery cannot go below a `Gather` and the whole plan falls back to
+serial. **The instrument and the subject are mutually exclusive.**
+
+**What to do instead when you need N tuples to cross a boundary:** hold the scan constant and vary
+only *selectivity*. A predicate like `WHERE k < :x` on a column built as `id % 1000` reads every page
+and evaluates every row whatever `:x` is, so the only thing that changes is the number of rows
+returned — which is a cleaner instrument anyway, because the regression's intercept is then the whole
+fixed cost and its slope is the whole per-tuple cost. Lesson 34 got R² 0.97 on both arms that way.
+
+**The standing rule that caught it is lesson 32's and it has now paid twice: check the plan shape
+before you time anything that depends on it.** One `EXPLAIN`, not a table of meaningless numbers.
+
+## (78) NEW 2026-12-21: THE `deb-src` EDIT ON THIS IMAGE IS `Types: deb` → `Types: deb deb-src`, AND THE OLD `sed` IS A SILENT NO-OP.
+
+The front matter and volume 1 both say "do the deb-src edit on lines 32 and 40 by number", which is
+right, but neither says *what the substitution is*, and the obvious one is wrong. This image uses the
+**deb822** format at `/etc/apt/sources.list.d/ubuntu.sources`, not one-line `deb`/`deb-src` entries:
+
+```
+Types: deb                              <-- line 32 (archive.ubuntu.com) and line 40 (security)
+URIs: http://archive.ubuntu.com/ubuntu/
+Suites: noble noble-updates noble-backports
+```
+
+So `sed -i 's/^# deb-src/deb-src/'` matches nothing, **exits 0, and changes nothing** — the next
+`apt-get update` then reports `E: You must put some 'deb-src' URIs in your sources.list` and
+`apt-get source` fails. The correct edit:
+
+```bash
+sed -i '32s/^Types: deb$/Types: deb deb-src/;40s/^Types: deb$/Types: deb deb-src/' \
+  /etc/apt/sources.list.d/ubuntu.sources
+apt-get update -qq
+```
+
+Anchoring on `^Types: deb$` rather than a bare `Types: deb` matters, because re-running the command
+would otherwise produce `Types: deb deb-src deb-src`. Confirm with
+`sed -n '32p;40p' /etc/apt/sources.list.d/ubuntu.sources` before trusting `apt-cache policy`, which
+still only reports Candidate 16.16 *after* `apt-get update`.
+
+## Standing notes added 2026-12-21
+
+- **The container was fresh again, for the fifth consecutive run**: cluster `down`, started as root
+  in ~2 s, none of lesson 33's eight fixtures present, `apt-get source` 33.8 MB in 3 s. **No
+  extension was needed this run at all** — the whole lesson was `EXPLAIN`, `EXPLAIN (ANALYZE, …)`,
+  `pg_class.relpages`, `pg_proc.proparallel` and `VACUUM VERBOSE`. Worth noting for budgeting: a
+  lesson can be fully measured with nothing but core `EXPLAIN` output if its subject is a planner
+  decision rather than a page layout.
+- **Push sizes measured this run, inline-content form:** entry `README.md` **59,565 bytes**,
+  `TRACK.md` **62,776**, root `README.md` **57,655**, `daily-diff.md` **14,069**, this file, and
+  `TRACK-ARCHIVE-2.md`. Known-good was ≤58,633 before today; see the run report for what was
+  accepted. **66 KB remains the only known-bad point.** The by-reference (`sha256:`) form was not
+  attempted — trap (65)'s density rule says the root README and this archive will always refuse it,
+  and once two of six files must be written out inline there is no round trip left to save.
+- **This box has 2 vCPUs** (`nproc`), 8 GB RAM, ~60 GB free. That is load-bearing for any lesson that
+  measures concurrency: lesson 34 planned four workers on a 28,000-page table and ran them as five
+  processes on two cores, which bounds every absolute timing it reports. **State the core count in
+  any entry that times a parallel anything**, the way the one honest capacity-planning post in the
+  12-20 Daily Diff does.
+- **`EXPLAIN (COSTS OFF, VERBOSE)` is a free projection-placement oracle.** The worker's `Output:`
+  line against the `Gather`'s `Output:` line says which side of a process boundary an expression is
+  evaluated on, with no timing, no instrumentation and no extension. Generalises to any question of
+  the form "does this happen inside the scan node or above it".
+- **Fixture page counts are predictable to the block for a narrow table.** A `(int, int)` heap tuple
+  is 24 bytes of header + 8 of data, MAXALIGNed to 32, plus a 4-byte line pointer = 36 bytes, so
+  `(8192 - 24) / 36 = 226` rows per page. Targeting 226 × N rows landed **exactly** on 1,000 / 1,500 /
+  3,500 / 10,000 / 28,000 `relpages` for five tables, first try, in 4.8 s total. Do that rather than
+  inserting and measuring, when the page count is the independent variable.
