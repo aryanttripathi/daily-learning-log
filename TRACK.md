@@ -6,8 +6,8 @@ started: 2026-10-19
 paused: 2026-10-30 (after lesson 10, to make JanusGraph the active track)
 resumed: 2026-11-27 (JanusGraph track completed; capstone 2026-11-27)
 lessons-total: 35
-lessons-done: 33
-resume-at: 34
+lessons-done: 34
+resume-at: 35
 paused-tracks: none
 run-playbook: tracks/postgresql-run-playbook.md (volume 1, traps 1-53) PLUS
   tracks/postgresql-run-playbook-2.md (volume 2, traps 54 on). READ BOTH BEFORE MEASURING AND
@@ -30,11 +30,11 @@ source-pin: **Ubuntu source package postgresql-16 = 16.16-0ubuntu0.24.04.1; the 
 
   **VERIFIED BYTE-EQUAL AT BOTH TAGS, so their 16.16 line numbers describe the running 16.15 binary
   exactly.** Cite these freely.
-  - `access/nbtree` (lesson 28, the WHOLE directory bar one file): README `52e646c7`,
-    nbtcompare.c `720733b7`, nbtdedup.c `d4db0b28`, nbtinsert.c `d33f814a`, nbtree.c `6c5b5c69`,
-    nbtsearch.c `b4d28313`, nbtsort.c `c2665fce`, nbtsplitloc.c `43b67893`, nbtutils.c `f81afbf7`,
-    nbtvalidate.c `de823ddf`, nbtxlog.c `c87e46ed`; headers nbtree.h `9020abeb` (commit `3fa81b62`
-    at both tags) and nbtxlog.h `7dd9fd02` (commit `cd7cdc55` at both tags).
+  - **`access/nbtree` (lesson 28): the WHOLE directory bar `nbtpage.c` is byte-equal at both tags,
+    plus `nbtree.h` `9020abeb` and `nbtxlog.h` `7dd9fd02` (both re-confirmed this run from the
+    16.16/16.15 `include/access` listings). Part VI is closed and nothing in items 34-35 touched it,
+    so the eleven per-file blobs are pointed to rather than carried: they are in lesson 28's entry
+    and in this file's git history at blob `705197bf` (compressed 2026-12-15).
   - **`executor/` + `nodes/tidbitmap.c` (again) + `tableam.c` (lesson 32, nine of thirteen files
     byte-equal, verified by local blob hash against BOTH tags this run):** `executor/README`
     `642d63be` (22,433 B), execProcnode.c `4d288bc8` (27,039 B), nodeSeqscan.c `4da0f28f`,
@@ -61,11 +61,11 @@ source-pin: **Ubuntu source package postgresql-16 = 16.16-0ubuntu0.24.04.1; the 
     and NOT line-cited: `joinpath.c`, `equivclass.c`, `clausesel.c`, `pathkeys.c`, `util/clauses.c`,
     `util/var.c`, and **`utils/adt/selfuncs.c` (`30f67bda` vs `591192e2`, a CVE-2026-120148
     backpatch) — lesson 31 MEASURED `numIndexPages` rather than cite it.**
-  - `access/transam`: xlog.c `a3aa997b`, xlogrecovery.c `2bc615a6`, clog.c `4a431d58`,
-    generic_xlog.c `6e747bf1`, rmgr.c `7d67eda5`, xloginsert.c `258cbd70`, xlogutils.c `2352dcd6`,
-    xlogfuncs.c `5044ff06`, README `6de23787`; plus pruneheap.c `95c3128a`, visibilitymap.c
-    `2e18cd88`, vacuumlazy.c `9fa88960`, checkpointer.c `147abe92`, sync.c `04fcb060`,
-    bgwriter.c `f2e4f23d`, walwriter.c `266fbc23`, syncrep.c `2455841d`, lwlock.c `59bbec7d`.
+  - `access/transam` (Part V, closed): README `6de23787`, clog.c `4a431d58`, generic_xlog.c
+    `6e747bf1`, rmgr.c `7d67eda5`, xloginsert.c `258cbd70`, xlogutils.c `2352dcd6`, xlogfuncs.c
+    `5044ff06`; plus vacuumlazy.c `9fa88960` (re-confirmed this run) and lwlock.c `59bbec7d`.
+    **`xlog.c` and `xlogrecovery.c` DIFFER at 16.16 vs 16.15** and their earlier equal blobs are
+    superseded — the per-file list for the rest is in lessons 21-25's entries.
   - **`replication` + `replication/logical` + `replication/pgoutput` (lessons 26-27): ELEVEN files
     and fourteen headers all verified byte-equal at both tags, full blob list in this file's git
     history at commit `edbd51c5aa01676b23097307d38e76fb23d05502`, blob `00d020ae` (47,152 bytes).**
@@ -92,6 +92,24 @@ source-pin: **Ubuntu source package postgresql-16 = 16.16-0ubuntu0.24.04.1; the 
     test_lockmode_for_conflict 5427->5410, heap_lock_updated_tuple 5518->5501 and
     MultiXactIdGetUpdateXid 7631->7614. Also verified by direct read at both tags: heap_update's
     `if (need_toast || newtupsize > pagefree)` 3637->3620 and its `XLOG_HEAP_LOCK` XLogInsert 3715.
+  - **Parallel query (lesson 34), SIXTEEN files byte-equal at both tags, verified by local blob
+    hash against two directory listings this run — cite freely:** `executor/execParallel.c`
+    `cc2b8cca` (47,407 B), `nodeGather.c` `307fc10e`, `nodeGatherMerge.c` `9d5e1a46`, `tqueue.c`
+    `efaa3114` (5,220 B, the WHOLE file), `execProcnode.c` `4d288bc8` (re-confirmed, 42 arms
+    re-counted); `storage/ipc/shm_mq.c` `d134a09a` (40,944 B); `access/transam/parallel.c`
+    `16a5b8ca` (54,696 B) and **`README.parallel` `e486bffc` (12,616 B — the design document)**;
+    `commands/vacuumparallel.c` `a79067fd` (34,232 B); headers `access/parallel.h` `061f8a4c`,
+    `access/heapam.h` `edf8ec69` (NEW this run), `storage/shm_mq.h` `2e04e418`, `storage/latch.h`
+    `99cc4787`, `storage/spin.h` `5d809cc9`, `executor/tqueue.h` `440178bc`,
+    `executor/execParallel.h` `39a8792a`, `access/amapi.h` `2d70c567` (third confirmation).
+    **`optimizer/path/allpaths.c` is still `7c87516f`, so lesson 31's band holds and
+    `compute_parallel_worker` at 16.16 L4225 is 16.15 L4210.**
+  - **`optimizer/util/clauses.c` DIFFERS and its band is ONE ROW (lesson 34).** 16.16 `a6e7dfda`
+    (171,843 B) / 16.15 `82d35678` (170,058 B); the 16.15 blob was recovered, re-hashed to confirm
+    the recovery, and diffed. **The first changed hunk starts at L1248 and `head -1247` of both files
+    is byte-identical (`md5 b7582dbb42af79d453947dac969d7e8d`), so every citation in L703-L1247 is
+    at offset 0** — which covers the whole parallel-hazard neighbourhood. **`commands/vacuum.c`
+    DIFFERS (`8534180a`/`3185062b`) and is NOT mapped; lesson 34 cites it by function name only.**
   - **`executor/nodeModifyTable.c` is PARTIALLY mapped (lesson 33).** 16.16 `e2c0cbc5` (153,940 B) /
     16.15 `20056748` (152,550 B). **Below 16.16 L1282 the alignment is NON-MONOTONIC and was NOT
     verified — cite nothing there with a line number.** Anchor-confirmed bands above it:
@@ -106,19 +124,16 @@ source-pin: **Ubuntu source package postgresql-16 = 16.16-0ubuntu0.24.04.1; the 
   slot.c, procarray.c. **Band tables for all of these are in the entries that built them
   (23, 24, 25, 26, 27); do not rebuild one without checking there first.**
 
-  **`nbtpage.c`'s BAND TABLE IS CONFIRMED AND DISCHARGED (lessons 28-29); Part VII never needed it
-  and Part VII is now closed.** 16.16 `cd7895d8`/3,117 lines vs 16.15 `6558aea4`/3,110; the map is
-  non-monotonic (trap (37)) and the full derivation, built from the commits and then independently
-  re-derived by fetch-and-diff with identical results, is in lessons 28 and 29's entries.
-  `access/nbtree`'s other eleven files and both headers are byte-equal at both tags.
+  **`nbtpage.c`'s BAND TABLE IS CONFIRMED AND DISCHARGED (lessons 28-29)**: 16.16 `cd7895d8` vs
+  16.15 `6558aea4`, non-monotonic (trap (37)), full derivation in lessons 28-29's entries. Part VII
+  never needed it; no remaining item does.
 
 
-  **THE BUG IN THE RUNNING BINARY IS STATED PER HUNK (lesson 29's assignment, discharged); the
-  details live in lesson 29's entry.** Hunk 3 is `4bd8a961`: the running 16.15 binary LACKS the
-  re-read of `leafleftsib`/`leafrightsib` after re-locking `leafbuf`, so with the leaf registered
-  `REGBUF_WILL_INIT` redo applies a stale `leafleftsib` — **corrupted half-dead leaf pages on
-  standbys.** Triggering it needs a multi-level deletion racing a split of the half-dead page's LEFT
-  sibling: **NOT attempted and not claimed; open, lesson 34 is its home.**
+  **THE BUG IN THE RUNNING BINARY (`4bd8a961`) IS STATED PER HUNK in lesson 29's entry**: the running
+  16.15 binary lacks the `leafleftsib`/`leafrightsib` re-read after re-locking `leafbuf`, so redo
+  applies a stale `leafleftsib` — corrupted half-dead leaf pages on standbys. Reproducing it needs a
+  multi-level deletion racing a split of the half-dead page's LEFT sibling. **It was lesson 34's and
+  lesson 34 did not take it: EXPIRED, the capstone's or nobody's.**
 
 
   **DEBIAN PATCHES — THE PART VII BOUNDARY AUDIT IS DISCHARGED AND CLEAN (lesson 31, 2026-12-18),
@@ -252,109 +267,125 @@ readable as the other answer to a question SQLite already answered.
 ## Notes For The Next Run — READ THIS FIRST
 
 **NOTE BLOCK POLICY, unchanged since 2026-12-06:** rotate the oldest note, keep **two**, cap your own
-at **~6 KB, an index into the entry and not a restatement of it.** Lesson 31's note was archived today
-(TRACK-ARCHIVE-**2**.md, row `PG 31`), leaving 32 and 33. Measurements go in the entry, tooling in the
+at **~6 KB, an index into the entry and not a restatement of it.** Lesson 32's note was archived today
+(TRACK-ARCHIVE-**2**.md, row `PG 32`), leaving 33 and 34. Measurements go in the entry, tooling in the
 playbook; this section is about the TRACK.
 
-**The next item is lesson 34 — parallel query: parallel safety, the Gather node, and shared tuple
-queues, PLUS the parallel vacuum path it inherited from lesson 24.** First unchecked item, nothing
-skipped: 01-10 shipped 2026-10-20 to 2026-10-29, paused 29 days, then 11 on 2026-11-28 through **33 on
-2026-12-20**, one per day; all thirty-three are indexed in the root [`README.md`](README.md). **No
-syllabus revision was needed** — lesson 33's scope matched all three clauses of its title exactly, and
-the seam to 34 is clean and has a real hinge: **`LockRows` has no parallel variant at all**, and the
-`lnext:` loop plus the per-backend `EPQState` is why. Lesson 33 took its inherited `tts_tid` item and
-**abandoned it in writing** (see below); it owed nothing else.
+**The next item is lesson 35 — the table AM interface: what `heap` assumes and what a different table
+AM must supply. IT IS THE LAST LESSON OF THE TRACK; the run after it writes the capstone.** First
+unchecked item, nothing skipped: 01-10 shipped 2026-10-20 to 2026-10-29, paused 29 days, then 11 on
+2026-11-28 through **34 on 2026-12-21**, one per day; all thirty-four are indexed in the root
+[`README.md`](README.md). **No syllabus revision was needed** — lesson 34's title named three things
+and the entry delivered all three plus the inherited vacuum item. The seam to 35 is already cut:
+lesson 34's §3.2 names `parallelscan_estimate` / `parallelscan_initialize` /
+`parallelscan_reinitialize` as table-AM callbacks it did NOT read, and §6.2 names
+`IndexAmRoutine.amparallelvacuumoptions` as the one byte by which an *index* AM declares vacuum
+eligibility. **Both are lesson 35's by name.**
 
-**LESSON 34'S STARTING POSITION.**
+**LESSON 35'S STARTING POSITION.**
 
-- **GIFT 1, AND IT IS THE BIG ONE: `execMain.c` AND `heapam.c` ARE BOTH MAPPED, band tables in the
-  front matter above.** That removes the two standing citation bans this track has carried longest.
-  `heapam.c`'s whole row-locking neighbourhood is one &minus;17 band; `execMain.c`'s EPQ block is one
-  &minus;22 band. **`execParallel.c` is `cc2b8cca` at BOTH tags — byte-equal, so lesson 34's central
-  file needs no mapping at all** (read off the two directory listings this run). `nodeGather.c`
-  `307fc10e` and `nodeGatherMerge.c` `9d5e1a46` are **also byte-equal at both tags**. Lesson 34 should
-  not spend a single call re-deriving provenance for its core three files.
-- **GIFT 2: the two-session NOWAIT probe harness is six lines of bash and answers any conflict
-  question.** A holder session running `begin; <lock>; select pg_sleep(N);` in the background, then a
-  probe with `NOWAIT` and a grep for `could not obtain lock` — sixteen cells in 16 s. Reusable for any
-  "does X conflict with Y" question, including parallel-worker lock inheritance.
-- **GIFT 3: `pg_get_wal_records_info(l0, l1)` grouped by `record_type` is the cheapest cost instrument
-  this track has found since the cost-model inversion.** It separates `fpi_length` from
-  `record_length`, so a per-record byte figure needs no FPI arithmetic, and the `description` column
-  prints decoded infobits. `CHECKPOINT` + a 0.2 s sleep before taking `l0` is required or the window
-  catches the checkpoint. **For lesson 34 it answers "does a parallel worker write its own WAL" with
-  one query.** Volume 2 trap (72).
-- **GIFT 4: the entry's §1-§5 are the index — do not re-teach them.** §1 the three enums and two
-  translations, §2 `ExecLockRows` with its five exits, §3 `heapam_tuple_lock`'s chain walk, §4 EPQ as
-  a second executor (`relsubs_done` vs `relsubs_blocked`), §5 the WAL and infomask costs.
+- **GIFT 1: lesson 35's central header is already effectively mapped, and the front matter says so.**
+  `include/access/tableam.h` DIFFERS (`6c5b0f17` 77,968 B / `3893c24a` 77,710 B) **but lesson 33
+  established it has exactly ONE hunk, a TOAST-slice bounds check at 16.16 L1922 — so every line
+  below L1922 is identical at both tags**, which is the whole vtable. Only citations ABOVE L1922 need
+  work, and lesson 35 should re-confirm the one-hunk claim before relying on it (one diff, not a band
+  table). `tableam.c` `771438c8` and `heapam_handler.c` `5a17112c` are recorded byte-equal (lessons
+  30 and 32), `amapi.h` `2d70c567` was re-verified a third time this run, and **`access/heapam.h` is
+  `edf8ec69` at BOTH tags — newly verified this run, cite freely.**
+- **GIFT 2: the two-way ladder sweep is a reusable shape.** A closed-form function of one catalog
+  number, swept twice — once by varying the table, once by varying the GUC that divides it — plus a
+  two-point probe at the predicted boundary, closed `compute_parallel_worker` to **one block**
+  (9,333 → 2 workers, 9,334 → 1). Any AM threshold with a GUC on one side pins the same way.
+- **GIFT 3: `EXPLAIN (COSTS OFF, VERBOSE)` is a projection-placement oracle and it is free.** The
+  worker's `Output:` line against the `Gather`'s `Output:` line says which side of a boundary an
+  expression is evaluated on, with no timing and no instrumentation. Lesson 34 used it to separate
+  PARALLEL SAFE from PARALLEL RESTRICTED; **for lesson 35 it answers "does this AM's work happen
+  inside the scan node or above it".**
+- **GIFT 4: the entry's §0-§6 are the index — do not re-teach them.** §1 the gate (six cheap tests,
+  eight walker arms, three labels), §2 the log3 worker ladder, §3 the two DSM key namespaces and
+  13-of-42, §4 the 64 kB ring and the quarter-ring flush, §5 Gather vs Gather Merge, §6 parallel
+  vacuum.
 - **DEBT, unchanged and deliberately not paid: `wal_level` is `replica`, `data_checksums` is OFF and
   `wal_log_hints` is OFF, all at `source = default`.** A lesson that turns any of them on changes
   every hint-bit and LP_DEAD number in lessons 27-30 and must say which it changed (trap (46)).
 
-**DISCHARGED, do not carry forward.** Lesson 32's four gifts to 33: gift 1 (`tts_tid` and the two
-missing `c5c36ae6` assignments) was **TAKEN AND THEN ABANDONED IN WRITING** — lesson 33 established
-that `table_tuple_lock`'s TID comes from a junk `ctid` column built by `ExecBuildAuxRowMark`
-(execMain.c L2500/L2511) rather than from a slot's `tts_tid`, so the `LockRows` path is NOT where the
-drift bites; it names the `BEFORE UPDATE` trigger over a `LockRows` plan as the shape to try and does
-not claim it. **The item is now THREE lessons old and unreproduced; lesson 35 or the capstone must
-take it or abandon it for good.** Gift 2 (the `xmin` oracle) was **not needed** — §5.2 used
-`pageinspect` infomask bits directly, which answer a strictly stronger question. Gift 3 (the executor
-byte-equality index) was **used and extended**. Gift 4 (`OFFSET (SELECT 0)`) was **not needed**, since
-every question this lesson asked was per-row rather than per-node.
+**DISCHARGED, do not carry forward.** Lesson 33's four gifts to 34: gift 1 (the `execMain.c` and
+`heapam.c` band tables) was **not needed** — every file lesson 34 cited turned out byte-equal except
+`clauses.c`, whose band is one row and whose cited range is at offset 0. Gift 2 (the two-session
+`NOWAIT` probe harness) was **not needed**: no conflict question arose, because parallel workers
+inherit the leader's locks through group locking rather than contending. Gift 3
+(`pg_get_wal_records_info`) was **declined in writing for the third consecutive lesson** — it answers
+per-record byte questions and lesson 34's questions were per-tuple latency questions; it remains the
+right instrument for "does a parallel worker write its own WAL", which §Next Steps hands to lesson 35
+or the capstone. Gift 4 (§1-§5 as the index) was **used**.
 
-**NEW OPEN ITEMS, with homes.** (1) **`heap_lock_tuple` itself is still unread** — 350 lines at 16.16
-L4395, now citable thanks to the band table, along with `compute_new_xmax_infomask` (L5146),
-`heap_acquire_tuplock` (L5097) and the MultiXact member walk (L7705-L7830). **The capstone is its
-home unless lesson 35 wants it.** (2) **Does a MultiXact-heavy workload show up anywhere in
-`pg_stat_*`?** §5.2 showed the multixact OUTLIVING both its members with nothing on the page saying
-so; `relminmxid` is the only exposed handle. **Unowned.** (3) **`WHERE CURRENT OF` and `execCurrent.c`
-are unread**, and `erm->curCtid` (nodeLockRows.c L251) exists precisely for them. **Small; unowned.**
-(4) **EPQ's re-execution cost is attributed to no node** and was argued from the code, not measured.
-Inherited and still open: `BitmapAnd`'s N x `work_mem` peak and `4bd8a961`'s actual failure and redo
-past the resident working set (**all three are lesson 34's, and 34 is the last lesson that can take
-them**), `execExpr.c`/`execExprInterp.c` WHOLLY UNREAD (the biggest remaining Part VII hole — capstone
-must take it or state it), `nodeBitmapHeapscan.c`'s prefetch machinery (five lessons now),
-bottom-up index deletion, `amcostestimate` and the Mackert-Lohman `T > b` branch and extended
-statistics vs local clustering (31), the tuplecid Assert, the nine `stream_*` callbacks, the
-`catalog_xmin` horizon, logical decoding on a standby and TOAST reassembly (27), the lost-wakeup race
-under GDB, cascading replication and `becameHistoric`, promotion and timeline switching (26), lesson
-24's hot-standby freeze path, and LP_DEAD on a standby (30).
+**NEW OPEN ITEMS, with homes.** (1) **`heap_parallelscan_nextpage` and `ParallelBlockTableScanDesc`
+are unread** — the chunked block allocation and its `phs_nallocated` atomic are the real anti-skew
+mechanism and §3.2 names the thirteen DSM-aware nodes without saying how any of them divides work.
+**Lesson 35's by subject.** (2) **The 16 kB publish threshold was derived from code and NOT observed
+from outside**; the shape to try is sampling `pg_stat_activity.wait_event` from a second session
+during a deliberately narrow `LIMIT` query. **Unowned; cheap.** (3) **`Gather Merge` startup latency
+is argued from `gather_merge_init` L511 and not measured.** **Unowned.** (4) **A numeric HTML entity
+inside a Mermaid label renders as a literal `&` followed by the character** — caught by reading the
+SVG back, which is why that check exists. Playbook volume 2 trap (76).
 
-**THE MISSING-COUNTER CONTRIBUTION IS NOW TWENTY-ONE DEEP, UNWRITTEN, BLOCKED ON A HUMAN** (needs
+**Inherited, now EXPIRED.** Lesson 32's `tts_tid` item is FOUR lessons old and unreproduced; lesson
+34 did not touch the slot layer and says so. **Lesson 35 is a table-AM lesson, so the shape fits —
+it or the capstone must take it or abandon it for good.** `BitmapAnd`'s N × `work_mem` peak and
+`4bd8a961`'s failure past the resident working set were **lesson 34's to take and it did not take
+them**: formally expired, the capstone's or nobody's. Still open and unowned: `execExpr.c` /
+`execExprInterp.c` WHOLLY UNREAD (**the biggest remaining Part VII hole — the capstone must take it
+or state it**), `nodeBitmapHeapscan.c`'s prefetch machinery (six lessons now), `heap_lock_tuple`'s
+350-line body and the MultiXact member walk (33), MultiXact visibility in `pg_stat_*` (33),
+`WHERE CURRENT OF` and `execCurrent.c` (33), EPQ's unattributed re-execution cost (33), bottom-up
+index deletion, `amcostestimate` and the Mackert-Lohman `T > b` branch and extended statistics vs
+local clustering (31), the tuplecid Assert, the nine `stream_*` callbacks, the `catalog_xmin`
+horizon, logical decoding on a standby and TOAST reassembly (27), the lost-wakeup race under GDB,
+cascading replication and `becameHistoric`, promotion and timeline switching (26), lesson 24's
+hot-standby freeze path, and LP_DEAD on a standby (30).
+
+**THE MISSING-COUNTER CONTRIBUTION IS NOW TWENTY-THREE DEEP, UNWRITTEN, BLOCKED ON A HUMAN** (needs
 Aryant to post to `pgsql-hackers`; an unattended run must not). **A blocked item, not a to-do; the
-entries and the two TRACK-ARCHIVE volumes hold all twenty-one — summarise and point, never re-list.**
-Lesson 33 added the twenty-first and it is **the strongest of the executor-side set**: a `LockRows`
-node has **five** distinct reasons to drop a row and reports none of them, and two of the five were
-measured producing byte-identical `EXPLAIN ANALYZE` output 3,627x apart in runtime. The control flow
-to attribute each drop already exists at each `goto lnext`. The strongest of the whole twenty-one
-remains `pg_stat_replication_slots.spill_bytes` omitting `ReorderBufferDiskChange`'s 8-byte `Size`
-prefix per change (230,400,000 reported vs 233,600,000 on disk).
+entries and the two TRACK-ARCHIVE volumes hold all twenty-three — summarise and point, never
+re-list.** Lesson 34 added two, and both are parallel-plan observability: **(22)** a `Gather` reports
+`Workers Launched` but nothing distinguishes a plan whose expensive expression runs in the workers
+from one where a PARALLEL RESTRICTED label pins it to the leader — measured at **181.886 ms vs
+291.673 ms with identical `Workers Launched: 2`**, the only tell being an `Output:` line that
+`EXPLAIN` prints solely under `VERBOSE`. **(23)** `PlannerGlobal.maxParallelHazard` is a single `char`
+with no location, so a `FOR UPDATE` on a 1,000-page relation silently removes four workers from a
+28,000-page scan in the same query and nothing names the construct responsible. The strongest of the
+whole twenty-three remains `pg_stat_replication_slots.spill_bytes` omitting `ReorderBufferDiskChange`'s
+8-byte `Size` prefix per change (230,400,000 reported vs 233,600,000 on disk).
 
-**Do not re-teach — lesson 32's §0-§4 and lesson 33's §0-§5 are the index.** Read both AS TAUGHT
-notes below before writing a word of lesson 34.
+**Do not re-teach — lesson 33's §0-§5 and lesson 34's §0-§6 are the index.** Read both AS TAUGHT
+notes below before writing a word of lesson 35.
 
-**Daily Diff — COVERAGE IS GAP-FREE THROUGH 2026-12-19 INCLUSIVE.** Lesson 33 took **12-19 (61
-stories)**, which the previous run had correctly recorded as not yet published at fire time — **the
-honesty rule has now paid for the EIGHTH time, and this is the second consecutive run it has paid.**
-**`/2026-12-20/` was absent from a cleanly-served front page at fire time; recorded the same way.
-THE NEXT RUN TAKES 12-20 IF IT HAS APPEARED, PLUS ITS OWN DAY.** Endpoint behaviour unchanged: **the
-front page returns every headline with its source domain, grouped by section, in ONE call.** Digest
-**10.7 KB for one edition** (12.5 / 11.8 / 11.7 for the three before); **pair editions whenever there
-is a backlog (~6.9 KB each).** Deep dive was **Hermitage** (`ept/hermitage`), Kleppmann's hand-run
-anomaly suite, **re-executed rather than summarised**: its P4 lost-update script run on 16.15 four
-ways, where **A plain/read-committed loses the update (final 11), B with `FOR UPDATE` is correct
-(final 12, and T2 reads 11 where a plain SELECT reads 10), C and D both abort under repeatable read —
-so `FOR UPDATE` cannot rescue a transaction snapshot.** B and D are not part of Hermitage; the run
-added them. **Caveat stated in the digest: both Hermitage pages were stored copies (README
-2026-10-20 01:53 UTC, postgres.md 2026-10-16 10:55 UTC) and postgres.md's own tests were run on 9.3.5;
-the PostgreSQL docs page was also a stored copy (2026-12-19 17:45 UTC). The tdd.cat front page was
-fetched live.** Unspent and still strong: **Jolt** (Postgres on managed disks at 94-104% of local
-NVMe — a storage companion to lessons 01-10, and it has now appeared in **three consecutive
-editions**), **ParadeDB's filter-aware vector search** (text and vectors in one Postgres index, new in
-12-19), **quantized codecs for index-free vector search** (ClickHouse), and **MVCC implemented inside
-SQLite** (12-18), which would pair with any lesson wanting the SQLite contrast the track opened with.
-**`pg_vexec` is STILL not citable — no URL for it has been seen in any edition.** Lever unchanged:
-~7-8 dense topic-phrase theme bullets per edition from the first draft, never a per-story list.
+**Daily Diff — COVERAGE IS GAP-FREE THROUGH 2026-12-20 INCLUSIVE.** Lesson 34 took **12-20 (56
+stories)**, which the previous run had correctly recorded as not-yet-published at its own fire time —
+**the honesty rule has now paid for the NINTH time, and this is the THIRD consecutive run it has
+paid.** The pattern is now stable enough to state as a rule rather than a hope: **the dated URL for
+today lands roughly a day late, so the normal state of a run is one edition behind, and the front
+page lags even that.** This run saw it directly: `https://tdd.cat/` returned a **stored copy from
+2026-12-20 03:43 UTC** still showing only 12-19, `/2026-12-21/` returned a **client error**, and
+`/2026-12-20/` fetched live and in one call. **THE NEXT RUN TAKES 12-21 IF IT HAS APPEARED, PLUS ITS
+OWN DAY; pair them (~6.9 KB each) if both are there.** Digest **14.1 KB for one edition** (10.7 / 12.5
+/ 11.8 for the three before) — over the usual band because the deep dive is a direct architectural
+comparison against the lesson rather than a summary. Deep dive was **Hardcharger** (gizmodata.com),
+GizmoData's distributed DuckDB server, **read against lesson 34's own numbers rather than
+summarised**: its eligibility rule ("row or masking policies, `SET ROLE` sessions, or volatile
+functions stay on one node") is `max_parallel_hazard` in three sentences, its `-> hash | -> broadcast
+| -> gather` stage vocabulary uses PostgreSQL's node name, and its partial-then-finish aggregation is
+`Partial Aggregate` → `Finalize Aggregate`. **The divergence is four orders of magnitude in the queue
+— 21 ns per tuple in a 64 kB shared ring against tens of ms per statement over object storage — and
+that is what buys runtime Bloom filters, HLL/Theta sketches and whole-statement racing.** Caveat
+stated in the digest: the Hardcharger page was a **stored copy (2026-12-20 05:07 UTC)** and its 6.4×
+figure (105.6 s vs 675.8 s, 22 TPC-H-derived queries at SF1000) is vendor-run and was not reproduced.
+Unspent and still strong: **Jolt** (Postgres on managed disks at 94-104% of local NVMe — **now in
+three consecutive editions**), **MVCC implemented inside SQLite** (12-18), and from 12-20 the
+**`gve` hardware-GRO driver silently discarding TCP payloads**, which is the instrument-rot category
+in a NIC. **`pg_vexec` is STILL not citable — no URL for it has been seen in any edition.** Lever
+unchanged: ~7-8 dense topic-phrase theme bullets per edition from the first draft, never a per-story
+list.
 
 
 ## Syllabus
@@ -412,7 +443,7 @@ SQLite** (12-18), which would pair with any lesson wanting the SQLite contrast t
 - [x] 31 — The planner: `RelOptInfo`, `Path`, the cost constants, and the join-order search
 - [x] 32 — The executor: the `PlanState` tree, `ExecProcNode`, and tuple slots
 - [x] 33 — Row locking in the executor: `LockRows`, `table_tuple_lock`, and EvalPlanQual re-checks
-- [ ] 34 — Parallel query: parallel safety, the Gather node, and shared tuple queues — **also owns the parallel vacuum path (`vacuumparallel.c`, `parallel_vacuum_bulkdel_all_indexes`, `parallel_vacuum_get_dead_items`), assigned here by lesson 24 after lesson 19 read it only at its call sites; take it or abandon it in writing**
+- [x] 34 — Parallel query: parallel safety, the Gather node, and shared tuple queues — **also owns the parallel vacuum path (`vacuumparallel.c`, `parallel_vacuum_bulkdel_all_indexes`, `parallel_vacuum_get_dead_items`), assigned here by lesson 24 after lesson 19 read it only at its call sites; take it or abandon it in writing**
 - [ ] 35 — The table AM interface: what `heap` assumes and what a different table AM must supply
 
 <!--
@@ -501,92 +532,15 @@ items -- `amcostestimate` as a black box, the Mackert-Lohman `T > b` branch, and
 vs local clustering -- are in the open-items list above.
 
 
--- LESSON 32 (2026-12-19) AS TAUGHT ------------------------------------------------------------
-Document: 2026/12/2026-12-19-postgres-executor-planstate-tuple-slots/README.md (single README,
-52.6 KB, not split -- the two trees, the self-rewriting pointer, the slot vtable and the two bitmap
-set operations are one argument about what crosses a node boundary). Daily Diff 12.5 KB for ONE
-edition (99 stories). **Five numbered sections (a §0 provenance section plus §1-§4), SIX measured
-arms, three diagrams, twelve source files plus seven commits: 11.5 KB OVER lesson 31** -- the
-overrun is §0, which carries four line maps and a CVE narrative rather than one blob table, and §4,
-which had to pay off an inherited item as well as its own. All three Mermaid diagrams rendered from
-the FINISHED markdown on the first pass with every label read back; **newly confirmed on top of
-lessons 27-31's set: `&sect;` inside a quoted EDGE label, `&minus;` opening a node label as a minus
-sign (`&minus;1 tableoid`), a `[[double-bordered]]` subroutine node, and `&amp;` as a C address-of
-inside a cylinder (`return &amp;tts_tid`).**
-
-WHAT LESSON 32 OWNS, so no later lesson re-teaches it: **the entry's sections are the index.** §0 is
-the Part VII patch audit re-run (14 series entries, 24 path lines, no executor hits), the
-thirteen-file blob table, the four line maps and the `tts_tid` drift finding. §1 is the two-tree rule
-(`executor/README` L49-L59), `PlanState` execnodes.h L1034-L1126 read as four field groups --
-**twelve of its ~30 fields are about which KIND of slot flows through the node** -- `ExecProcNodeMtd`
-L1025, `ExecInitNode` execProcnode.c L142 with **exactly 42 `case T_*` arms** (as has `ExecEndNode`
-L557), and the two-step at L391 + `ExecSetExecProcNode` L425 with `nodeSeqscan.c` L140 as the worked
-example. §2 is `ExecProcNode` executor.h L271-L278, `TupIsNull` tuptable.h L299, `ExecProcNodeFirst`
-L443 and `ExecProcNodeInstr` L474 (**the row count is accumulated 1.0 at a time BY THE WRAPPER, not
-reported by the node**). §3 is `TupleTableSlot` tuptable.h L114-L131, the 13-member
-`TupleTableSlotOps` L134-L217, the four tables at execTuples.c L1063/L1083/L1100/L1117 with the
-**NULL matrix -- no slot type owns BOTH a heap tuple and a minimal tuple, and the virtual slot owns
-neither**; §3.1 is `slot_getsysattr` L402-L425 and `table_slot_callbacks` tableam.c L57-L88 (L84 is
-the virtual-slot line); §3.2 is `slot_getsomeattrs_int` L1968 and `TTS_FLAG_SLOW` L103. §4 is
-`MultiExecProcNode` execProcnode.c L502-L541 (**four arms only**), `MultiExecBitmapAnd`
-nodeBitmapAnd.c L110-L167, `tbm_intersect` tidbitmap.c L539, `tbm_intersect_page` L588-L661 with the
-lossy branch at **L640**, `tbm_union` L457 with its `tbm_lossify` at **L530**, and `MultiExecBitmapOr`
-nodeBitmapOr.c L111-L184 with the shared-bitmap shortcut at L146-L151.
-**NOT read: `execExpr.c` and `execExprInterp.c` ENTIRELY (so `ExecQual`, `ExecProject`, `ExprState`
-and every `ExprEvalStep` are untouched), `ExecScan` itself, `execUtils.c`, `nodeBitmapHeapscan.c`'s
-prefetch machinery, `tbm_lossify`'s victim choice, JIT, all 39 other `nodeXxx.c` files, and
-`execMain.c` beyond naming `ExecutePlan`.**
-
-MEASUREMENTS THAT CLOSED EXACTLY, in the entry's tables rather than here: **the three-way dispatch
-decomposition at 3.09 / 9.21 / 64.39 ns per tuple per node** (R² 0.966 / 0.992 / 0.998 over five
-depths, 7 reps, min), giving counters at +6.13 ns and two clock reads at +55.18 ns and
-`TIMING ON` at **20.9x** the node itself; **prefix deforming at 0.80 ns per attribute per row with no
-NULLs and 1.07 ns with one NULL at `c2`, a measured 1.34x slow-path penalty** (2,000,000 rows,
-40 int columns, nine attribute positions, R² 0.95/0.98); **the `xmin` oracle, five statements, the
-matching partition failing and the dropped-column one succeeding**, reproducing
-`src/test/regress/expected/update.out` L846/L864; **1,000 ∩ 994 = 5 TIDs on 5 blocks** and
-**994 ∩ 100,000 = 126 on 125**, both matching `ctid`-counted ground truth; **`never executed` on the
-second AND child**; **the AND at 64 kB reporting `exact=822` / zero lossy / 749 rechecked against
-`exact=125` at 512 kB -- 6.6x blocks, 6.9x rows, same 126 returned**; and the OR at 64 kB reporting
-**`exact=714 lossy=1566` = 2,280 = the true block count**, with **994+980+987 = 2,961 = `actual
-rows`**.
-
-THE SURPRISE WORTH REPEATING, and it is two things. **First: the slot type is readable from plain
-SQL, and the oracle runs the wrong way round from intuition.** A partition whose row type MATCHES its
-parent's fails on `xmin` while one with a dropped column succeeds, because matching means no
-conversion detour and therefore the partitioned root's own `TTSOpsVirtual` slot. **Second: a
-`work_mem`-starved `BitmapAnd` does not go lossy -- it goes wrong-but-exact.** `tbm_intersect_page`
-L640 keeps `a`'s page whole and sets `recheck`, so `EXPLAIN` prints the word `exact` for 822 blocks
-that encode a 6.6x less selective set than 125 would, and the only tell is a `Rows Removed by Index
-Recheck` line on a bitmap with no lossy pages. The OR, under identical pressure, lossifies and says
-so. **Same memory, same table, opposite signature.**
-
-HONEST LIMITS STATED IN THE ENTRY: **`execMain.c` differs across the tags and was not mapped, so
-`ExecutePlan` is cited by name only**; the two missing `tts_tid` assignments are established from the
-diff and **lesson 32 FAILED TWICE to reproduce a wrong `ctid` from SQL and says so rather than
-filling the gap**; `BitmapAnd`'s N × `work_mem` peak is argued from the code and NOT measured;
-`execExpr*.c` is named as unread rather than summarised; plain-mode timings are psql round trips
-(`\timing`) not server-side, which is why the plain fit's R² is 0.966 against 0.998; every number is
-single-backend, primary-only, uncontended, working set inside 128 MB of `shared_buffers`.
-
-ONE PROCESS WIN WORTH CARRYING: **the first attempt at the pipeline-depth instrument used `OFFSET 0`
-and the planner folded every subquery away, collapsing a depth-6 query to `Aggregate -> Seq Scan`.**
-The plan was checked before the timings were taken, so it cost one `EXPLAIN` rather than a whole
-table of meaningless numbers. **Check the plan shape before you time anything that depends on it.**
-Volume 2 trap (69). A second, smaller one: `(g * 7919) % 1000` overflowed `integer` at 1,000,000 rows
-AND would have been useless anyway, since `g % 1000` and `k*g % 1000` are a bijection for `k`
-coprime to the modulus -- so the AND of two such predicates is identically empty. Hash-derive the
-second column. Trap (70).
-
-Objects left: **pg32_p (4,425 pages), pg32_w and pg32_wn (46,512 and 48,781 pages, 40 columns,
-2,000,000 rows each -- ~740 MB together), pg32_b (5,406 pages + three indexes), plus `utrtest`/`utr1`/
-`utr2`, `plain1` and `trg1`.** All rebuild from the recipes in the entry in well under 30 s.
-**THIS CONTAINER IS FRESH EVERY RUN** -- none of lesson 31's three correlation-ladder tables existed,
-the cluster was `down` and had to be started as root, and `apt-get source` fetched 33.8 MB in 1 s.
-**Treat every "objects left" line in this file as a courtesy, never as a precondition.** `work_mem`,
-`enable_seqscan`, `enable_indexscan` and `max_parallel_workers_per_gather` were moved per-session
-only and never with ALTER SYSTEM; `wal_level` `replica`, `data_checksums` off, `wal_log_hints` off,
-all `source = default`, untouched. No `kill -9` this run.
+-- LESSON 32 (2026-12-19) NOTE ARCHIVED ON 2026-12-21 ------------------------------------------
+Rotated out on schedule by the lesson 34 run; archive row `PG 32` in TRACK-ARCHIVE-2.md gives the
+commit, blob and line range. Durable findings were carried forward before it was dropped: the
+executor byte-equality index is folded into the front matter above; the three-way dispatch
+decomposition (3.09 / 9.21 / 64.39 ns per tuple per node, and EXPLAIN ANALYZE at 20.9x the node) and
+the `tbm_intersect` wrong-but-exact finding are in the entry, which is permanent; `OFFSET (SELECT 0)`
+is playbook volume 2 trap (69) -- **and lesson 34 found its boundary: it de-parallelises a query
+entirely, trap (77)**; the `(g * 7919) % 1000` overflow is trap (70). Its `tts_tid` item is listed
+in the open-items section above, now four lessons old.
 
 
 -- LESSON 33 (2026-12-20) AS TAUGHT ------------------------------------------------------------
@@ -671,6 +625,103 @@ kB in total, all rebuilding in well under 5 s from the recipes in the entry's Ha
 needed. No GUC was changed at all this run -- not even per-session -- and nothing was
 `ALTER SYSTEM`-ed; `wal_level` `replica`, `data_checksums` off, `wal_log_hints` off, all
 `source = default`, untouched. `CHECKPOINT` was issued repeatedly by the WAL harness. No `kill -9`.
+
+
+
+-- LESSON 34 (2026-12-21) AS TAUGHT ------------------------------------------------------------
+Document: 2026/12/2026-12-21-postgres-parallel-query-gather-tuple-queues/README.md (single README,
+59.6 KB, not split -- the gate, the worker count, the DSM, the ring and the two drains are one
+argument about what a tuple costs to leave the process that produced it). Daily Diff 14.1 KB for ONE
+edition (56 stories). **Seven numbered sections (a §0 provenance section plus §1-§6), SIX measured
+arms, three diagrams in the lesson plus one in the digest, seventeen sources: 4.8 KB OVER lesson 33**
+-- the overrun is §1, which carries four separate plan-shape tables, and §4, which carries two
+regressions and a crossover bracket. All four Mermaid diagrams rendered from the FINISHED markdown
+with every label read back out of the SVG; **newly confirmed on top of lessons 27-33's set:
+`&sup1;&sup2;` adjacent inside a quoted label (rendering 2^12), `:=` inside a node label, `&rArr;`
+opening a label, and `direction TB` inside a subgraph of a `flowchart LR`. NEWLY BROKEN:
+`&#8323;` -- a NUMERIC entity renders as a literal `&` followed by the character. Named entities
+only. Trap (76).**
+
+WHAT LESSON 34 OWNS, so no later lesson re-teaches it: **the entry's sections are the index.** §0 is
+the trap (54) re-run (14 series entries, 24 path lines, no hits), a SIXTEEN-file byte-equal table,
+the one-row `clauses.c` band and the `vacuum.c` name-only ban. §1 is the gate: planner.c L358-L374's
+**six cheap tests** and the `else` at L370-L373 that fabricates UNSAFE without scanning, the four
+clauses.c functions (`max_parallel_hazard` L714, `is_parallel_safe` L733 with its L745 short-circuit
+and L761-L768 `safe_param_ids` loop, `max_parallel_hazard_test` L774 whose three-arm switch IS the
+label semantics, `max_parallel_hazard_walker` L809), the **eight `IsA` arms** at
+L830/836/850/859/870/882/911/932, and **the rowMarks arm L936-L940**. §1.4 is the inlining finding,
+§1.5 the SAFE/RESTRICTED projection-placement distinction, §1.6 the 3028/186/86 census. §2 is
+`compute_parallel_worker` allpaths.c L4225 (16.15 L4210) and its four callers. §3 is the **two DSM key
+namespaces** (parallel.c's 15 at 0xFFFF…, execParallel.c's 10 at 0xE00…), `ParallelWorkerMain` L1288's
+restore sequence, and the **13/13/12/13/5 arm counts against `ExecInitNode`'s 42**. §4 is tqueue.c
+WHOLE (210 lines), `PARALLEL_TUPLE_QUEUE_SIZE` 65536 at execParallel.c L70, `struct shm_mq`'s nine
+members, the quarter-ring flush at shm_mq.c L539 / L626, the three-caller `force_flush` table, and
+`TupleQueueReaderNext` L176's zero-copy return. §5 is `gather_getnext` L264, `gather_readnext` L312
+(sticky, not fair), and nodeGatherMerge's `gm_slots[0]`-is-the-leader layout with
+`MAX_TUPLE_STORE` 10 and the two-phase `nowait` init at L444-L518. §6 is parallel vacuum.
+**NOT read: `heap_parallelscan_nextpage` / `ParallelBlockTableScanDesc` ENTIRELY (so how any of the
+thirteen nodes divides work is untouched), `dsa.c`/`dsm.c`, `shm_mq_receive_bytes`'s wrap handling,
+lmgr's group-locking rules, parallel `CREATE INDEX`, `applyparallelworker.c`, `vacuumlazy.c`'s side
+of the dead-items array, and `execExpr*.c` still, for the third consecutive lesson.**
+
+MEASUREMENTS THAT CLOSED EXACTLY, in the entry's tables rather than here: **the worker ladder
+0/1/2/3/4 at 1000/1500/3500/10000/28000 relpages**, confirmed a second way by sweeping
+`min_parallel_table_scan_size` over six values on ONE 28,000-page table (4/3/2/2/1/0, every value
+predicted first) and **pinned to one block at the 1->2 edge (74664kB -> 2 workers, 74672kB -> 1)**;
+**`Workers Planned: 4` unchanged while `Workers Launched` went 4/4/2/1/0** across
+`max_parallel_workers` 8/4/2/1/0; **the parallel-safety matrix**, where a PL/pgSQL RESTRICTED label in
+a WHERE clause removes the Gather entirely while the same label in a target list keeps it and moves
+the function above it (worker `Output: k` vs Gather `Output: p_restricted(k)`); **181.886 ms SAFE vs
+291.673 ms RESTRICTED vs 313.951 ms serial** on 39,550 rows -- the label giving back **83% of a 1.73x
+speedup with identical `Workers Launched: 2`**; **the two-slope queue regression** (serial
+22.601 ms + **10.23 ns/row**, R² 0.971; two workers 16.283 ms + **31.69 ns/row**, R² 0.968 -- so
+**21.45 ns per tuple** of funnel and a **6.318 ms** head start) with the crossover **bracketed between
+205,660 and 237,300 rows** by raw minima; **buffer aggregation at `shared hit=3500` = relpages in
+both the serial and the parallel plan**; and **parallel vacuum launching exactly
+(eligible indexes − 1) workers: 0/1/2/3/4 for 1-5 indexes**, with a 2-block partial index failing to
+*count* (two-index table -> zero workers) and `max_parallel_maintenance_workers = 2` capping a
+5-index table at 2 despite `PARALLEL 4`.
+
+THE SURPRISE WORTH REPEATING, and it is two things. **First: the hazard is read from the RAW PARSE
+TREE, so a parallel-unsafe SQL function disables parallelism for a plan that contains no trace of
+it.** A one-statement SQL function is inlined by `eval_const_expressions`, which runs *after*
+planner.c L366; all three labels printed the identical `Filter: (k < 5)` and only the UNSAFE one lost
+its Gather. The comment at L383-L386 says `parallelModeOK` "can't change after this point" and that
+is exactly why. **Second: one `FOR UPDATE` on a 1,000-page table removes four workers from a
+28,000-page scan in the same query.** `clauses.c` L936 sets UNSAFE -- not RESTRICTED -- on any `Query`
+with `rowMarks`, and `query_tree_walker` reaches subqueries, so the row-marked relation being 3.6% of
+the pages read does not matter. Deleting the two words restores a 4-worker plan. That is lesson 33's
+hinge, measured.
+
+HONEST LIMITS STATED IN THE ENTRY: **the box has 2 vCPUs**, so a 4-worker plan is five processes on
+two cores; `parallel_tuple_cost` was **set to 0** for the queue sweep, which is exactly the number
+that would otherwise have stopped the planner choosing the shape; **the fitted break-even of 294,000
+rows DISAGREES with the measured bracket of 205,660-237,300, and the entry states the disagreement
+and its cause** (both series bend upward above ~200k rows; the fit is dominated by the low end)
+rather than averaging it away; the 16 kB publish threshold and `Gather Merge`'s startup latency are
+**argued from code and NOT measured**; every number is single-backend, primary-only, uncontended,
+128 MB `shared_buffers`, 4 MB `work_mem`.
+
+ONE PROCESS WIN WORTH CARRYING: **trap (69)'s `OFFSET (SELECT 0)` pipeline instrument CANNOT be used
+inside a parallel plan -- it de-parallelises the query completely.** The first attempt at isolating
+per-tuple queue cost wrapped the scan in `OFFSET (SELECT 0)` to force every row above the aggregate,
+and `EXPLAIN` came back `Aggregate -> Limit -> InitPlan -> Seq Scan` with no Gather at all. One
+`EXPLAIN`, not a table of meaningless numbers -- lesson 32's rule paid again. The fix was to hold the
+scan constant and vary only selectivity, which is a better instrument anyway. Trap (77). A second:
+**the deb822 `sources.list.d/ubuntu.sources` edit is `Types: deb` -> `Types: deb deb-src` on lines 32
+and 40**; the playbook gave the line numbers but not the substitution, and `sed 's/^# deb-src/deb-src/'`
+is a silent no-op on this format. Trap (78).
+
+Objects left: **pg34a-e (1,000/1,500/3,500/10,000/28,000 pages, ~355 MB together), pg34v1-v5
+(300,000 rows each with 1-5 btree indexes of 825 blocks), pg34vs (two indexes, one of 2 blocks), and
+seven test functions.** The five page-ladder tables rebuild in **4.8 s** from the Hands-On recipes.
+**THIS CONTAINER IS FRESH EVERY RUN** -- none of lesson 33's eight fixtures existed, the cluster was
+`down` and had to be started as root, `apt-get source` fetched 33.8 MB in 3 s.
+**Treat every "objects left" line in this file as a courtesy, never as a precondition.**
+**No extension was needed or installed this run** -- not `pageinspect`, not `pg_walinspect`. Nothing
+was `ALTER SYSTEM`-ed; all six parallel GUCs were moved **per-session only**; `wal_level` `replica`,
+`data_checksums` off, `wal_log_hints` off, `source = default`, untouched. No `CHECKPOINT`, no
+`kill -9`.
 
 -->
 
