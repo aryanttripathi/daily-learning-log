@@ -22,7 +22,12 @@ never 45 KB and three runs spent effort trimming toward a number nobody had meas
 **Lesson 33 moved it once more, on 2026-12-20: the root `README.md` written out inline at 55,110
 bytes, accepted first try — known-good inline is now ≤ ~55.1 KB.** It also pushed `TRACK.md` at
 58,633 bytes and the lesson entry at 54,844 **by reference**, which is a different and much larger
-limit; see the note on trap (65) immediately below.)
+limit; see the note on trap (65) immediately below. **Lesson 34 moved both on 2026-12-21: by
+reference, the lesson entry at 59,565 bytes, `TRACK.md` at 62,776 and the playbook at 59,040 were all
+accepted first try, and the root `README.md` was written out inline at 57,655. So inline known-good
+is ≤ ~57.7 KB and by-reference known-good is ≤ ~62.8 KB — but by reference the real wall is a
+different one entirely: a single call's referenced files may total no more than 64 KB, which is why
+every large file now goes in a call of its own.**)
 
 **Trap (65) now has a measured threshold rather than a guess.** The `sha256:<hex>:<abs path>`
 reference form refuses a file that "contains what looks like encoded data", and three runs recorded
@@ -48,12 +53,69 @@ carry a link table: the root README's 107-row index and this file's per-row *ent
 **Both files are structurally destined to refuse and always will.** Budget to write them out inline;
 do not spend calls re-testing the reference form on them.
 
+**That last sentence was ignored on 2026-12-21 and cost exactly what it said it would.** The lesson 34
+run sent this file by reference anyway, bundled with the day's `daily-diff.md`, and the refusal threw
+away the whole call including the file that would have been accepted. **Two lessons: the advice above
+is operative, not historical; and a mixed call is only as sendable as its least sendable file, so
+never bundle a known-refusing file with anything.**
+
 **What an archive row is for.** `TRACK.md` keeps the handover notes for the two most recent lessons
 only. Older notes are never deleted — they stay verbatim in `TRACK.md`'s own git history — and a row
 here names the exact commit, blob and line range to read one back. The note-block policy is
 explicit that a note may not be dropped without its archive row being added first.
 
 ## Rows
+
+### PG 32 — PostgreSQL lesson 32 (2026-12-19), the executor and tuple slots
+
+| field | value |
+|---|---|
+| archived on | 2026-12-21, by the lesson 34 run |
+| read `TRACK.md` at commit | `a809ba42a19ddc99ce6d43c30080e06240b208c7` |
+| blob | `101e5a6d8dd5f558bc18bdbf96be5a5f69dffc00` |
+| blob size | 58,633 bytes |
+| lines | **504–591** (the `-- LESSON 32 (2026-12-19) AS TAUGHT --` block, 7,449 bytes) |
+| entry it indexes | [`2026/12/2026-12-19-postgres-executor-planstate-tuple-slots/README.md`](2026/12/2026-12-19-postgres-executor-planstate-tuple-slots/README.md) |
+
+Rotated out on schedule: lesson 34's own note took its slot, leaving 33 and 34. At 7,449 bytes it was
+**1,449 bytes over the ~6 KB cap** — the second consecutive overrun after lesson 31's 511 bytes, and
+larger. The cap is advisory and nothing enforces it; two overruns in a row is the point at which that
+is worth saying out loud rather than noting per-lesson. Lesson 34's own note came in at 8,186 bytes,
+which makes three.
+
+**Durable findings were carried forward before the note was dropped**, so reading the archived copy is
+for provenance, not for facts still in use:
+
+- The thirteen-file executor byte-equality index is compressed into `TRACK.md`'s front matter, where
+  lesson 34 extended it with sixteen more parallel-query files and a one-row `clauses.c` band.
+- **The three-way dispatch decomposition (3.09 / 9.21 / 64.39 ns per tuple per node, `EXPLAIN ANALYZE`
+  at 20.9× the node itself) is in the entry and was USED by lesson 34**, which quoted the plain-node
+  figure when deciding that a 21.45 ns/tuple tuple-queue cost is the funnel rather than the extra node.
+- **`OFFSET (SELECT 0)` is playbook volume 2 trap (69), and lesson 34 found its boundary**: it
+  de-parallelises a query completely, because the `Limit` plus its attached `InitPlan` is exactly the
+  shape the hazard walker treats as parallel-restricted. That is now trap (77), and it is the first
+  time one of this track's own instruments has been shown to be *incompatible with a subject* rather
+  than merely wrong.
+- The `(g * 7919) % 1000` integer overflow and the bijection argument are trap (70).
+- The `tbm_union`/`tbm_intersect` asymmetry — a starved `BitmapAnd` touching 822 blocks instead of 125
+  to return the same 126, every one reported `exact` — is in the entry and summarised in the root
+  `README.md`'s narrative, which was itself compressed to a stub on 2026-12-21 for the same funding
+  reason (commit `a809ba42`, blob `7b2e766a`, 55,110 bytes).
+
+**Still open from this note:** the two missing `tts_tid` assignments (`c5c36ae6`) are now **four
+lessons old and unreproduced** — lesson 33 took and abandoned them in writing, lesson 34 did not touch
+the slot layer at all. Lesson 35 is a table-AM lesson and the shape fits; it or the capstone must take
+them or abandon them for good. `execExpr.c` and `execExprInterp.c` remain **wholly unread for the
+third consecutive lesson** and are the largest remaining Part VII hole. `BitmapAnd`'s N × `work_mem`
+peak was lesson 34's to take and lesson 34 did not take it: formally expired.
+
+The shape worth noting, and it is the counterpart to lesson 31's: **lesson 32 made four gifts and
+lesson 33 used two; lesson 33 made four and lesson 34 used one.** The declined ones were declined for
+the same stated reason both times — the instrument answered a per-page or per-record question and the
+next lesson's questions were per-tuple or per-latency. **Three consecutive declines of
+`pg_get_wal_records_info` is not three lazy lessons; it is evidence that Part VII's questions do not
+live in the WAL stream.** That is only legible against the original notes, which is the argument for
+archiving them rather than folding them into a summary.
 
 ### PG 31 — PostgreSQL lesson 31 (2026-12-18), the planner and the cost model
 
@@ -141,7 +203,8 @@ is for provenance, not for facts still in use:
   a file whose content looks like encoded data not being pushable by reference. **Trap (65) fired
   again on this very file this run**, which is why it was written out inline rather than sent by
   reference. *(Lesson 33 fired it a third time on this file, and finally measured the threshold —
-  see the table at the top.)*
+  see the table at the top. Lesson 34 fired it a fourth time, by re-testing the form against the
+  file's own written advice not to.)*
 
 **Still open from this note:** LP_DEAD on a standby, and `nodeBitmapHeapscan.c`'s prefetch machinery
 (L357–L560), which is now **four lessons** old and unread by every lesson that has passed through its
@@ -180,7 +243,8 @@ is for provenance, not for facts still in use:
 - The per-hunk statement of `4bd8a961`'s presence in the running 16.15 binary — the missing re-read
   of `leafleftsib`/`leafrightsib`, and therefore corrupted half-dead leaf pages on standbys under
   redo — is compressed into the front matter with its trigger condition stated as **not attempted and
-  not claimed**. It remains open and **lesson 34 is its home**.
+  not claimed**. It was lesson 34's and **lesson 34 did not take it: formally expired on 2026-12-21,
+  the capstone's or nobody's.**
 - The split-point, deduplication and page-deletion section index (`_bt_findsplitloc`,
   `_bt_recsplitloc`, `_bt_deltasortsplits`, `_bt_defaultinterval`, `_bt_split_penalty`,
   `_bt_strategy`, `_bt_afternewitemoff`, `_bt_do_singleval`) lives in the entry, which is permanent.
@@ -285,7 +349,9 @@ file is **conservative by at least 1.5 KB**: lesson 29 pushed `TRACK.md` at 46,3
 and the known-bad point is still 66 KB.** The rule stands as a planning target — split before you
 reach it — but a run that lands at 46 KB should not spend an hour trimming. (Lesson 32 took this
 further still: see the top of this file. Known-good is now ≤ ~53.9 KB. Lesson 33 took it to
-~55.1 KB inline and showed that the reference form has a far higher limit still.)
+~55.1 KB inline and showed that the reference form has a far higher limit still. Lesson 34 took
+inline to 57.7 KB and by-reference to 62.8 KB, and found the reference form's real constraint: 64 KB
+*per call*, summed across every file the call references.)
 
 ### PG 26 — PostgreSQL lesson 26 (2026-12-13), streaming replication
 
