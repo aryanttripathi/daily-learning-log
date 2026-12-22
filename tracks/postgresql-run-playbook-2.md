@@ -921,3 +921,14 @@ still only reports Candidate 16.16 *after* `apt-get update`.
   `(8192 - 24) / 36 = 226` rows per page. Targeting 226 × N rows landed **exactly** on 1,000 / 1,500 /
   3,500 / 10,000 / 28,000 `relpages` for five tables, first try, in 4.8 s total. Do that rather than
   inserting and measuring, when the page count is the independent variable.
+
+---
+
+## Continued in volume 3
+
+**This volume is closed at trap (78) and the standing notes of 2026-12-21.** It reached 59,040 bytes,
+and on 2026-12-22 the lesson 35 run found that the 64 KB push cap applies to the by-reference path as
+well as to inline text, so appending this run's four traps would have made the file unpushable by any
+route. **Traps (79) onward and every standing note from 2026-12-22 are in
+[`postgresql-run-playbook-3.md`](postgresql-run-playbook-3.md).** Nothing here has been changed or
+removed; numbering is continuous across all three volumes.
