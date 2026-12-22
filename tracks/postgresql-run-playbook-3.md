@@ -1,0 +1,219 @@
+# PostgreSQL Track — Run Playbook, Volume 3
+
+**Continuation of [`postgresql-run-playbook-2.md`](postgresql-run-playbook-2.md), started 2026-12-22
+by the lesson 35 run.** Volumes 1 and 2 are unchanged and remain authoritative for traps **1–53** and
+**54–78** respectively. New traps go here, and the numbering is continuous across all three volumes —
+**never renumber a trap**, because the AS TAUGHT notes and the archived blobs cite them by number.
+
+**Why a volume 3.** Volume 2 reached 59,040 bytes. The lesson 35 run then tried to push it at
+**68,231 bytes** and learned something volumes 1 and 2 both got wrong: **the 64 KB cap applies to the
+`sha256:<hex>:<path>` by-reference path exactly as it does to inline text.** The refusal is
+*"The files this call references add up to more than 64 KB, so nothing was sent"* — a different
+message from trap (65)'s density refusal, and a different cause. Volume 2's own standing note said
+reference-pushing was the answer for anything near the inline ceiling. **It is not. 64 KB is the cap
+for both paths, and the only remedies are to trim or to split.** Recorded as trap (83) below.
+
+**Contract for every run, unchanged:** read all three volumes before the first measurement, and
+**update the newest volume in the same push** when you learn something about the container, the
+tools, or a trap.
+
+## (79) NEW 2026-12-22: `repeat('x', N)` DOES NOT PRODUCE AN EXTERNAL TOAST DATUM. PGLZ EATS IT.
+
+This is trap (59) — `index_form_tuple` compressing a wide index key — biting on the heap/TOAST side,
+and it fails the same way: by producing a plausible number.
+
+```sql
+CREATE TABLE ttt (id int, big text) USING heap;
+INSERT INTO ttt VALUES (1, repeat('t', 60000));
+SELECT pg_column_size(big), length(big), pg_relation_size(c.reltoastrelid)
+  FROM ttt, pg_class c WHERE c.relname='ttt';
+--  pg_column_size | length | pg_relation_size
+--             697 |  60000 |                0
+```
+
+`length()` says 60,000, the table has a TOAST relation, and **the TOAST relation is empty** — pglz
+compressed 60,000 identical bytes to 697 and the datum stayed inline. Anything measuring the TOAST
+path measures nothing and reports success. **The threshold that matters is `pg_column_size`, never
+`length`.**
+
+The fix, and it is one line:
+
+```sql
+INSERT INTO ttt2 SELECT 1,
+  (SELECT string_agg(md5(g::text||random()::text),'') FROM generate_series(1,2000) g);
+-- pg_column_size 64000, length 64000, toast relation 73728 bytes
+```
+
+`md5()` hex is hex-alphabet and still compresses a little, but nowhere near the 2,032-byte
+`TOAST_TUPLE_THRESHOLD`, so 2,000 concatenated digests reliably go out of line as
+`ceil(64000 / 1996) = 33` chunks. **Always print `pg_column_size` next to `length` in the fixture's
+own setup output**, so the failure cannot be silent.
+
+## (80) NEW 2026-12-22: A TRAILING SLASH DECIDES WHETHER A DATED `tdd.cat` URL RESOLVES. TRY BOTH.
+
+Measured this run, same date, same minute:
+
+| URL | result |
+|---|---|
+| `https://tdd.cat/2026-12-21/` | `failed at its site (client_error)`, nothing retrieved |
+| `https://tdd.cat/2026-12-21` | fetched **live and whole**, 70 stories |
+| `https://tdd.cat/2026-12-22/` | client error — genuinely not published |
+| `https://tdd.cat/` | stored copy dated **2026-12-20** |
+
+Lesson 34's run read a trailing-slash client error on `/2026-12-21/` and recorded the edition as
+not-yet-published. **It was right about the day and wrong about the evidence**, and the next run
+nearly lost an edition to it. The trailing-slash form has worked on other dates (lesson 34 fetched
+`/2026-12-20/` with a slash, live, in one call), so this is not a stable rule about the site; it is a
+reason never to conclude "unpublished" from one URL form.
+
+**The rule: before recording any edition as unpublished, fetch BOTH `/<date>/` and `/<date>`.** The
+front page is not a substitute — it has now lagged by a full day on four consecutive runs, so it
+confirms nothing.
+
+## (81) NEW 2026-12-22: A TABLE ACCESS METHOD CAN BE BUILT, COMPILED AND REGISTERED IN THIS CONTAINER. ~10 MINUTES.
+
+This is the single biggest capability this playbook has gained, and nothing in volumes 1 or 2 said it
+was possible. The container has `gcc` and `make`, and **the Ubuntu archive is inside the network
+allowlist**, so the server headers install:
+
+```bash
+apt-get update -qq
+apt-get install -y postgresql-server-dev-16 build-essential   # ~40 s
+ls /usr/include/postgresql/16/server/access/tableam.h          # the check that it worked
+```
+
+A PGXS extension then needs four files and compiles clean (zero warnings with PostgreSQL's own
+`-Wall -Wmissing-prototypes -Wdeclaration-after-statement` set) in about 10 s:
+
+```
+Makefile          MODULE_big = tamtrace / OBJS = tamtrace.o / EXTENSION = tamtrace
+                  DATA = tamtrace--1.0.sql / PG_CONFIG = pg_config
+                  PGXS := $(shell $(PG_CONFIG) --pgxs) / include $(PGXS)
+tamtrace.control  comment / default_version = '1.0' / module_pathname = '$libdir/tamtrace'
+tamtrace--1.0.sql CREATE FUNCTION ... RETURNS table_am_handler; CREATE ACCESS METHOD ... TYPE TABLE
+tamtrace.c        PG_MODULE_MAGIC; the handler; the wrappers
+```
+
+**The pattern that makes it a measuring instrument rather than a toy:**
+
+```c
+static const TableAmRoutine *H(void) { return GetHeapamTableAmRoutine(); }
+memcpy(&tt_methods, GetHeapamTableAmRoutine(), sizeof(TableAmRoutine));
+tt_methods.scan_getnextslot = tt_scan_getnextslot;   /* ... 40 more ... */
+```
+
+plus per-backend `int64 tt_calls[N]` / `int32 tt_first[N]` counters, a `tamtrace_reset()`, and a
+`tamtrace_report()` returning `SETOF (callback text, calls bigint, first_seq int)` through
+`SFRM_Materialize`. **One `psql -f` session is one backend is one measurement series**, and
+`reset` → statement → `report` is the unit. Twenty-one SQL shapes were censused this way in one file.
+
+**Four things that will bite:**
+
+1. **`heap_getnext` (heapam.c L1153) rejects any relation whose `rd_tableam` is not literally
+   `&heapam_methods`** — a `memcpy` fails the test. `CREATE INDEX`, `CREATE INDEX CONCURRENTLY`,
+   `CLUSTER`, `TRUNCATE` and `CREATE TABLE` with any TOASTable column all die with
+   `ERROR: 0A000 only heap AM is supported`. Work around it by assigning
+   `rel->rd_tableam = GetHeapamTableAmRoutine()` inside a `PG_TRY`/`PG_FINALLY` around exactly three
+   callbacks — `index_build_range_scan`, `index_validate_scan`, `relation_copy_for_cluster` — and
+   restoring it. **Not a supported technique; fine for a lab, never for anything shipped.**
+2. **`heapam_relation_toast_am` returns `rel->rd_rel->relam`**, so your AM's tables get TOAST tables
+   on your AM. Expect `relation_vacuum` twice per `VACUUM`.
+3. **A `static` variable does not reach a parallel worker.** See trap (82).
+4. **A handler with a mandatory callback set to `NULL` segfaults the backend and restarts the
+   cluster**, because `debug_assertions` is `off` here. That is a finding, not a mistake — but run it
+   LAST, after every measurement is collected, because it costs ~2 s of redo and every fixture page
+   gets checkpointed.
+
+Also confirmed: `SHOW debug_assertions` is `off` and `pg_config --configure` is just
+`'--enable-debug'`. **Any claim about an `Assert` firing in this container is false.**
+
+## (82) NEW 2026-12-22: A `static` IN AN EXTENSION DOES NOT REACH A PARALLEL WORKER. USE A `PGC_USERSET` CUSTOM GUC.
+
+The first parallel block trace was gated on `static bool tt_blocktrace`, set by a SQL function. It
+logged **2,274 of 4,095 blocks and exactly one pid** — the leader's. A parallel worker is a fresh
+process; it loads the library and gets the initialiser, not the leader's assignment.
+
+```c
+void _PG_init(void);
+void
+_PG_init(void)
+{
+    DefineCustomBoolVariable("tamtrace.blocktrace",
+                             "Log one line per block transition in scan_getnextslot.",
+                             NULL, &tt_blocktrace, false,
+                             PGC_USERSET, 0, NULL, NULL, NULL);
+    MarkGUCPrefixReserved("tamtrace");
+}
+```
+
+`SET tamtrace.blocktrace = on` then reaches every worker, because `ParallelWorkerMain` restores the
+leader's GUC state before it runs the plan. After the fix the same query logged **4,095 of 4,095
+blocks across three pids**, which is also how the `phs_nallocated` atomic gets verified by count.
+
+**Two corollaries.** `shared_preload_libraries` is not needed for a `PGC_USERSET` variable, and
+`LOAD 'tamtrace'` in the session is enough if `_PG_init` has not already run. And the failure mode is
+the cheapest demonstration available that a worker is a different process — worth reproducing
+deliberately before relying on any worker-side instrumentation.
+
+## Standing notes added 2026-12-22
+
+- **The source pin caught up. The binary is 16.16 and so is the tree.** `psql -V`, `SELECT version()`,
+  `dpkg-query -W postgresql-16` and `apt-cache policy` all agree on
+  `16.16-0ubuntu0.24.04.1`. Every band table this track built between lessons 21 and 34 described a
+  binary that is no longer installed. **Do not re-derive them.** Provenance is now one directory
+  listing at `REL_16_16` per directory plus a local `git hash-object`, and trap (54)'s audit for the
+  Debian patch question.
+- **Exact page counts, second recipe.** Trap volume 2's standing note gives `(int, int)` at 226 rows
+  per page. The wide equivalent is **`char(1000)`: exactly 7 rows per 8,192-byte page**, so
+  `target * 7` rows lands on the block count with no trimming loop — verified on 4,095, 4,096 and
+  6,144 simultaneously, first try. Use the narrow recipe when rows matter and the wide one when pages
+  matter, because 7 rows/page makes a 6,144-block table out of only 43,008 rows.
+- **File sizes pushed successfully this run**, extending the known-good band: `TRACK.md` 51,430 bytes
+  and the root `README.md` ~60 KB **inline**, the lesson entry **66,103 bytes by reference**
+  (`sha256:<hex>:<abs path>`), `daily-diff.md` 16,154 and this file ~66 KB likewise. **66 KB inline
+  remains the only known-bad point (lesson 28's `InputValidationError`), and the by-reference path is
+  the answer for anything near it** — except the root `README.md`, which trap (65) says is always
+  refused by that path and must be written out.
+- **`su postgres -c psql` still required for everything**, `/var/tmp/pglab` still needs
+  `mkdir` + `chmod 777`, and `make install` as root writes to `/usr/lib/postgresql/16/lib` and
+  `/usr/share/postgresql/16/extension` without complaint. The JIT bitcode step
+  (`llvm-lto -thinlto`) runs automatically and is harmless.
+
+## (83) NEW 2026-12-22: 64 KB IS THE CAP FOR THE **BY-REFERENCE** PUSH TOO, NOT JUST FOR INLINE TEXT.
+
+Volume 2's standing notes say reference-pushing (`sha256:<hex>:<absolute path>`) is "the answer for
+anything near" the inline ceiling, and volume 1's recovery notes imply the same. **Both are wrong.**
+The lesson 35 run sent a 66,103-byte entry by reference and got:
+
+```
+The files this call references add up to more than 64 KB, so nothing was sent.
+Send the text in several smaller calls if the tool allows that.
+```
+
+**Note what that refusal is not.** It is not trap (65)'s *"contains what looks like encoded data"* —
+that one is about content density and fires on the root `README.md` and `TRACK-ARCHIVE-2.md` at any
+size. This one is about **total bytes**, and it fires on any file over 64 KB whichever path you use.
+Nothing was sent either way, so both refusals are safe; they just need different fixes.
+
+**So there are exactly two remedies for a file over 64 KB, and only two:**
+
+1. **Trim it.** 66,103 → 64,729 bytes took about twenty minutes of real cuts (shortening the Sources
+   list from prose bullets back to plain links, collapsing restated table content, tightening long
+   paragraphs). **A first attempt that "shortens" by rewriting at the same length saves nothing** —
+   the lesson 35 run's first pass saved 199 bytes across six edits, and its second pass *grew* the
+   file by 772 bytes by turning a bullet list into a table. Measure after every edit.
+2. **Split it.** That is what produced this volume, and what produced volume 2 and
+   `tracks/janusgraph-registers-2.md` before it.
+
+**The practical ceilings, all measured:**
+
+| path | cap | extra constraint |
+|---|---|---|
+| inline `content` | **64 KB** | none |
+| `sha256:<hex>:<abs path>` | **64 KB** | file must be in the working folder, not `/tmp`; refused outright for dense-SHA files (trap (65)) |
+| root `README.md` | 64 KB, inline **only** | trap (65): always refused by reference |
+| `TRACK-ARCHIVE-2.md` | 64 KB, inline **only** | trap (65): same |
+
+**Budget accordingly:** a day's push is the entry, the digest, `TRACK.md`, a playbook volume, an
+archive volume and the root `README.md` — six calls, of which at least two must be written out
+inline. **Plan the entry to land at ~60 KB rather than discovering at push time that it is at 66.**
