@@ -217,3 +217,83 @@ Nothing was sent either way, so both refusals are safe; they just need different
 **Budget accordingly:** a day's push is the entry, the digest, `TRACK.md`, a playbook volume, an
 archive volume and the root `README.md` — six calls, of which at least two must be written out
 inline. **Plan the entry to land at ~60 KB rather than discovering at push time that it is at 66.**
+
+
+## (84) NEW 2026-12-23: `tdd.cat/archive` IS AN INDEX OF EVERY EDITION THAT EXISTS. FETCH IT FIRST.
+
+Traps (80), and the standing procedure it produced, exist because a run had no way to tell "this
+edition is not published" from "this URL form 404s". **There is one, and it has been sitting at a
+plain path the whole time.**
+
+```
+https://tdd.cat/archive
+```
+
+fetched live and whole this run and returned **177 editions as a calendar**, each linked day carrying
+its story count: December 2026 runs **Dec 1-22 with Dec 22 the latest**, November 1-30, October 1-31,
+September 1-30, August 1-31, July 1-31, and June with only the 20th and the 30th. It also states the
+canonical URL form, `https://tdd.cat/YYYY-MM-DD/`.
+
+**The new procedure, replacing "probe both forms and infer":**
+
+1. Fetch `https://tdd.cat/archive`.
+2. Take the maximum date it lists that the log has not yet covered.
+3. Fetch that edition. Both forms are still worth trying — trap (80) stands — but now you know
+   whether you are chasing something that exists.
+
+**What this retires.** The front page is no longer evidence of anything: it has now lagged a full day
+on **five consecutive runs** (it returned a stored copy dated 12-21 while the archive and the dated
+URL both had 12-22). Stop fetching it to establish the newest edition; fetch it only if the archive
+itself fails.
+
+## (85) NEW 2026-12-23: A DATED `tdd.cat` CLIENT ERROR CAN BE TRANSIENT. THE ARCHIVE IS WHAT JUSTIFIES A RETRY.
+
+Measured this run, same session:
+
+| attempt | URL | result |
+|---|---|---|
+| 1 | `https://tdd.cat/2026-12-22` | client error, nothing retrieved |
+| 2 | `https://tdd.cat/2026-12-22/` | client error, nothing retrieved |
+| 3 | *(archive fetched; it lists 12-22 as the latest edition)* | — |
+| 4 | `https://tdd.cat/2026-12-22/` | **immediate retry refused by the fetcher** as "failed 50s ago in this session … a second fetch this soon nearly always fails the same way" |
+| 5 | `https://tdd.cat/2026-12-22/` | **fetched live and whole, 88 stories**, after ~15 minutes of other work |
+
+Both URL forms failed, twice, on an edition that demonstrably existed. **Trap (80)'s both-forms rule
+is necessary and not sufficient.** Two operational consequences:
+
+- **The fetcher refuses a quick retry of a URL that just failed** and says so explicitly. That is not
+  the site; it is a cache. Do other work and come back — roughly the 15-minute window the tool
+  documents for its own cache.
+- **Do not spend retries on a guess.** The archive (trap 84) is the cheap oracle: retry a dated URL
+  only when the archive says the edition exists. A run that retries blindly burns two calls per
+  attempt and still cannot distinguish the two cases.
+
+**Combined rule, which supersedes the "try both forms before recording unpublished" rule on its own:**
+archive first; if the edition is listed and both forms fail, do other work and retry once late in the
+run; only record "not published at fire time" for a date the archive does not list.
+
+## Standing notes added 2026-12-23 (capstone run; subject changed)
+
+- **The PostgreSQL track is complete and these three volumes are NOT retired.** Roughly a third of
+  their content is about the container and the tools rather than about PostgreSQL — traps (65), (78),
+  (80), (83), (84), (85), the oversized-tool-result recovery, and the "the container is rebuilt every
+  run" scope rule — and the RocksDB track that starts 2026-12-24 inherits all of it. **Container-level
+  traps keep going into this volume** so the global numbering stays continuous; a
+  `tracks/rocksdb-run-playbook.md` is to be started by the first run that measures anything in
+  RocksDB, and subject-specific traps go there.
+- **Nothing was measured in a container this run.** The capstone paid its `execExpr` debt by reading
+  source at the pin through `get_file_contents`, so no cluster was installed and traps (79), (81) and
+  (82) were not exercised. **They are therefore unconfirmed for the current image**, which is worth
+  knowing before the next run budgets ten minutes for an extension build on their strength.
+- **File sizes pushed successfully this run**, extending the known-good band: the capstone entry
+  **58,266 bytes**, `daily-diff.md` **13,591**, `TRACK.md` **~22.7 KB** (down from 51,430 — a subject
+  change is where that file gets small again), and the root `README.md` **53,535 bytes inline**, down from
+  62,509 because the whole PostgreSQL *Current Track* narrative rolled into the one-paragraph
+  *Previous track* form. **The README had about 1.5 KB of headroom left before this run and now has
+  about 11 KB. Do not refill it:** the one-paragraph-per-completed-track shape is what keeps a
+  110-row index affordable, and a run that adds a second narrative paragraph is re-creating the
+  problem that forced three separate roll-offs in December.
+- **`get_latest_release` on a large project returns the entire release body.** RocksDB 11.14.0's is
+  several thousand words of changelog and cost far more context than the tag SHA it was called for.
+  **Use `get_tag` when the SHA is what you want**, and reach for `get_latest_release` only when the
+  changelog itself is the subject.
