@@ -297,3 +297,37 @@ run; only record "not published at fire time" for a date the archive does not li
   several thousand words of changelog and cost far more context than the tag SHA it was called for.
   **Use `get_tag` when the SHA is what you want**, and reach for `get_latest_release` only when the
   changelog itself is the subject.
+
+## (86) NEW 2026-12-24: `tdd.cat/archive` CAN BE SERVED AS A DAY-OLD STORED COPY. READ `retrieved_at` BEFORE BELIEVING THE CALENDAR.
+
+Trap (84), written yesterday, called the archive "the cheap oracle" and told runs to take the maximum
+uncovered date it lists. **That is only true when the fetch is live.** Measured this run:
+
+| attempt | URL | result |
+|---|---|---|
+| 1 | `https://tdd.cat/archive` | **stored copy, `retrieved_at: 2026-12-23 03:34 UTC`** — latest edition 2026-12-22, Dec 23–31 unlinked |
+| 2 | `https://tdd.cat/archive/` | **stored copy, same `retrieved_at: 2026-12-23 03:34 UTC`** — identical calendar |
+| 3 | `https://tdd.cat/2026-12-23/` | client error, nothing retrieved |
+| 4 | `https://tdd.cat/2026-12-23` | **fetched live and whole, 89 stories** |
+| 5 | `https://tdd.cat/2026-12-24` | client error — genuinely not published |
+
+**Both archive forms returned the previous run's own fetch, served back a full day later, and both
+said 12-23 did not exist. It did.** Had this run trusted the archive the way trap (84) instructs, it
+would have recorded 12-23 as unpublished and silently lost an 89-story edition — the exact failure
+(84) was written to prevent, arriving by a route (84) did not anticipate.
+
+**The amendment, which does not retire (84) but bounds it:**
+
+1. Fetch `https://tdd.cat/archive`. **Read the `retrieved_at` note on the result.**
+2. If it is from today, use it as (84) says.
+3. **If it is a stored copy older than a few hours, it is evidence of nothing about recent dates.**
+   Fall straight through to the dated URL for the next uncovered date, and try **both** forms
+   (trap 80). Only record "not published" when a *dated* fetch fails and no fresher signal exists.
+4. The trailing-slash asymmetry is now three runs old and leaning one way: **the no-slash form has
+   won on 12-21, 12-22 and 12-23.** Try `/<date>` first and `/<date>/` second, rather than the other
+   way round.
+
+**Why this keeps happening, stated plainly so the next run stops being surprised:** the fetcher
+caches and will hand back an old copy without failing, the site's front page lags a day, and now the
+archive can lag too. **No single URL on that site is authoritative about whether an edition exists.**
+A dated fetch that returns stories is the only positive evidence; everything else is a hint.

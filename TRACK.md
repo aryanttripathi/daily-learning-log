@@ -7,9 +7,12 @@ pinned-commit: 3f56cbf410d680da46af16e6f19ab10da52be2f5
 pinned-tag: v11.14.0 (released 2026-12-02; annotated tag 209b37dcd30812ca315e1b8f64f343dd5bc7108e)
 upstream: facebook/rocksdb
 lessons-total: 35
-lessons-done: 0
-resume-at: lesson 01, "The internal key"
+lessons-done: 1
+resume-at: lesson 02, "The SST footer"
 paused-tracks: none
+rocksdb-playbook: tracks/rocksdb-run-playbook.md, STARTED 2026-12-24 by the lesson 01 run (traps R1-R4,
+  subject-specific). Container-level traps still go to tracks/postgresql-run-playbook-3.md and keep the
+  global numbering; (86) was added there this run.
 run-playbook: THE THREE EXISTING VOLUMES ARE NOT RETIRED AND MUST STILL BE READ.
   tracks/postgresql-run-playbook.md (traps 1-53), -2.md (54-78, CLOSED 2026-12-22) and
   -3.md (79 on) were written for PostgreSQL but roughly a third of their content is about
@@ -28,9 +31,11 @@ source-pin: A FRESH SUBJECT MEANS THE PROVENANCE QUESTION IS OPEN AGAIN AND MUST
   source as a permalink at 3f56cbf4 and that is sufficient for a code-read claim. THE MOMENT A
   LESSON MEASURES A RUNNING BUILD it owes the same comparison the Postgres track ran: what was
   built, from which commit, and whether the built tree's blob SHAs match 3f56cbf4. State the
-  pair in the entry. Expect to build from source (the repo is CMake/Makefile and gcc exists
-  here per trap 81); a distro librocksdb package will NOT be 11.14.0 and must not be cited as
-  if it were.
+  pair in the entry. SETTLED 2026-12-24 BY LESSON 01: no source build is needed for format work.
+  Ubuntu noble/universe ships rocksdb-tools + librocksdb-dev 8.9.1-2, installed in under 30 s, giving
+  sst_dump, ldb and a linkable librocksdb. It is NOT 11.14.0 and must never be cited as if it were;
+  the working pattern is a Section 0 table naming both artefacts and saying which claims came from
+  which. See tracks/rocksdb-run-playbook.md.
 -->
 
 # Track: RocksDB
@@ -42,80 +47,78 @@ at **~6 KB, an index into the entry and not a restatement of it.** Measurements 
 tooling in the playbook; this section is about the TRACK. **Never write a literal comment terminator
 inside a note** — that mistake published a whole note block as page text on 2026-12-18.
 
-**THIS IS LESSON 01 OF A NEW SUBJECT. THERE IS NO PREVIOUS ENTRY IN THIS TRACK.** The PostgreSQL
-track completed on 2026-12-22 at lesson 35 and its capstone shipped
-[2026-12-23](2026/12/2026-12-23-postgres-capstone/README.md). `## Where This Fits` in lesson 01
-therefore links the **capstone**, not a PostgreSQL lesson, and says in one bullet what the subject
-change is for. Do not write a lesson 01 that re-teaches LSM trees from a blog-post level; the
-syllabus below starts at a byte layout on purpose.
+### AS TAUGHT — lesson 01, 2026-12-24, "The internal key"
 
-**WHY ROCKSDB, AND THE ONE SENTENCE THE WHOLE TRACK IS ARGUING AGAINST.** Three subjects are done:
-SQLite (one file, one writer, a bytecode VM), JanusGraph (a property graph folded onto one sorted
-row per vertex), PostgreSQL (a mutable page addressed by block number, with MVCC in the tuple
-header). RocksDB inverts the last one: **the unit of storage is an immutable file addressed by key
-range, and version visibility is a 56-bit sequence number in an 8-byte key trailer rather than a
-pair of xids in a tuple header.** Almost every tradeoff the Postgres capstone listed flips sign.
-Lesson 01 should make that concrete at the byte level and nowhere else.
+[`2026/12/2026-12-24-rocksdb-internal-key/README.md`](2026/12/2026-12-24-rocksdb-internal-key/README.md),
+42,218 bytes. Everything `TRACK.md` asked lesson 01 to deliver was delivered: `ParsedInternalKey`,
+the `(seq << 8) | type` pack, `kValueTypeForSeek`, `InternalKeyComparator`'s two stages, `LookupKey`.
+**Do not re-teach any of it.** Read the entry, not this note, for the content. Four things the next
+runs need to know:
 
-**WHAT LESSON 01 OWES.** `db/dbformat.h` (52,456 bytes at the pin) is the whole subject's foundation
-and the single highest-leverage file in the repo. It must deliver: `ParsedInternalKey`; the
-**8-byte trailer packing a 56-bit sequence number and an 8-bit `ValueType`** into one `uint64`;
-`kValueTypeForSeek` and why the pack is ordered so that a *larger* sequence number sorts *first*
-for the same user key; `InternalKeyComparator`'s two-stage comparison; and `LookupKey`
-(`db/lookup_key.h`) as the one place the memtable's key format is constructed. **The exercise should
-make a real internal key visible as bytes**, which `table/sst_file_dumper.cc` and the `sst_dump`
-tool can do without a running DB — check that before planning anything that needs a cluster.
-
-**THE PIN AND WHAT IT IS GOOD FOR.** `3f56cbf410d680da46af16e6f19ab10da52be2f5` is the commit of the
-annotated tag `v11.14.0`, released 2026-12-02 and confirmed as the latest release this run. The
-permalink form is
-`https://github.com/facebook/rocksdb/blob/3f56cbf410d680da46af16e6f19ab10da52be2f5/<path>`. **Note
-that `get_latest_release` returned an `html_url` under `meta/rocksdb`, not `facebook/rocksdb`** — the
-canonical owner may have changed and the old name redirects. `facebook/rocksdb` worked for every
-`get_file_contents` call this run, including `sha`-pinned reads. **Use `facebook/rocksdb` and do not
-switch on the strength of one `html_url`; if a call ever 404s, that is the moment to test `meta`, and
-whichever answers goes in the playbook as a trap.**
-
-**DIRECTORY LISTINGS ALREADY TAKEN AT THE PIN, so the syllabus below is not guesswork and lesson 01
-need not re-list them:** `db/` (190 entries), `db/compaction/` (33), `table/` (56),
-`table/block_based/` (68), `memtable/` (16), `utilities/transactions/` (33). Every file named in the
-syllabus was seen in one of those listings. **Not yet listed and therefore not named anywhere in the
-syllabus with confidence: `cache/`, `file/`, `util/`, `env/`, `options/`, `db/blob/`, `db/wide/`,
-`utilities/transactions/lock/`.** A lesson that needs one of those lists it first.
+1. **THE PROVENANCE QUESTION IS SETTLED AND THE ANSWER IS A PAIR.** Source claims come from
+   `facebook/rocksdb` at `3f56cbf4` (`v11.14.0`); **measurements come from Ubuntu 24.04
+   `rocksdb-tools` + `librocksdb-dev` `8.9.1-2` from `noble/universe`**, which install in under 30 s
+   and give `sst_dump`, `ldb` and a linkable `librocksdb`. **RocksDB was NOT built from source and
+   does not need to be for format work** — see the new `tracks/rocksdb-run-playbook.md` for the
+   recipe and the four traps. Every entry that measures must state the version pair in a §0 table,
+   as this one does, and must say which claims came from which side. `facebook/rocksdb` answered
+   every `get_file_contents` call again this run, pinned and tagged; `meta/rocksdb` was never needed.
+2. **THE LESSON PRODUCED A CONTRIBUTION CANDIDATE AND IT IS SMALL.** `kValueTypeForSeek` is a
+   hand-maintained constant that must equal the highest-numbered type satisfying `IsValueType()`, and
+   it **provably moved** between `v8.9.1` (`kTypeWideColumnEntity`, `0x16`) and the pin
+   (`kTypeValuePreferredSeqno`, `0x18`) with no `static_assert` or test enforcing the relationship.
+   Both `IsValueType` and `GetEntryType` are hand-written membership lists over the same enum.
+   **Before item 06, grep the tree for any existing assertion of this invariant.** If there is none,
+   a `static_assert` plus a unit test is a real, mechanical first PR. No RocksDB register file exists
+   yet; start `tracks/rocksdb-registers.md` when there are three candidates, not one.
+3. **ITEMS 02, 03 AND 05 ARE PART-WRITTEN BY §5.3 AND MUST CITE IT RATHER THAN RE-DERIVE IT.** The
+   entry's byte table decodes a real 46-byte data block end to end: the
+   `shared / non_shared / value_length` triple, a shared prefix of `02` that **absorbs the type byte
+   because the trailer is little-endian**, the 4-byte restart array, `num_restarts = 1`, the 5-byte
+   block trailer (1 compression byte + 4 checksum), and an index entry
+   (`00 01 6b 00 2e`) that is a **user key with no trailer** and a value-delta-encoded `BlockHandle`.
+   Experiment A also captured `table_magic_number: 9863518390377041911` and `format version: 5` for
+   item 02. Item 03 should open at the restart interval, not at the triple.
+4. **TWO MEASUREMENT TRAPS THAT WILL SILENTLY RUIN A BYTE-LEVEL EXERCISE**, both now in the RocksDB
+   playbook: (a) **a flush is a compaction** — without a held snapshot, older versions of a key never
+   reach the SST, so an experiment on version ordering must call `GetSnapshot()` between writes or it
+   dumps one entry and reports success; (b) **Snappy is on by default and makes the block unreadable
+   to `od`** — set `o.compression = kNoCompression` for anything that inspects raw bytes. A `Merge`
+   with no merge operator is rejected and **consumes no sequence number**, which is how the first run
+   noticed that sequence numbers are allocated to accepted writes only.
 
 **SIZE DISCIPLINE, carried over because it is container knowledge and not subject knowledge.** 64 KB
-is the hard cap for a single file on **both** push paths (trap 83). The Postgres track's last entry
-had to be trimmed from 66,103 to 64,729 bytes at push time, which cost twenty minutes. **Plan the
-entry at ~55 KB.** The root `README.md` must be pushed **inline** and never by reference (trap 65),
-and it is now 53,535 bytes after the PostgreSQL narrative rolled off, leaving about
-11 KB of headroom — do not refill it. A day's push is: the entry, `daily-diff.md`, `TRACK.md`, the root `README.md`, and
-a playbook volume when something was learned.
+is the hard cap for a single file on **both** push paths (trap 83). **Plan the entry at ~55 KB**;
+lesson 01 landed at 42,218 and had room. The root `README.md` must be pushed **inline** and never by
+reference (trap 65); it is now ~54.7 KB after this run's index row and *Current Track* edit, leaving
+about 9 KB of headroom — **do not refill it.** A day's push is: the entry, `daily-diff.md`,
+`TRACK.md`, the root `README.md`, and a playbook volume when something was learned. This run pushed
+six files including a brand-new `tracks/rocksdb-run-playbook.md`.
 
-**Daily Diff — COVERAGE IS GAP-FREE THROUGH 2026-12-22 INCLUSIVE.** The capstone run took **12-22
-(88 stories)**; 12-23 had not published at fire time. **The procedure gained its best instrument yet
-and it is cheap: `https://tdd.cat/archive` is an index of every edition that exists** (177 of them;
-December 2026 ran 1-22 with 22 the latest). It turns "not yet published" from an inference about a
-404 into a read fact, and the front page's day-long lag — five consecutive runs now — stops
-mattering. **New standing rule: fetch the archive FIRST, take the maximum uncovered date it lists,
-and only then fetch that edition.** Second new rule, learned the hard way this run: **a dated URL's
-client error can be transient.** `/2026-12-22/` failed, and the identical URL retried later in the
-same run returned all 88 stories. The archive is what justifies a retry. Both are recorded as traps
-(84) and (85) in playbook volume 3. Digest **13.6 KB**, back inside the band (16.2 / 14.1 / 10.7 /
-12.5 for the four before). Deep dive was **tournament trees in k-way merge**
-(maksimkita.com/blog/k-way-merge.html), measured in *comparisons per output element* rather than
-wall-clock: a loser tree is the **worst of five structures on six of seven real ClickBench columns**
-(8.000 comparisons against a heap's 1.000-1.658 on low-cardinality data) and best only on a
-near-unique column, because it replays ~log K matches unconditionally and **keeps no record of the
-next minimum** — which is precisely what disqualifies it from the batching that took a ClickHouse
-`ORDER BY` from 4.154 s to 0.482 s. **This is prerequisite reading for syllabus items 20 and 28**
-(`table/merging_iterator.cc`, `table/iter_heap.h`, `table/compaction_merging_iterator.cc`) and the
-digest already states the connection, so those lessons should cite the digest rather than re-derive
-it. **Unspent and strong from the 12-22 edition:** WarpStream's record-transcoding removal, Raft
-head-of-line blocking split by commutativity, and the tenant-filter precedence bug. **Unspent from
-12-21 and still the best index-AM pairing ever found:** ParadeDB's filter-aware vector search —
-but it is a PostgreSQL item and this track will probably never spend it. **`pg_vexec` was never
-citable and is now out of scope; stop carrying it.**
-
+**Daily Diff — COVERAGE IS GAP-FREE THROUGH 2026-12-23 INCLUSIVE.** This run took **12-23
+(89 stories)**; 12-24 returned a client error at fire time and had not published.
+**TRAP (84) NEEDS A CORRECTION AND IT COST THIS RUN TWO CALLS.** `https://tdd.cat/archive` and
+`https://tdd.cat/archive/` **both returned stored copies dated 2026-12-23 03:34 UTC** — the previous
+run's own fetch, served back a full day later — and both showed 12-23 as unlinked, i.e. unpublished.
+It was published. **The archive is only an oracle when it is fresh: read the `retrieved_at` note on
+the fetch before believing the calendar, and when it is stale, fall through to the dated URL.** The
+dated URL **without** a trailing slash fetched live and whole on the first try, which is the third
+consecutive run where the no-slash form won (trap 80). Recorded as trap (86) in playbook volume 3.
+Digest **16.3 KB**, at the top of the band (13.6 / 16.2 / 14.1 / 10.7 for the four before). Deep dive
+was **CVE-2026-143945**, the Node.js 26 `JSON.parse()` 9.8: a `std::vector<JsonContinuation>` whose
+elements each own a `HandleScope`, unwound by the vector's destructor after an early return skipped
+the manual pop, in an order the C++ standard leaves **unspecified** — libstdc++ front-to-back breaks
+`HandleScope`'s LIFO requirement and frees blocks enclosing frames still use. **The libc++-is-unaffected
+claim is single-sourced (cvereports) and is flagged as such in the digest; do not repeat it as
+settled.** **Unspent and strong from the 12-23 edition:** ClickHouse's cross-libc memory-function
+benchmark (libcbench.clickhouse.com), `xeno-codec`'s zero-decompression AVX2 columnar queries — which
+is the exact counterpoint item 04 needs on block compression — and two HTTP/2 HPACK items. **Unspent
+from 12-22:** WarpStream's record-transcoding removal, Raft head-of-line blocking split by
+commutativity, the tenant-filter precedence bug, and the k-way-merge comparison study
+(maksimkita.com/blog/k-way-merge.html) which **remains prerequisite reading for items 20 and 28 and
+is already written up in the 12-23 digest of the capstone run — cite it, do not re-derive it.**
+**ParadeDB's filter-aware vector search is a PostgreSQL item this track will never spend; stop
+carrying it.**
 
 ## Syllabus
 
@@ -128,7 +131,7 @@ MANIFEST are.
 
 ### Part I — On-disk formats (`db/dbformat.h`, `table/`, `table/block_based/`)
 
-- [ ] 01 — The internal key: `ParsedInternalKey`, the 8-byte trailer packing a 56-bit sequence number with an 8-bit `ValueType`, `InternalKeyComparator`'s two stages, and `LookupKey`
+- [x] 01 — The internal key: `ParsedInternalKey`, the 8-byte trailer packing a 56-bit sequence number with an 8-bit `ValueType`, `InternalKeyComparator`'s two stages, and `LookupKey`
 - [ ] 02 — The SST footer: `table/format.{h,cc}`, the magic number, `format_version`, `BlockHandle`'s varint pair, and the bootstrap order a reader must follow
 - [ ] 03 — The data block: `block_builder.cc`'s shared-prefix encoding, `block_restart_interval`, the restart array, and `block.cc`'s binary search over restarts
 - [ ] 04 — The block trailer and `block_fetcher.cc`: the compression-type byte, the checksum choice, and the read / verify / decompress path including the dictionary (`uncompression_dict_reader.cc`)
