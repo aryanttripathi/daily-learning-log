@@ -1,6 +1,7 @@
 # RocksDB Track — Run Playbook
 
 **Started 2026-12-24 by the lesson 01 run, the first run of this track to measure anything.**
+**Traps R5-R7 and the second standing-notes block added 2026-12-25 by the lesson 02 run.**
 
 **Scope, and the division of labour with the PostgreSQL volumes.** This file holds traps that are
 about **RocksDB** — its tools, its options, its on-disk artefacts. Traps about **the container, the
@@ -176,8 +177,110 @@ anywhere. Nothing checks that a tombstone has anything to delete.
   numbers match the real file's**, because the `[Resource from github …]` prefix is prepended to
   line 1 rather than occupying a line of its own — but the tool appends a JSON duplicate of the whole
   file after the last content line, so always `head -n <content lines>` or anchor your `sed` ranges
-  before the line that starts with `{"content":`.
-- **Sizes pushed successfully this run:** entry **42,218 bytes**, `daily-diff.md` **16,277**,
-  `TRACK.md` **~23.4 KB**, this file **~9 KB**, `postgresql-run-playbook-3.md` **~21 KB**, and the
-  root `README.md` **~54.7 KB inline**. Six files, all under the 64 KB cap (trap 83), none needing a
-  trim.
+
+## (R5) 8.9.1 CAN WRITE `format_version` 6, AND fv6 / fv7 / fv8 SHARE ONE 53-BYTE FOOTER LAYOUT. SET IT EXPLICITLY, EVERY TIME.
+
+Trap (R1) settled *which* artefacts to use. This settles *which options to set on them*, and it is the
+single most valuable thing the lesson 02 run learned about measuring this engine.
+
+| | 8.9.1 (`/usr/include/rocksdb/table.h` L521) | pin `3f56cbf4` (`include/rocksdb/table.h` L819-L824) |
+|---|---|---|
+| default `format_version` | **5** | **7** |
+| maximum | **6** | **8** (`kLatestSupportedFormatVersion`) |
+
+**`format_version` 5 and 6 are different footer layouts, not a minor variation.** At fv ≤ 5 part 2 of
+the footer is two varint `BlockHandle`s plus ignored zero padding; at fv ≥ 6 it is a checksummed record
+(extended magic, footer checksum, `base_context_checksum`, metaindex size, 16 reserved bytes,
+8 feature-flag bytes). fv7 adds nothing to the footer and fv8 only re-interprets one 4-byte field, so:
+
+> **An 8.9.1 `format_version = 6` artefact is a faithful stand-in for a pinned `format_version = 7`
+> one.** That bridge covers the whole of Part I. It does **not** cover fv8-only behaviour (the
+> metaindex gap, the 64 KB metaindex cap, `optimize_key_common_prefix`, the value-delta escape),
+> which 8.9.1 cannot write and which must be labelled a code read or measured from a source build.
+
+```cpp
+BlockBasedTableOptions t;
+t.format_version = 6;               // NEVER leave this at the default for a format experiment
+t.checksum = kCRC32c;
+t.filter_policy.reset(NewBloomFilterPolicy(10, false));
+o.compression = kNoCompression;     // trap R3
+o.disable_auto_compactions = true;  // trap R2
+o.table_factory.reset(NewBlockBasedTableFactory(t));
+```
+
+**Always write the same fixture at two versions and diff them.** Two fv6 files from identical input
+differ in exactly footer bytes 5-12 (the footer checksum and the per-file random
+`base_context_checksum`); two fv5 files from identical input have **byte-identical footers** even
+though the files themselves differ inside the properties block. That one `cmp` is a complete
+demonstration of what fv6 bought and costs nothing to run.
+
+## (R6) `sst_dump` WILL NOT SHOW YOU THE FOOTER. DECODE IT BY HAND, AND USE `--command=none`.
+
+There is no `sst_dump` command that prints `Footer::ToString()`. `--show_properties` prints the table
+properties and the unique ID and stops; `--command=raw` prints user-key hex (trap R3 already noted it
+writes `<file>_dump.txt` next to the SST). So the footer is reached only by arithmetic:
+
+```bash
+f=db_fv6/000009.sst; sz=$(stat -c%s $f)
+od -A d -t x1z -v -j $((sz-53)) $f      # 53 = Footer::kNewVersionsEncodedLength
+```
+
+Useful flags learned this run:
+
+- **`--command=none`** with `--show_properties` prints properties without scanning — the right call
+  when you only want the handles and sizes.
+- **`--read_num=N`** bounds a `--command=scan`, which matters when the point of the scan is only to see
+  whether the file opens at all.
+- **`options.env is 0x…` is printed on stderr on every invocation** and is noise; filter it.
+- Cross-checks that cost nothing: `index block size (user-key? …)` in the properties equals the footer's
+  index-handle `size + 5`, and `filter block size` equals the metaindex `fullfilter.*` handle's size.
+
+**Recognise these twelve bytes.** The last 8 bytes of every block-based SST are
+`f7 cf f4 85 b7 41 e2 88` (`kBlockBasedTableMagicNumber` = `0x88e241b785f4cff7` =
+9863518390377041911, the value lesson 01 saw in decimal), and the 4 before them are the
+`format_version` as `uint32` LE. If those twelve bytes are not where you computed, you have the wrong
+offset — not a corrupt file.
+
+## (R7) VERIFY ROCKSDB'S CHECKSUM ARITHMETIC YOURSELF IN PYTHON, AND SELF-TEST THE CRC FIRST.
+
+RocksDB's block and footer checksums are reproducible from scratch in ~15 lines, which turns "the
+reader accepted it" into "I know what the bytes mean":
+
+```python
+# CRC-32C (Castagnoli, reflected, poly 0x82F63B78) -> table, then:
+def mask(c):      return (((c >> 15) | ((c << 17) & 0xFFFFFFFF)) + 0xa282ead8) & 0xFFFFFFFF
+def modifier(b,o): return 0 if b == 0 else (b ^ ((o & 0xFFFFFFFF) + (o >> 32))) & 0xFFFFFFFF
+assert crc32c(b"123456789") == 0xE3069283      # DO THIS BEFORE TRUSTING ANYTHING
+```
+
+- **footer (fv ≥ 6):** `mask(crc32c(53 bytes with bytes +5..+8 zeroed)) + modifier(base, footer_offset)`
+- **any block:** `mask(crc32c(payload || compression_byte)) + modifier(base, block_offset)`
+
+Both were confirmed to the bit this run, against real 8.9.1 output. **The self-test matters**: a wrong
+CRC table produces a plausible 32-bit number and no error. Two failure signatures worth memorising —
+off by a rotate-and-add means you forgot `mask`; off by exactly `base ^ offset` means you forgot the
+modifier.
+
+**And one caution.** `sst_dump`'s *reported* `stored(context removed)` / `computed` pair did **not**
+reproduce under this arithmetic for one deliberately-corrupted file, while reproducing exactly for the
+uncorrupted one. See lesson 02 §5.6 — the verdict was trusted, the two printed numbers were not, and
+the discrepancy is published as unexplained rather than smoothed over. **Do not quote those two
+numbers as if they were understood.**
+
+## Standing notes added 2026-12-25 (lesson 02 run)
+
+- **Error strings are a diagnostic channel, not just failure text.** `block checksum mismatch:
+  stored = …` versus `stored(context removed) = …` tells you which `format_version` regime the reader
+  believes it is in, because `all_or_nothing` zeroes the modifier when `base_context_checksum` is 0.
+- **A wrong magic number surfaces as an unsupported `format_version`.** `enforce_table_magic_number`
+  defaults to 0, so the only gate is `IsSupportedFormatVersionForRead`'s fall-through. Truncating one
+  byte off a valid fv6 SST reports `Corrupt or unsupported format_version: 1536`. Expect the message to
+  name the version when the real problem is the magic — and note it is a **contribution candidate**.
+- **The by-file read trick from lesson 01 held for four large files this run** (`format.h` 633 lines,
+  `format.cc` 913, `block_based_table_builder.cc` 4,235, `include/rocksdb/table.h` 1,329). The JSON
+  duplicate still follows the content, so `head -n $(($(grep -n '^{"content":' f | head -1 | cut -d: -f1)-1))`
+  is the one-liner that trims it, and **the `[Resource from github …]` prefix must be stripped from
+  line 1 before anything is pushed back**.
+- **Sizes pushed successfully this run:** entry **52,415 bytes**, `daily-diff.md` **13,945**,
+  `TRACK.md` **27,532**, this file **~16.3 KB**, `postgresql-run-playbook-3.md` **22,193**, root
+  `README.md` **56,031 inline**. Six files, all under the 64 KB cap (trap 83), none needing a trim.

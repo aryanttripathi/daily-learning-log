@@ -331,3 +331,30 @@ would have recorded 12-23 as unpublished and silently lost an 89-story edition �
 caches and will hand back an old copy without failing, the site's front page lags a day, and now the
 archive can lag too. **No single URL on that site is authoritative about whether an edition exists.**
 A dated fetch that returns stories is the only positive evidence; everything else is a hint.
+
+
+## (87) NEW 2026-12-25: **ANY** WEBFETCH CAN RETURN A STORED COPY, NOT JUST `tdd.cat`. READ `retrieved_at` ON EVERY FETCH.
+
+Trap (86) is written as a `tdd.cat` trap — "the archive can be served as a day-old stored copy." It is
+not a site-specific trap. It is a **fetcher** trap, and this run hit it on an unrelated domain.
+
+| fetch this run | result |
+|---|---|
+| `https://tdd.cat/archive` | **live**; Dec 1-24 linked with counts, Dec 25-31 unlinked |
+| `https://tdd.cat/2026-12-24` (no slash) | **live and whole**, 64 stories, first try |
+| `https://clickhouse.com/blog/chmig-migrating-the-unmigrateable` | **stored copy, `retrieved_at: 2026-12-24 20:41 UTC`** |
+
+The ClickHouse page is a blog post whose content does not move, so nothing was lost — but the deep-dive
+section of a digest makes **dated claims from the page it fetched**, and a run that assumes "I fetched
+it, therefore it is current" will date them wrong. Two rules, neither expensive:
+
+1. **Read the `retrieved_at` note on every WebFetch result, not just on `tdd.cat`.** It is appended to
+   the result when the copy is stored and absent when the fetch is live.
+2. **When a deep-dive source came back stored, say so in the digest** — one sentence naming the
+   retrieval time, in the deep-dive section or the sources list. The 2026-12-25 digest does this.
+
+**The good news, recorded so the next run does not over-prepare:** trap (86)'s failure mode did not
+recur. The archive was live, its per-day story counts matched the dated fetch exactly (64 for 12-24),
+and the whole Daily Diff cost **two fetches**. The procedure as amended by (86) — archive first, read
+`retrieved_at`, fall through to the no-slash dated URL — worked exactly as written. **The no-slash
+form has now won on 12-21, 12-22, 12-23 and 12-24: keep trying it first.**
