@@ -349,6 +349,6 @@ predicted probe set into a measurement, and it needs nothing but this recipe.
   the trailer comparison before the type byte is reached. Do not label such an experiment version-gated.
 - **Sizes pushed successfully this run:** entry **60,723 bytes** (the largest yet; aim lower),
   `daily-diff.md` **14,491**, `TRACK.md` **28,938**, this file **21,184 bytes**,
-  `postgresql-run-playbook-3.md` **26,503**, root `README.md` **56,470 inline**. Six files in **four
+  `postgresql-run-playbook-3.md` **26,503**, root `README.md` **58,195 inline**. Six files in **four
   separate push calls** — the 64 KB cap is per CALL, summed over the files in it (new trap 89) — all under
   the 64 KB cap (trap 83), none needing a trim.

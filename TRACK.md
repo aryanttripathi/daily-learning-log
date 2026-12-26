@@ -13,7 +13,7 @@ paused-tracks: none
 rocksdb-playbook: tracks/rocksdb-run-playbook.md, STARTED 2026-12-24 by the lesson 01 run; traps R1-R8
   after the lesson 03 run, subject-specific. Container-level traps still go to
   tracks/postgresql-run-playbook-3.md and keep the global numbering; (86) was added there by lesson 01,
-  (87) by lesson 02 and (88) by lesson 03.
+  (87) by lesson 02, and (88) AND (89) by lesson 03.
 run-playbook: THE THREE EXISTING VOLUMES ARE NOT RETIRED AND MUST STILL BE READ.
   tracks/postgresql-run-playbook.md (traps 1-53), -2.md (54-78, CLOSED 2026-12-22) and
   -3.md (79 on) were written for PostgreSQL but roughly a third of their content is about
@@ -142,8 +142,8 @@ things the next runs need:
 (65,536 bytes) is the hard cap for a single file on **both** push paths (trap 83). **Plan the entry at
 ~55 KB**; lesson 01 landed at 42,218, lesson 02 at 52,415 and lesson 03 at **60,723** — the trend is
 the wrong way and the next entry should come in under 55 KB, not creep. The root `README.md` must be
-pushed **inline** and never by reference (trap 65); it is **56,470 bytes** after this run's index row
-and progress-counter edit, leaving under 9 KB of headroom — **do not refill it**, and keep the
+pushed **inline** and never by reference (trap 65); it is **58,195 bytes** after this run's index row
+and progress-counter edit — the inline rewrite also absorbed two new corrections and the amended tdd.cat procedure, so it GREW by 2 KB against the standing instruction not to refill it — leaving about 7.3 KB of headroom — **do not refill it**, and keep the
 *Current Track* edit to the counter alone. A day's push is: the entry, `daily-diff.md`, `TRACK.md`,
 the root `README.md`, and a playbook volume when something was learned. This run pushed six files in
 **four separate calls**: the 64 KB cap is PER CALL, summed over every file in it, not per file — trap
