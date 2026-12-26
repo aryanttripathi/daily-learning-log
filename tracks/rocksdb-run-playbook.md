@@ -2,6 +2,7 @@
 
 **Started 2026-12-24 by the lesson 01 run, the first run of this track to measure anything.**
 **Traps R5-R7 and the second standing-notes block added 2026-12-25 by the lesson 02 run.**
+**Trap R8 and the third standing-notes block added 2026-12-26 by the lesson 03 run.**
 
 **Scope, and the division of labour with the PostgreSQL volumes.** This file holds traps that are
 about **RocksDB** — its tools, its options, its on-disk artefacts. Traps about **the container, the
@@ -284,3 +285,70 @@ numbers as if they were understood.**
 - **Sizes pushed successfully this run:** entry **52,415 bytes**, `daily-diff.md` **13,945**,
   `TRACK.md` **27,532**, this file **~16.3 KB**, `postgresql-run-playbook-3.md` **22,193**, root
   `README.md` **56,031 inline**. Six files, all under the 64 KB cap (trap 83), none needing a trim.
+
+
+## (R8) 8.9.1 DOES NOT VALIDATE THE RESTART ARRAY. TO TEST BLOCK STRUCTURE, MUTATE A BYTE AND **RE-STAMP THE BLOCK CHECKSUM**.
+
+Trap (R7) gave the checksum arithmetic. This is what to *do* with it: it is the only way to get a
+reader past the CRC gate and into the structural code, which is where the interesting behaviour is.
+
+```python
+struct.pack_into("<I", d, rstart + 4*ridx, newval)      # mutate one fixed32 restart offset
+p2 = bytes(d[0:payload_len])
+new = (mask(crc32c(p2 + bytes([d[payload_len]]))) + modifier(base, block_offset)) & 0xFFFFFFFF
+struct.pack_into("<I", d, payload_len + 1, new)         # the block trailer's 4 checksum bytes
+```
+
+`base` is the `base_context_checksum` at footer offset +9 (fv ≥ 6); `block_offset` is 0 for the data
+block at the start of the file. **Confirm `SstFileReader::VerifyChecksum()` returns OK before drawing
+any conclusion** — otherwise the experiment is testing the CRC, not the thing you mutated.
+
+**What 8.9.1 then does, measured on three fixtures (lesson 03 §5.4):**
+
+| Mutation | `VerifyChecksum` | Result |
+|---|---|---|
+| `restarts[k]` → past the block | OK | **SIGABRT** `Assertion 'limit - p >= 3' failed` in `DecodeEntry`, *only* for targets whose binary search probes index `k` |
+| `restarts[k]` → duplicate of `restarts[k-1]` | OK | correct answers, **silently longer linear scans** |
+| `restarts[0]` → non-zero | OK | `Corruption: bad entry in block` for the first interval only |
+
+Three things to carry forward:
+
+- **There is no restart-array validation in 8.9.1 at all** — no bounds check, no monotonicity check.
+  The pin added a strictly-increasing + in-range loop in `Block::Block` (`block.cc` L1657-L1686). If a
+  claim about restart-array robustness is made, say which side of that it is on.
+- **The Ubuntu `librocksdb-dev` 8.9.1-2 is built with assertions LIVE.** That is why an out-of-bounds
+  probe aborts instead of reading past the block, and it is a property of the *package*, not of 8.9.1:
+  a release build would read OOB. Compiling your own TU with `-DNDEBUG` changes nothing, because the
+  assert is inside the shared library. **Any "it aborts, therefore it is safe" reasoning is wrong.**
+- **`sst_dump --command=scan` reported all keys on every corrupt fixture.** Forward iteration walks
+  `NextEntryOffset()` and never indexes the restart array for position, so a full scan is blind to
+  this entire class of damage. **A successful scan is not evidence that seeks are safe.**
+
+**The technique generalises and is the most reusable thing lesson 03 produced: corrupt what the search
+should NOT touch.** Transcribe the search, predict the probe set, break an offset outside it, and show
+the same file is simultaneously correct and fatal depending only on the key asked for. That converts a
+predicted probe set into a measurement, and it needs nothing but this recipe.
+
+## Standing notes added 2026-12-26 (lesson 03 run)
+
+- **Check which caller passes the flag before accusing a function of wasted work.** `ScanForUniformity`
+  reads every restart key and looks like a per-block cost for an index-only feature — but
+  `block_based_table_builder.cc` L1574 passes `-1.0 /* uniform_cv_threshold */` for the data block, and
+  the function returns on its first line. One grep turned a contribution candidate into a non-finding.
+  **The register still stands at two.**
+- **8.9.1 records no restart interval anywhere in the SST.** `open(f,'rb').read().find(b'restart')`
+  returns `-1`. At the pin it is the table property `rocksdb.data.block.restart.interval`
+  (`table/table_properties.cc` L511-L514). So any decoder must *derive* the interval from the restart
+  offsets, and `SeekToRestartPoint`'s `cur_entry_idx_ = index * block_restart_interval_ - 1` is why the
+  reader has to be told it out of band (`create_context`, `block_based_table_builder.cc` L1609-L1610).
+- **`SstFileReader` is the cheap seek oracle and needs no DB.** `r.Open(path)` → `VerifyChecksum()` →
+  `NewIterator(ReadOptions())` → `Seek(user_key)`. Four lines, links with `-lrocksdb`, and it answers
+  "what does the real reader return" for any fixture. Use it to check every hand-written decoder.
+- **`kValueTypeForSeek`'s numeric value does not matter for a seek-target comparison.** It is `0x16` at
+  8.9.1 and `0x18` at the pin (trap R1), but a `LookupKey` built with `kMaxSequenceNumber` is decided by
+  the trailer comparison before the type byte is reached. Do not label such an experiment version-gated.
+- **Sizes pushed successfully this run:** entry **60,723 bytes** (the largest yet; aim lower),
+  `daily-diff.md` **14,491**, `TRACK.md` **28,938**, this file **21,184 bytes**,
+  `postgresql-run-playbook-3.md` **26,503**, root `README.md` **56,470 inline**. Six files in **four
+  separate push calls** — the 64 KB cap is per CALL, summed over the files in it (new trap 89) — all under
+  the 64 KB cap (trap 83), none needing a trim.

@@ -358,3 +358,75 @@ recur. The archive was live, its per-day story counts matched the dated fetch ex
 and the whole Daily Diff cost **two fetches**. The procedure as amended by (86) — archive first, read
 `retrieved_at`, fall through to the no-slash dated URL — worked exactly as written. **The no-slash
 form has now won on 12-21, 12-22, 12-23 and 12-24: keep trying it first.**
+
+
+## (88) NEW 2026-12-26: THE DATED `tdd.cat` PATH SHAPE IS `/YYYY-MM-DD`, NOT `/YYYY/MM/DD`. TAKE THE `href` FROM THE ARCHIVE INSTEAD OF CONSTRUCTING IT.
+
+Traps (80), (84), (85) and (86) between them settled *when* to fetch the archive and *whether* to add a
+trailing slash. They never recorded **the path shape itself**, and this run assumed the obvious one and
+burned a fetch finding out it does not exist:
+
+```
+WebFetch https://tdd.cat/2026/12/25   -> failed at its site (client_error), nothing retrieved
+WebFetch https://tdd.cat/2026/12/25/  -> failed at its site (client_error), nothing retrieved
+WebFetch https://tdd.cat/2026-12-25   -> live, whole, first try
+```
+
+**This is not trap (85).** (85) is about a *transient* client error on a URL that does exist, which the
+archive justifies retrying. Here the URL shape is simply wrong, and no number of retries would have
+helped — the signature is identical, which is exactly why it is worth distinguishing. **A
+`client_error` on a constructed URL means "check the shape" before it means "retry".**
+
+**The procedure, now complete, and it costs two fetches:**
+
+1. `WebFetch https://tdd.cat/archive` — read `retrieved_at` (trap 86), confirm which dates are linked,
+   and note the per-day story counts. Then ask it, in the same or a second cheap call, for **the exact
+   `href` of the day you want**; it answers `https://tdd.cat/YYYY-MM-DD/`.
+2. Fetch that URL **with the trailing slash removed**. The no-slash form has now won on 12-21, 12-22,
+   12-23, 12-24 and 12-25 — five consecutive runs. Cross-check the story count against the archive's.
+
+**Do not construct the dated URL from the date.** The archive page is already being fetched and it
+carries the canonical link; asking it for the `href` is free and removes the guess entirely.
+
+**Also recorded, because it is the second consecutive run:** trap (87) recurred. Both deep-dive source
+pages this run came back as stored copies (`retrieved_at 2026-12-25 10:36 UTC` for the Adminer
+advisory, `11:09 UTC` for the pgcraftsman post) while **both `tdd.cat` pages were live**. So the split
+is not "tdd.cat is stale, everything else is live" — it is closer to the reverse. Read `retrieved_at`
+on every fetch and state it in the digest, as the 2026-12-26 digest does.
+
+## (89) NEW 2026-12-26: THE 64 KB PUSH CAP IS **PER CALL**, SUMMED OVER EVERY FILE — NOT PER FILE. TRAP (83) UNDERSTATED IT.
+
+Trap (83) recorded 64 KB as "the cap for the by-reference push too, not just for inline text", and three
+runs read that as a **per-file** limit. It is not. A `push_files` call with six files, each individually
+under 64 KB, was refused outright:
+
+```
+The files this call references add up to more than 64 KB, so nothing was sent.
+Send the text in several smaller calls if the tool allows that.
+```
+
+Six files totalling **206,283 bytes**, largest 60,723. **Nothing was sent** — the call is all-or-nothing,
+so there is no partial state to clean up, but the whole push has to be re-planned.
+
+**Plan the day's push as a bin-packing problem before writing the first call.** The 2026-12-26 push
+packed into four calls, each a separate commit:
+
+| Call | Files | Bytes |
+|---|---|---|
+| 1 | the entry | 60,723 |
+| 2 | `daily-diff.md` + `TRACK.md` | 43,429 |
+| 3 | root `README.md` | 56,470 |
+| 4 | `tracks/rocksdb-run-playbook.md` + `tracks/postgresql-run-playbook-3.md` | 45,661 |
+
+Two consequences worth stating plainly:
+
+- **A single entry over ~60 KB monopolises a call and leaves no room to pair anything with it.** That is
+  a second, independent reason to keep the entry under 55 KB, on top of the per-file cap itself.
+- **One day is now several commits, not one.** The commit message convention (summary line + body +
+  the two trailers) should go on the **first** call; later calls in the same day get a short
+  `(2/4)`-style continuation message naming the same date and item. Do not try to force one commit.
+
+**The `sha256:<hex>:<abs path>` by-reference form still works and is still worth using** — it keeps the
+text out of context — but it does **not** raise the ceiling. Compute the digests once with `sha256sum`
+into a file and read them from there; and keep the staged copies **outside** `/tmp` (this run used
+`/home/claude/push/`), because the reference form is rejected for `/tmp` paths.
