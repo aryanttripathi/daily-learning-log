@@ -352,3 +352,134 @@ predicted probe set into a measurement, and it needs nothing but this recipe.
   `postgresql-run-playbook-3.md` **26,503**, root `README.md` **58,195 inline**. Six files in **four
   separate push calls** — the 64 KB cap is per CALL, summed over the files in it (new trap 89) — all under
   the 64 KB cap (trap 83), none needing a trim.
+
+
+## (R9) THE DEFAULT CHECKSUM IS `kXXH3`, AND IT DOES **NOT** HASH THE COMPRESSION BYTE. REPRODUCE ALL FOUR OR REPRODUCE NONE.
+
+Trap (R7) gave the CRC32c arithmetic and said "verify it yourself". That was only a quarter of the job:
+`BlockBasedTableOptions::checksum` defaults to **`kXXH3`** at the pin (`include/rocksdb/table.h` L376) and at
+8.9.1 (`/usr/include/rocksdb/table.h` L257), so **the CRC32c recipe describes the case nobody actually
+ships.** `ComputeBuiltinChecksum` (`format.cc` L718-L742) dispatches five genuinely different functions:
+
+| `ChecksumType` | computed as | masked? | compression byte |
+|---|---|---|---|
+| `kNoChecksum = 0x0` | `0` | — | not read |
+| `kCRC32c = 0x1` | `crc32c::Mask(crc32c::Value(data, len))` | **yes** | hashed |
+| `kxxHash = 0x2` | `XXH32(data, len, 0)` | no | hashed |
+| `kxxHash64 = 0x3` | `Lower32of64(XXH64(data, len, 0))` | no | hashed |
+| `kXXH3 = 0x4` | `Lower32of64(XXH3_64bits(data, len-1)) ^ (data[len-1] * 0x6b9083d9)` | no | **not hashed** |
+
+`len = block_size + 1`. Only CRC32c is masked; only XXH3 folds the last byte in arithmetically rather than
+hashing it (`ModifyChecksumForLastByte`, `format.cc` L705-L715, chosen to avoid an XXH3 streaming state on
+the read path). **`pip install --break-system-packages xxhash`** (4.1.0 installs in seconds, registry is
+inside the allowlist) and then:
+
+```python
+def builtin(ctype, data):                 # data = payload || compression_byte
+    if ctype == 1: return mask(crc32c(data))
+    if ctype == 2: return xxhash.xxh32(data, seed=0).intdigest()
+    if ctype == 3: return xxhash.xxh64(data, seed=0).intdigest() & 0xFFFFFFFF
+    if ctype == 4:
+        v = xxhash.xxh3_64(data[:-1]).intdigest() & 0xFFFFFFFF
+        return (v ^ ((data[-1] & 0xFF) * 0x6b9083d9)) & 0xFFFFFFFF
+    return 0                              # kNoChecksum
+```
+
+All four reproduced to the bit this run — the fv6 footer checksum **and** all 17 block trailers — on four
+otherwise-identical 7,655-byte fixtures. **Write the fixture set once per lesson that touches a checksum,
+one file per `t.checksum`, same input**: the four files have identical block layout, so any difference is
+the algorithm. The XXH3 failure signature to memorise: hashing the **full** buffer instead of `len-1` gives a
+plausible wrong 32-bit number and no error, exactly the (R7) trap in a new disguise.
+
+**Cost, measured on four 105.9 MiB fixtures with `sst_dump --command=verify`, page cache warm, startup floor
+0.006 s:** `kCRC32c` ≈ 1.1 GiB/s, `kxxHash` ≈ 3.3, `kxxHash64` ≈ 4.2, `kXXH3` ≈ 4.6. **CRC32c is ~4× the
+default's cost here.** Caution: whether `crc32c::IsFastCrc32Supported()` engaged was not established (the
+symbol is in `librocksdb.so.8.9.1` but was not called), so do not quote 1.1 GiB/s as CRC32C's ceiling.
+
+**The trailer is self-delimiting, and that is a parser.** Since the equation has one solution for the payload
+length, every block boundary in a file is recoverable with **no index**. Use an incremental CRC or it is
+O(n²):
+
+```python
+while off < end:
+    c = 0xFFFFFFFF; hits = []
+    for s in range(0, min(end-off-5, 70000)+1):
+        if s: c = _T[(c ^ d[off+s-1]) & 0xFF] ^ (c >> 8)      # extend over payload
+        c2 = _T[(c ^ d[off+s]) & 0xFF] ^ (c >> 8)             # + compression byte
+        comp = (mask(c2 ^ 0xFFFFFFFF) + modifier(base, off)) & 0xFFFFFFFF
+        if s and struct.unpack_from("<I", d, off+s+1)[0] == comp: hits.append(s)
+    assert len(hits) == 1
+    out.append((off, hits[0])); off += hits[0] + 5
+```
+
+13 blocks in each small fixture and **235 in a 65,420-byte partitioned one**, zero ambiguity over ~300,000
+trials, each walk terminating exactly on the metaindex offset the footer gives. **Reach for this whenever a
+block type's encoding is not yet understood** — it found the index partitions' boundaries this run even
+though the index block itself could not be decoded (delta-encoded values, item 05's problem).
+
+**And `kNoChecksum` at fv ≥ 6 is not "no checking".** `builtin` returns 0, so the four bytes are
+`modifier(base, offset)` alone — a **position tag**. Measured: a flipped payload byte reads clean and
+`Seek` returns `...value-20000-...` where `-00000-` was written; re-stamping block 0's trailer as
+`modifier(base, 486)` is caught with `stored(context removed) = 30, computed = 0, type = 0`, and
+`30 == (base ^ 486) - base` exactly. Misplacement detected, corruption not.
+
+## (R10) USE `SstFileWriter` FOR FORMAT FIXTURES AND A DB ONLY WHEN YOU NEED `Get`. `sst_dump --command=verify` EXISTS.
+
+Lessons 01-03 built every fixture through `DB::Open` + `Put` + `Flush`, which drags in traps (R2) and (R4).
+For pure format work **`SstFileWriter(EnvOptions(), options)` → `Open(path)` → `Put` → `Finish(&info)` is
+strictly better**: no snapshots to hold, no compaction to disable, no sequence-number accounting, no DB
+directory, and `ExternalSstFileInfo::file_size` comes back for free. All `BlockBasedTableOptions` apply
+normally. Use a DB **only** when the experiment needs a point lookup, because `SstFileReader` has **no
+`Get()`** — it exposes `Open`, `VerifyChecksum` and `NewIterator` only, and an iterator never consults the
+filter.
+
+Tooling learned this run, all of it cheap:
+
+- **`sst_dump --command=verify`** is in the help text and really does read and checksum every data block —
+  confirmed by flipping a byte at file offset 50,000,000 in a 105.9 MiB file and seeing it reported at
+  `offset 49999467 size 3936`. It is the right stopwatch for a checksum benchmark.
+- **`/usr/bin/time` IS NOT INSTALLED** in this container (`bash: /usr/bin/time: No such file or directory`,
+  and the shell builtin `time` cannot be given `-f`). Use `s=$(date +%s.%N); cmd; e=$(date +%s.%N);
+  echo "$e - $s" | bc`. Always subtract the `--command=identify` floor (~0.006 s).
+- **`Options::statistics = CreateDBStatistics()` plus `getTickerCount(BLOCK_CHECKSUM_COMPUTE_COUNT)` is the
+  cheapest coverage oracle there is.** Measured: open costs **3** computes on a flat file and **35** with 16
+  filter + 16 index partitions (16+16+top-level filter+top-level index+properties = 35 exactly), each
+  subsequent data-block read costs exactly **1**, and `ReadOptions::verify_checksums = false` suppresses the
+  per-read computes but **not** the open-time ones, because open uses its own `ReadOptions`. Decomposing a
+  ticker delta answers "what did this call actually touch" without reading the call.
+- **`pip install --break-system-packages zstandard`** works and closes the compression loop: strip the
+  leading varint from a `kZSTD` block payload, decompress the rest, and compare against the same fixture
+  written with `kNoCompression`. It came back **byte-identical at 4040 bytes** this run.
+- **A corrupt index or filter *partition* is caught at `Open`, not by `VerifyChecksum()`** — both
+  `DB::OpenForReadOnly` and `SstFileReader::Open` prefetch and parse partitions. There is **no**
+  `BlockBasedTableOptions` field that disables it (`prefetch_index_and_filter_in_cache` is a
+  `TableFactory::NewTableReader` argument, 8.9.1 `table.h` L877), and setting
+  `cache_index_and_filter_blocks = true` changes nothing. If a lesson needs to reach `VerifyChecksum()` with
+  a partition unread, it must call `NewTableReader` directly. **Publish that as a limit rather than
+  concluding the partitions are verified.**
+
+## Standing notes added 2026-12-27 (lesson 04 run)
+
+- **The trailer is not versioned.** `Footer::GetBlockTrailerSize()` is inferred from the **magic number**, not
+  from `format_version` (`BlockTrailerSizeForMagicNumber`, `format.cc` L220-L226): 5 for block-based, 0 for
+  plain/cuckoo. So the five bytes are identical fv2→fv8 and only the additive context modifier is version
+  gated. **Trailer claims need no version hedge; decompression claims need a large one**, because the pin
+  replaced `UncompressionInfo`/`UncompressionDict` with the `Decompressor` interface and 8.9.1 predates it.
+- **`maybe_compressed` does not describe the bytes.** It steers `PrepareBufferForBlockFromFile`
+  (`block_fetcher.cc` L154-L198) and nothing else. `VerifyChecksumInBlocks` passes `false` for it *and* for
+  `do_uncompress` (`block_based_table_reader.cc` L3160-L3164), so every block in a verification pass takes the
+  final `else` and gets a fresh heap allocation — the 5,000-byte stack buffer is unreachable from there,
+  because reaching it needs `do_uncompress_ || allow_mmap_reads`. Do not reason about allocation from the
+  option name.
+- **Compression is per block, not per file, and `--show_properties` cannot tell you which.** Trap (R3) said
+  the properties line reports the *configured* algorithm; the confirmation is that a Snappy file still
+  contains `0x00` blocks. The only authority is the byte at `data[block_size]`.
+- **Two leading bytes that look identical are not.** A ZSTD block payload begins `c8 1f` (varint 4040) that
+  **RocksDB** wrote (`compress_format_version = 2`, the default `Decompressor::ExtractUncompressedSize`,
+  `compression.cc` L402-L420); a Snappy block payload begins `c8 1f` that **Snappy** wrote, and RocksDB
+  special-cases it (`compression.cc` L1505-L1539, *"1st exception"*; XPRESS is the 2nd). Never assume a
+  leading varint is RocksDB's.
+- **Sizes pushed successfully this run:** entry **49,752 bytes**, `daily-diff.md` **17,179**, `TRACK.md`
+  **29,571**, this file **30,928 bytes**, `postgresql-run-playbook-3.md` **31,919**, root `README.md`
+  **58,348 inline**. Six files in **four calls**, bin-packed root-README alone / entry alone /
+  digest + `TRACK.md` / the two playbooks, all under the 64 KB per-call cap (traps 83, 89).

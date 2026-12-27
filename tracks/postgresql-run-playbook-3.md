@@ -430,3 +430,83 @@ Two consequences worth stating plainly:
 text out of context — but it does **not** raise the ceiling. Compute the digests once with `sha256sum`
 into a file and read them from there; and keep the staged copies **outside** `/tmp` (this run used
 `/home/claude/push/`), because the reference form is rejected for `/tmp` paths.
+
+
+## (90) NEW 2026-12-27: `_save_result_to_file` APPENDS A JSON DUPLICATE OF THE WHOLE FILE. TRIM **BEFORE** ANY `sed`/`tail` THAT CAN REACH THE END.
+
+The lesson 01 and 02 runs both noted that `get_file_contents` appends a JSON duplicate after the last content
+line. **This run proved the note was not strong enough by paying for it.** The duplicate is not a footer you
+can ignore — it is the entire file again, base64-free, as one enormous JSON line. A
+`sed -n '250,356p' <persisted-file>` on a 356-line playbook therefore printed **the whole file twice** into
+context: once as the lines asked for, once as the duplicate.
+
+**The rule is: trim first, read second. Always, with no exceptions for "it's a small file".**
+
+```bash
+trim() {   # $1 = persisted tool-result path, $2 = clean destination
+  n=$(grep -n '^{"content":' "$1" | head -1 | cut -d: -f1)
+  if [ -n "$n" ]; then head -n $((n-1)) "$1" > "$2"; else cp "$1" "$2"; fi
+  sed -i '1s/^\[Resource from github at [^]]*\] //' "$2"
+}
+```
+
+Two further points, both measured this run:
+
+- **The clean file's line numbers match the real file's**, because the `[Resource from github …]` prefix is
+  prepended to line 1 rather than occupying a line. So `grep -n '' clean.cc | sed -n 'A,Bp'` gives permalink
+  line numbers directly, which is how every `#L` anchor in lesson 04 was produced.
+- **Calling `get_file_contents` WITHOUT `_save_result_to_file` prints the duplicate inline too.** Reading the
+  64-line `table/block_based/reader_common.cc` cost roughly twice its size. For anything above ~20 lines,
+  **always pass `_save_result_to_file: true` and trim**, even when the file is small enough to read directly.
+
+**Ten source files were read this run** (`block_fetcher.{h,cc}`, `block_fetcher_sync_and_async.h`,
+`reader_common.cc`, `format.{h,cc}`, `block_based_table_reader.{h,cc}` — the last at **3,953 lines /
+323,926 characters** — `uncompression_dict_reader.cc`, `advanced_compression.h`, `include/rocksdb/table.h`,
+`util/compression.cc` at **2,013 lines**). With the trim in place, the two largest cost a `grep` each and
+never entered context at all. **`grep -n '<symbol>' clean.cc` then a narrow `sed` range is the whole
+technique**; a 324 KB file is not a reason to avoid a lesson.
+
+## (91) NEW 2026-12-27: `/usr/bin/time` IS NOT INSTALLED. TIME WITH `date +%s.%N` AND `bc`, AND ALWAYS SUBTRACT THE STARTUP FLOOR.
+
+`/usr/bin/time -f "%e" cmd` fails with `No such file or directory`, and the shell builtin `time` does not
+accept `-f`. Four timing runs were wasted discovering this.
+
+```bash
+s=$(date +%s.%N); cmd >/dev/null 2>&1; e=$(date +%s.%N); echo "$e - $s" | bc
+```
+
+`bc` **is** installed. Three things that make the numbers mean something:
+
+- **Warm the page cache first** (`cat file > /dev/null`) or the first run measures the filesystem.
+- **Measure the startup floor separately** and subtract it. `sst_dump --command=identify` costs
+  0.005-0.006 s here, which is 20% of the fastest measurement taken this run — reporting raw wall time would
+  have compressed a 4× difference into 3.6×.
+- **Three runs minimum, and print all three.** This run's spreads were under 2% on every configuration, which
+  is what justifies quoting a ratio at all. A single number from a 2-vCPU shared container is not evidence.
+
+Also confirmed this run and worth keeping together with the above: **`pip install --break-system-packages`
+reaches PyPI** (`xxhash` 4.1.0, `zstandard`, seconds each), and the Ubuntu archive reaches `universe`
+(trap 81, trap R1) — so a missing *library* is almost never a reason to narrow an experiment, while a
+missing *binary* like `/usr/bin/time` has no package-free workaround and must be designed around.
+
+## Standing notes added 2026-12-27 (lesson 04 run)
+
+- **The archive-then-no-slash `tdd.cat` procedure (traps 84, 86, 88) is now confirmed for a SIXTH
+  consecutive run** and cost two fetches with nothing wasted. The archive's story count matched the dated
+  fetch exactly again (41 for 12-26). **A date with no `href` and no count on the archive calendar means the
+  edition does not exist yet** — that is how 2026-12-27 was ruled out at 03:32 UTC, without a speculative
+  fetch.
+- **Trap (87) has now recurred on three consecutive runs and the pattern is stable enough to predict: both
+  `tdd.cat` pages live, the linked deep-dive source a stored copy.** This run's source page carried
+  `retrieved_at 2026-12-26 20:50 UTC`. Read it on every fetch, state it in the digest, and stop being
+  surprised by it.
+- **An artefact that is pure redundancy can still be fatal.** Measured on RocksDB, but it is a general
+  container-and-tooling lesson for how to design a corruption experiment: a one-bit flip in a 69-byte Bloom
+  filter partition — a structure whose worst wrong answer is a wasted read — makes the whole database refuse
+  to open and blames the MANIFEST in the error string. **When testing "what does damage to X cost", test
+  `Open` separately from the operation you care about**, because the eager path may have already decided the
+  answer.
+- **`BLOCK_CHECKSUM_COMPUTE_COUNT`-style ticker decomposition is the cheapest way to answer "what did this
+  call actually touch".** Run the same call on two fixtures that differ only in the structure under test and
+  diff the counter. This run got "205 either way" out of two four-line programs, which is a stronger claim
+  than any amount of code reading.
