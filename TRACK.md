@@ -146,8 +146,10 @@ re-teach any of it.** Four things the next runs need:
 (65,536 bytes) is the hard cap for a single push **call**, summed over every file in it (trap 89, which
 corrects trap 83). **Plan the entry at ~50 KB**: lesson 01 landed at 42,218, lesson 02 at 52,415, lesson 03
 at 60,723 and lesson 04 at **49,752 bytes** — the creep is reversed, keep it that way. The root `README.md` must
-be pushed **inline** and never by reference (trap 65); it is **58,439 bytes** after this run's
-counter-and-one-row edit, which grew it by 243 bytes — **do not refill it**, keep the *Current Track* edit
+be pushed **inline** and never by reference (trap 65); it is **59,884 bytes** after this run's
+edit, which grew it by 1,688 bytes — the counter and the index row were 243 of that and the rest went into
+the corrections ledger (28th entry), the trap count and two provenance sentences, against the standing
+instruction not to refill it — **do not refill it**, keep the *Current Track* edit
 to the counter alone, and expect it to need splitting out of any shared call because it alone is 89% of the
 cap. A day's push is: the entry, `daily-diff.md`, `TRACK.md`, the root `README.md`, and a playbook volume
 when something was learned. This run pushed six files in **four separate calls**, bin-packed as
