@@ -510,3 +510,36 @@ missing *binary* like `/usr/bin/time` has no package-free workaround and must be
   call actually touch".** Run the same call on two fixtures that differ only in the structure under test and
   diff the counter. This run got "205 either way" out of two four-line programs, which is a stronger claim
   than any amount of code reading.
+
+
+## (92) FILE READS AND ISSUE SEARCH DISAGREE ABOUT WHICH OWNER A RENAMED REPO HAS. `facebook/rocksdb` READS; ONLY `meta/rocksdb` SEARCHES.
+
+Added 2026-12-28 by the lesson 05 run, the first run of this track to need `search_issues`.
+
+`mcp__github__get_file_contents` has worked against **`facebook/rocksdb`** on every call of this track
+(traps R1's standing note already recorded that, and this run read fourteen files that way). The search
+endpoints do **not**:
+
+```
+mcp__github__search_issues  q="repo:facebook/rocksdb is:open ..."
+-> 422 Validation Failed
+   "The listed users and repositories cannot be searched either because the resources
+    do not exist or you do not have permission to view them."
+```
+
+The same query with **`repo:meta/rocksdb`** returns `200` and a well-formed (here empty) result set. So the
+redirect that `get_file_contents` follows transparently is **not** followed by the search index, and the
+422's wording — "do not exist or you do not have permission" — invites exactly the wrong conclusion, which
+is that the connector lacks scope. **It does not. Change the owner.**
+
+Two rules that follow:
+
+- **For a renamed or transferred repo, use the canonical owner for `search_*` and whichever owner works for
+  `get_file_contents`.** Do not "fix" a 422 by re-authenticating, by reducing the query, or by reporting a
+  connector problem.
+- **A 422 from a search endpoint is about the query, not the session.** A 403 is about the session. Lesson 05
+  wasted one round trip on that distinction; nobody else should.
+
+**And record the null result.** Both searches this run returned `total_count: 0`. That is worth writing down
+next to the thing it was searched for — an empty semantic search is weak evidence of novelty, and a future
+run that does not know the search already happened will run it again.
