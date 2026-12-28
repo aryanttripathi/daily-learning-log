@@ -483,3 +483,139 @@ Tooling learned this run, all of it cheap:
   **29,571**, this file **30,928 bytes**, `postgresql-run-playbook-3.md` **31,919**, root `README.md`
   **58,348 inline**. Six files in **four calls**, bin-packed root-README alone / entry alone /
   digest + `TRACK.md` / the two playbooks, all under the 64 KB per-call cap (traps 83, 89).
+
+
+## (R11) THE INDEX BLOCK IS NOT DECODABLE WITH THE DATA-BLOCK PARSER. THREE FIELDS DIFFER AND ONE OF THEM IS ABSENT.
+
+Added 2026-12-28 by the lesson 05 run. Lesson 04 tried to decode an index block with lesson 03's parser and
+could not; this is why, and this is the parser that works.
+
+Against a data block, an index block at `format_version >= 4`:
+
+1. has **no `value_length` varint** (`block_builder.cc` L10-L36, NOTE1) — the value's length is
+   self-describing, so a three-varint header becomes a two-varint header;
+2. encodes the value as `varint(offset) ‖ varint(size)` when `shared == 0`, and as a **bare
+   `varsigned64` size delta** when `shared > 0`, with the offset recomputed as
+   `prev.off + prev.size + 5` and never stored (`format.cc` L103-L184);
+3. usually stores **user keys, not internal keys** — check `rocksdb.index.key.is.user.key` in the
+   properties block before trying to strip an 8-byte trailer that is not there.
+
+```python
+def parse_index_block(payload, restarts_off):
+    out=[]; p=0; prev=b''; poff=psize=None
+    while p < restarts_off:
+        sh,p = getvarint64(payload,p); ns,p = getvarint64(payload,p)
+        k = prev[:sh] + payload[p:p+ns]; p += ns
+        if sh == 0:
+            off,p = getvarint64(payload,p); size,p = getvarint64(payload,p)
+        else:
+            delta,p = getvarsigned64(payload,p)
+            off = poff + psize + 5; size = psize + delta      # 5 == kBlockTrailerSize
+        out.append((k, off, size)); prev = k; poff, psize = off, size
+    return out
+```
+
+Add `varint(len) ‖ first_internal_key` at the end of each value for `kBinarySearchWithFirstKey` — and note
+that the embedded first key **is** a full 17-byte internal key even when the separator is a bare user key.
+
+**Three free cross-checks, all of which held this run and none of which depend on the parser being right:**
+the entry count equals `rocksdb.num.data.blocks`; `payload_size + 5` equals `rocksdb.index.size`; and the
+last entry's `off + size + 5` lands exactly on the filter block's offset from the metaindex. The decode was
+also checked against lesson 04's blind trailer walk and matched on **23 of 23** blocks.
+
+**`index_block_restart_interval` defaults to 1**, so on a default file *every* entry is a restart point and
+the delta branch above never executes. **Set it to 8 to exercise the codec** (442 B → 158 B on a 23-entry
+index) — and remember that it is 1 by default because `DecodeCurrentValue` (`block.cc` L831-L874) applies
+each delta against **its own previous result**, so handles cannot be decoded out of order.
+
+## (R12) USE 8.9.1 AS THE INSTRUMENT FOR THE PIN'S OWN FORWARD-COMPATIBILITY CLAIMS. IT IS LITERALLY THE OLDER READER THEY DESCRIBE.
+
+Added 2026-12-28 by the lesson 05 run. This is the sharpest thing the version gap is good for, and it turns
+the track's biggest weakness into a measurement.
+
+The pin's source is full of sentences of the form "older readers will do X". `data_block_footer.h` has a
+whole paragraph of them about the four flag bits packed above `num_restarts`. **8.9.1 is such a reader.**
+Recipe: set one bit in a real block's 4-byte footer, re-stamp the block checksum (R8), open with 8.9.1.
+
+| forged bit | predicted | measured on 8.9.1 |
+|---|---|---|
+| 28 `separated_kv` | "extremely large num_restarts, caught as corruption" | `Corruption: bad block contents` ✔ |
+| 29 `is_uniform` | same | `Corruption: bad block contents` ✔ |
+| 30 RESERVED | "overflow, corruption check silently ignored" | **worse**: `Open` OK, `VerifyChecksum` OK, full scan returns all keys, `sst_dump --command=verify` prints *"The file is ok"*, first `Seek()` **segfaults** |
+| 31 hash index | (legitimate bit in 8.9.1) | `SIGABRT`, `Assertion 'num_buckets_ > 0'`, `data_block_hash_index.cc:80` |
+
+Why bit 30 is different, and the arithmetic to redo for any similar field: 8.9.1 computes
+`restart_offset = payload_size − (1 + num_restarts) × 4` in **32 bits**. For bit 30,
+`(1 + 1073741847) × 4` wraps to 96 and hands back the genuinely correct offset, so the only sanity check
+passes while `num_restarts_` stays at a billion. The first binary-search probe then reads ~2.1 GB past a
+442-byte block.
+
+**Two standing rules out of this.** (1) Whenever the pin comments on backward or forward compatibility,
+check whether the distro package is the reader being described — if it is, the claim is testable in minutes.
+(2) **Never report "the file verifies and scans, so the structure is sound."** That is now false in two
+independent ways: a corrupt restart array (R8) and a corrupt block footer (here). Forward iteration walks
+`NextEntryOffset()` and never indexes the restart array; checksums are valid by construction after a
+re-stamp.
+
+## (R13) `metadata_block_size` GOVERNS TWO STRUCTURES AT ONCE. ALWAYS RUN THE `partition_filters` CONTROL.
+
+Added 2026-12-28 by the lesson 05 run.
+
+In the default coupled mode the partitioned **filter** cannot cut its own partition. It calls
+`partitioned_index_builder_->RequestPartitionCut()` and returns `ShouldCutFilterBlock()`
+(`partitioned_filter_block.cc` L88-L105 — *"Currently only index builder is in charge of cutting a
+partition. We keep requesting until it is granted."*). The index grants on its next `MaybeFlush`, because
+`partition_cut_requested_` short-circuits the size policy (`index_builder.cc` L247-L263).
+
+So **any measurement of partitioned-index geometry is confounded by the filter unless you control for it.**
+Four fixtures, identical but for `partition_filters`, `metadata_block_size = 512`:
+
+| keys | `partition_filters` | partitions | entries/partition | top-level |
+|---|---|---|---|---|
+| 400 | off | 1 | 23 | 24 B |
+| 400 | **on** | 2 | 19, 4 | 43 B |
+| 4,000 | off | 9 | 25 | 172 B |
+| 4,000 | **on** | **12** | **20** | **243 B** |
+
+At 400 keys the index is 442 B, under its own 512 B budget, so with filters unpartitioned the two-level
+index degenerates to the flat one **byte for byte** — which is also the cheapest possible sanity check that
+your partitioned fixture is doing anything at all. `decouple_partitioned_filters` does not exist in 8.9.1
+(`grep` on `/usr/include/rocksdb/table.h`: no match), so only the coupled path is measurable here.
+
+Left to itself the index cuts at the `FlushBlockBySizePolicy` boundary: the estimate after the next entry
+exceeds `metadata_block_size` **and** the current size already exceeds
+`metadata_block_size × (100 − block_size_deviation)/100`. At 512/10 that is 460, and the observed cut was
+25 entries / ~499 B. Predict it before you measure it; if the prediction misses, something else requested
+the cut.
+
+## Standing notes added 2026-12-28 (lesson 05 run)
+
+- **`SstFileWriter` does not make a partitioned index lazy.** `Open()` costs **59**
+  `BLOCK_CHECKSUM_COMPUTE_COUNT` on a 57-partition file against **2** on the flat equivalent — a difference
+  of exactly the partition count, because `CacheDependencies` reads every partition under
+  `prefetch_all || pin_partition`, and `prefetch_all` is true for `SstFileReader` and for every L0 file
+  (`block_based_table_reader.cc` L759-L760, L1999-L2002). **To measure the lazy path you need a real DB with
+  files below L0.**
+- **An index block's binary search lands exactly on the answer at the default restart interval**, because
+  every entry is a restart point. Lesson 03's "corrupt what the search should not touch" technique is
+  therefore sharper on index blocks than on data blocks: there is no linear-scan phase to blur the probe set.
+- **A pure-Python blind block walk needs an incremental CRC or it is O(n²) and times out.** Keep the running
+  crc32c *internal* state across candidate lengths and fold the compression byte in per candidate; 23 blocks
+  over 21,581 bytes then costs 250,699 trials and **0.15 s** instead of minutes.
+- **`python3 -I` drops the script's own directory from `sys.path`.** Helper modules you wrote yourself will
+  not import. Either add an explicit `sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))` or do
+  not use `-I` for your own scripts — `PYTHONPATH=.` does **not** help, because `-I` ignores it too.
+- **`mmdc` validates a Mermaid block in seconds and is the right last step before a push.** A diagram that
+  fails here fails silently on GitHub. Both of this run's diagrams were checked this way:
+
+~~~bash
+awk '/^```mermaid$/{f=1;next} /^```$/{f=0} f' README.md > d.mmd && mmdc -i d.mmd -o d.svg
+~~~
+
+- **Sizes pushed successfully this run:** entry **57,100 bytes** (over plan — see `TRACK.md`),
+  `daily-diff.md` **12,851**, `TRACK.md` **30,777**, `tracks/rocksdb-registers.md` **7,814**,
+  `postgresql-run-playbook-3.md` **33,751**, this file **~40 KB**, root `README.md` **60,487 inline**.
+  **Seven files needed FIVE calls, not four** — the two playbooks no longer fit together (39.8 + 33.8 KB
+  = 73.6 KB, over the cap). Bin-packing that worked: root-README alone / entry alone /
+  digest + `TRACK.md` / registers + `postgresql-run-playbook-3.md` / this file alone. **Both playbook
+  volumes are now large enough to need their own call each; assume that from here.**
