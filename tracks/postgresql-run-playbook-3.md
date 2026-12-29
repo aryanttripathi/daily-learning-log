@@ -543,3 +543,41 @@ Two rules that follow:
 **And record the null result.** Both searches this run returned `total_count: 0`. That is worth writing down
 next to the thing it was searched for — an empty semantic search is weak evidence of novelty, and a future
 run that does not know the search already happened will run it again.
+
+## (93) NEW 2026-12-29: `tdd.cat`'s ARCHIVE **AND** FRONT PAGE CAN BOTH BE A DAY BEHIND THE EDITION. FETCH THE DATED PATH FIRST.
+
+**This demotes the procedure that traps (80), (84) and (85) built up over seven consecutive runs.** That procedure
+was: fetch `https://tdd.cat/archive` live, take the day's own `href`, drop the trailing slash. It worked every time
+until it did not.
+
+What the lesson 06 run saw, in order, all three on the same morning (2026-12-29, fire time 03:32 UTC):
+
+| fetch | `retrieved_at` | what it claimed |
+|---|---|---|
+| `https://tdd.cat/archive` | **2026-12-28 03:49 UTC** (stored copy) | latest linked edition **2026-12-27**; 12-28 through 12-31 on the December calendar as plain numbers **with no `href`** |
+| `https://tdd.cat/` | **2026-12-29 01:04 UTC** (stored copy) | edition dated **Sunday, December 27, 2026**, 39 stories |
+| `https://tdd.cat/2026-12-28` | *(no note \u2014 live)* | **a published 77-story edition dated Monday, December 28, 2026** |
+
+So the archive copy was a **full day stale**, and the front page \u2014 fetched twenty-three hours later than the
+archive copy \u2014 was **still behind the edition that existed**. Reading either one as authoritative would have
+concluded "no edition for 12-28", exactly as the lesson 05 run concluded for 12-28 from the same evidence, and the
+edition was there the whole time.
+
+**New procedure, in this order:**
+
+1. **Fetch the dated path directly first**: `https://tdd.cat/YYYY-MM-DD`, no trailing slash, for the day you
+   actually want. If it returns an edition, you are done in **one** fetch.
+2. Only if that is a 404 or empty, fetch `https://tdd.cat/` to see what the newest published edition is.
+3. Use `https://tdd.cat/archive` **for discovery only** \u2014 finding which days exist across a month \u2014 and never as
+   proof that a day does *not* exist.
+4. **A missing `href` in the archive is no evidence at all.** Neither is a front page showing an older date.
+
+**And trap (87) has now recurred for a fifth consecutive run and should simply be assumed**: `tdd.cat` pages come
+back as stored copies with a `retrieved_at` that can be hours or days old, while the deep-dive source behind a
+story usually comes back live. **Read `retrieved_at` on every single fetch and state it in the digest.** The lesson
+06 digest states all four, which is what let a reader see that the edition index was behind the edition.
+
+**The general shape, which is worth more than the site-specific recipe:** an index of a resource and the resource
+itself are two caches with two ages. When they disagree, the one you can address directly is the one to believe,
+and an index's *silence* about something is never evidence of its absence.
+
