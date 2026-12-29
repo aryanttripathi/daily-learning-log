@@ -3,6 +3,7 @@
 **Started 2026-12-24 by the lesson 01 run, the first run of this track to measure anything.**
 **Traps R5-R7 and the second standing-notes block added 2026-12-25 by the lesson 02 run.**
 **Trap R8 and the third standing-notes block added 2026-12-26 by the lesson 03 run.**
+**Traps R14-R15 and the sixth standing-notes block added 2026-12-29 by the lesson 06 run.**
 
 **Scope, and the division of labour with the PostgreSQL volumes.** This file holds traps that are
 about **RocksDB** — its tools, its options, its on-disk artefacts. Traps about **the container, the
@@ -619,3 +620,94 @@ awk '/^```mermaid$/{f=1;next} /^```$/{f=0} f' README.md > d.mmd && mmdc -i d.mmd
   = 73.6 KB, over the cap). Bin-packing that worked: root-README alone / entry alone /
   digest + `TRACK.md` / registers + `postgresql-run-playbook-3.md` / this file alone. **Both playbook
   volumes are now large enough to need their own call each; assume that from here.**
+
+## (R14) THE CHECKSUM CONTEXT MODIFIER IS `base ^ offset`. THE WHOLE TRAILER EQUATION, WRITTEN OUT ONCE.
+
+Added 2026-12-29 by the lesson 06 run, which **re-derived it from scratch rather than trusting (R8)**, because
+(R8) wrote `modifier(base, block_offset)` without saying what the function was and the lesson 05 note recorded
+it in a form (`(base ^ off) - base`) that is easy to misread. Derivation: take any fv>=6 file, compute
+`builtin(type, payload || compression_byte)` for each block, subtract it from the stored 4 bytes, and look at
+what is left. Three blocks of one fixture, all three agreeing exactly:
+
+| block | offset | builtin (CRC32c, masked) | stored | stored - builtin | `base ^ offset` |
+|---|---|---|---|---|---|
+| filter | 140,589 | 2,607,297,134 | 3,048,879,820 | 441,582,686 | **441,582,686** |
+| index | 153,143 | 991,874,098 | 1,433,486,198 | 441,612,100 | **441,612,100** |
+| properties | 153,916 | 3,684,537,155 | 4,126,149,522 | 441,612,367 | **441,612,367** |
+
+(`base_context_checksum = 441,459,059`, footer offset +9.) So, for every block in a `format_version >= 6` file:
+
+```python
+stored == (builtin(checksum_type, payload + bytes([compression_byte]))
+           + (base_context_checksum ^ (block_offset & 0xFFFFFFFF))) & 0xFFFFFFFF
+```
+
+with `builtin` as (R9) defines it for all five `ChecksumType` values. **Re-stamping is the same line solved for
+`stored`.** Verify it on every block of an untouched fixture *before* forging anything; if it does not reproduce,
+the experiment is testing your CRC and not the thing you changed. Lesson 06 used it to re-stamp four forged
+filter trailers and to independently confirm all seven filter partitions of a partitioned fixture.
+
+## (R15) ASKING FOR RIBBON AND FLUSHING GIVES YOU BLOOM. `bloom_before_level` DEFAULTS TO 0.
+
+Added 2026-12-29 by the lesson 06 run, which lost a measurement to it.
+
+`NewRibbonFilterPolicy(double bloom_equivalent_bits_per_key, int bloom_before_level = 0)`. Per
+`/usr/include/rocksdb/filter_policy.h` L183-L185, `bloom_before_level = 0` means *"Generate Bloom filters only
+for flushes under Level and Universal compaction styles"*, and *"memtable flushes are considered level -1"*.
+
+The failure signature, which is what makes it findable: **two DBs built with different policies returned
+byte-identical counters.**
+
+```
+db_bloom_10/000009.sst    filter len = 250048   marker = -1   num_probes = 6
+db_ribbon_10/000009.sst   filter len = 250048   marker = -1   num_probes = 6
+USEFUL = 990241, FULL_POSITIVE = 9759    # IDENTICAL for both, to the digit
+```
+
+**Nothing in the file records that Ribbon was requested.** Same marker, same length, same probes.
+
+- **For a DB experiment, pass `bloom_before_level = -1` and say so in the entry.** With it: 176,176 B vs
+  250,048 B for 200,000 keys (**-29.5 %**) at FP 0.9567 % vs 0.9759 % \u2014 Ribbon is smaller *and* slightly more
+  accurate.
+- **`SstFileWriter` has no level context, so external SST files DO get Ribbon.** That is why a fixture written
+  with `SstFileWriter` shows marker `-2` while a flushed L0 file from the same options shows `-1`. If a lesson
+  needs both, build both and say which is which.
+- `bloom_before_level` is mutable through `SetOptions`, so it can change under a running DB.
+- **General rule this is an instance of: when two configurations produce identical counters, that is a finding,
+  not a confirmation.** Check the artefact before believing the number.
+
+## Standing notes added 2026-12-29 (lesson 06 run)
+
+- **`ApproximateNumEntries` is the inverse of `CalculateSpace` and both are exact for Bloom.** Forward:
+  `((ceil(n*millibits/8000) + 63) & ~63) + 5` predicted every Bloom filter block this run, down to individual
+  partitions. Inverse: `RoundDownUsableSpace(b) = ((b - 5) & ~63) + 5`, then `8000 * (that - 5) / millibits`.
+  Use the forward form as an oracle \u2014 a filter block that is not the predicted size means something other than
+  key count changed.
+- **`BLOOM_FILTER_USEFUL` and `BLOOM_FILTER_FULL_POSITIVE` are the cheapest filter oracle there is**, in the
+  same spirit as (R10)'s `BLOCK_CHECKSUM_COMPUTE_COUNT`. `USEFUL` counts "filter said no", `FULL_POSITIVE`
+  counts "filter said maybe". Reset the statistics after writing and flushing, then query only absent keys, and
+  `FULL_POSITIVE / queries` is the measured FP rate directly. A filter that has been turned into
+  `AlwaysTrueFilter` shows `USEFUL = 0` and `FULL_POSITIVE = queries` \u2014 unmistakable.
+- **`SstFileReader` has no `Get()` and iterators never consult the filter** ((R10)), so **any** FP-rate or
+  false-negative measurement needs a real DB. Lesson 06 used `SstFileWriter` for byte layout and
+  `DB::OpenForReadOnly` for behaviour, in the same run, on fixtures built from the same key set.
+- **A forged `num_probes` is the sharpest "correct and fatal at once" result this track has produced.** Marker,
+  sub-impl and the reserved u16 all fail open to `AlwaysTrueFilter`; `num_probes` 6 -> 12 passes the
+  `[1, 30]` guard and makes 197,936 of 200,000 present keys return `NotFound` while `OpenForReadOnly`,
+  `VerifyChecksum()`, `sst_dump --command=verify` ("The file is ok") and a 200,004-line `--command=scan` all
+  pass. **Run the re-stamped-but-unmodified control first, always.**
+- **Poisson noise is the limit on any FP measurement.** 1,000,000 queries against a 20-bits-per-key filter give
+  ~179 positives, standard error ~13, so differences under ~15 % are not differences. At 10 bits/key the same
+  query count gives ~9,700 positives and ~1 % precision. **Pick the query count from the expected FP rate, not
+  from habit.**
+- **`mmdc` validates a Mermaid block in seconds and is the right last step before a push** (carried from the
+  lesson 05 notes and used again on all three of this run's diagrams):
+
+~~~bash
+awk '/^```mermaid$/{f=1;next} /^```$/{f=0} f' README.md > d.mmd && mmdc -i d.mmd -o d.svg
+~~~
+
+- **Sizes pushed successfully this run:** entry **55,639 bytes**, `daily-diff.md` **15,363**, `TRACK.md`
+  **33,081**, this file **~46 KB**, root `README.md` **60,751 inline**. **Five files in FOUR calls**: entry
+  alone / root README alone / digest + `TRACK.md` / this file alone. No register update was due, which is the
+  only reason it fit in four.
