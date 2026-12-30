@@ -711,3 +711,107 @@ awk '/^```mermaid$/{f=1;next} /^```$/{f=0} f' README.md > d.mmd && mmdc -i d.mmd
   **33,081**, this file **~46 KB**, root `README.md` **60,751 inline**. **Five files in FOUR calls**: entry
   alone / root README alone / digest + `TRACK.md` / this file alone. No register update was due, which is the
   only reason it fit in four.
+
+
+## (R16) THE COVERAGE ORACLE IS WRONG BY ONE. `BLOCK_CHECKSUM_COMPUTE_COUNT` NEVER SEES THE PROPERTIES BLOCK.
+
+Added 2026-12-30 by the lesson 07 run, and it **corrects (R10)**, which promoted this ticker as "the cheapest
+coverage oracle there is" without establishing its denominator.
+
+`RecordTick(ioptions_.stats, BLOCK_CHECKSUM_COMPUTE_COUNT)` exists in exactly **one** place in the codebase:
+`BlockFetcher::CheckBlockChecksum` (`block_fetcher.cc` L65-L72, with `BLOCK_CHECKSUM_MISMATCH_COUNT` beside
+it). The properties block does not go through `BlockFetcher`'s checksum path at all — `ReadTablePropertiesHelper`
+(`meta_blocks.cc` L549-L645) deliberately sets `modified_ro.verify_checksums = false`, parses the block (because
+the parse is what finds `global_seqno_value_offset`), and then calls the bare `VerifyBlockChecksum` itself. So:
+
+> **Every table open performs one checksum verification that the counter does not record.**
+
+Measured with `SstFileReader` on three fv6 / `kCRC32c` / 400-key fixtures:
+
+| fixture | after `Open()` | decomposition |
+|---|---|---|
+| no filter, flat index | **2** | metaindex + index |
+| Bloom, flat index | **3** | + filter |
+| 1 index + 1 filter partition (`metadata_block_size = 512`) | **5** | + top-level index, top-level filter |
+
+**This also settles the lesson 05 note's "expect 2 below L0" prediction and names which two.** It is
+*metaindex + index*, not *index + properties*. The properties block **is** verified — corrupt one bit of
+`rocksdb.num.entries` and the open fails with `block checksum mismatch … offset 16633 size 898` — it simply
+contributes nothing to the ticker.
+
+**How to use the oracle from now on.** Decompose the delta as before, then **add one for the properties block
+before claiming the decomposition is complete.** If a count is one lower than your model predicts, check that
+first; do not go looking for a block that was not read. Entered as candidate C4 in
+`tracks/rocksdb-registers.md` (upstream search: 0 results).
+
+## (R17) DECODE THE METAINDEX FIRST, NOT THE FOOTER'S SECOND HANDLE. AT fv >= 6 THERE ISN'T ONE.
+
+Added 2026-12-30 by the lesson 07 run, which lost twenty minutes to exactly this.
+
+Two separate mistakes compound here, and the first one disguises the second:
+
+1. **The fv <= 5 footer is 53 bytes too, not 48.** `kVersion0EncodedLength = 48` applies only to
+   `format_version == 0` (legacy magic). For **any** fv >= 1, including 5, it is
+   `kNewVersionsEncodedLength = 1 + 40 + 4 + 8 = 53`, because of the leading checksum-type byte. Reading an
+   fv5 footer at `size - 48` shifts every field by five and yields a *plausible* handle: the lesson 07 run
+   decoded `(16545, 83)` as the metaindex when that is the **index** block, and only the self-delimiting
+   trailer walk of (R9) — which reported `ambiguous at 17623`, exactly the real footer offset — exposed it.
+   **The 53-byte footer is not a fv >= 6 feature. The fv >= 6 feature is what is inside part 2.**
+2. **At fv >= 6 there is no index handle in the footer and no metaindex *offset* either.** Part 2 is
+   extended magic `3e 00 7a 00`, footer checksum, `base_context_checksum`, metaindex **size** as a `uint32`,
+   16 reserved bytes and 8 feature-flag bytes. The metaindex offset is `footer_offset - 5 - metaindex_size`,
+   derived from the required adjacency (`assert(metaindex_size == 0 || metaindex_block_end == footer_offset)`,
+   `format.cc` L377). The index handle is a **metaindex entry** keyed `rocksdb.index`. The predicate is
+   `FormatVersionUsesIndexHandleInFooter(version) { return version < 6; }` (`format.h` L248-L251).
+
+**The recipe, which works for every block-based SST at any fv >= 1:**
+
+```python
+off = len(d) - 53                      # ALWAYS 53 for fv >= 1
+assert d[off+45:off+53] == bytes.fromhex('f7cff485b741e288')
+fv = struct.unpack_from('<I', d, off+41)[0]
+if fv <= 5:                            # part 2 = two varint handles, then zero padding
+    mi_off, p = gv64(d, off+1); mi_size, p = gv64(d, p)
+    ix_off, p = gv64(d, p);     ix_size, p = gv64(d, p)
+else:                                  # part 2 = fixed-width record; metaindex SIZE only
+    foot_cksum  = struct.unpack_from('<I', d, off+5)[0]
+    base_ctx    = struct.unpack_from('<I', d, off+9)[0]
+    mi_size, _  = gv64(d, off+13)      # uint32LE; varint read works for < 128 too, prefer Fixed32
+    mi_off      = off - 5 - mi_size
+    # ix_* comes from the metaindex entry 'rocksdb.index', NOT from here
+```
+
+**Then decode the metaindex with the lesson-03 data-block walk, not the lesson-05 index walk.** Meta blocks
+use plain `shared / non_shared / value_len` triples; the delta-encoded value codec of (R11) applies to *index*
+blocks only. Two free sanity checks: the metaindex's `num_restarts` equals its entry count (restart interval 1)
+and the properties block's `num_restarts` is **1** whatever its entry count (restart interval `INT32_MAX`).
+If either is false you are parsing the wrong bytes.
+
+**And the cheapest cross-version experiment this track has:** write one fixture twice, changing only
+`t.format_version` between 5 and 6. The files differ by **exactly 24 bytes** — the `rocksdb.index` metaindex
+entry, 20 bytes of key/value plus one 4-byte restart — and that number reproduces three independent ways
+(file size, metaindex size, entry arithmetic). One `cmp` and two `od`s demonstrate the whole change.
+
+## Standing notes added 2026-12-30 (lesson 07 run)
+
+- **`SstFileWriter` files have `db_id = "SST Writer"` and `orig_file_number = 1`, always.** Measured on four of
+  them. So for an external SST the unique ID's entropy is entirely in `db_session_id` — and that is per
+  *writer*, not per process: four `SstFileWriter`s in one process got four consecutive base-36 session values
+  (`…TS4G`, `…TS4H`, `…TS4I`, `…TS4J`). Any experiment that wants two files with *related* identities should
+  make them in one process and read the session IDs out rather than trying to control them.
+- **The unique ID is reproducible in Python and worth reproducing.** `xxhash.xxh3_128_digest(data, seed=...)`
+  returns 16 **canonical big-endian** bytes as `high64 ‖ low64` — splitting them the other way gives a
+  plausible wrong ID with no error. `Hash2x64(db_id, seed=session_upper)` then `^ file_number` then
+  `BijectiveHash2x64(ptr[1] + kHiOffsetForZero, ptr[0] + kLoOffsetForZero)`, written little-endian. Five of
+  five matched `sst_dump --show_properties` on the first run. **Keep the script**; it turns any claim about
+  identity into arithmetic.
+- **A properties-block value can be forged at constant width, which is what makes these experiments cheap.**
+  The two external properties are written with `PutFixed32`/`PutFixed64`, not varints
+  (`sst_file_writer_collectors.h` L44-L57), and `db_session_id` is a fixed 20 chars. Overwriting any of them
+  changes no length field in the block, so only the trailer needs the (R14) re-stamp — and for
+  `rocksdb.external_sst_file.global_seqno` **not even that**, because the reader re-verifies against a zeroed
+  copy of those 8 bytes.
+- **Always locate a property by the walk's own `ValueOffset()`, never by searching for the value bytes.**
+  `0000000000000000` occurs more than once in a properties block; the block-relative value offset the walk
+  computes (489 in the lesson 07 fixture) is the only unambiguous address, and it is the same number
+  `ParsePropertiesBlock` hands back to the checksum code.
