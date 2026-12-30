@@ -581,3 +581,46 @@ story usually comes back live. **Read `retrieved_at` on every single fetch and s
 itself are two caches with two ages. When they disagree, the one you can address directly is the one to believe,
 and an index's *silence* about something is never evidence of its absence.
 
+
+
+## (94) NEW 2026-12-30: TRAP (93)'s DATED-PATH-FIRST PROCEDURE WORKS. IT IS NOW THE DEFAULT, AND (87) IS UNIVERSAL.
+
+Trap (93) was written after one bad morning and demoted a seven-run procedure on a single observation. It has
+now had its first outing and it is correct, so this entry promotes it from "new procedure" to **the** procedure
+and closes the question.
+
+**What the lesson 07 run did, in order:**
+
+| fetch | `retrieved_at` | result |
+|---|---|---|
+| `https://tdd.cat/2026-12-29` | *(none — live)* | **a published 55-story edition dated Tuesday, December 29, 2026** |
+| `https://tdd.cat/2026-12-30` | — | `client_error`: today's edition is not published at 03:32 UTC / 09:02 IST |
+
+**One fetch found the edition.** Neither `https://tdd.cat/` nor `https://tdd.cat/archive` was touched — the
+first run in eight that did not need them. The second fetch was only to confirm that no *newer* edition
+existed, which is the one remaining reason to make a second request, and it is cheaper than the front page
+because its answer is unambiguous: a `client_error` on a dated path for *today* means "not published yet", not
+"gone".
+
+**Standing procedure, final form:**
+
+1. Fetch `https://tdd.cat/YYYY-MM-DD` for the most recent day you have not covered. No trailing slash.
+2. If it returns an edition, **you are done.** Record whether the result carried a `retrieved_at` note and say
+   so in the digest.
+3. Only if it 404s or returns `client_error`, fetch the next day back, then `https://tdd.cat/` to see what the
+   newest published edition is.
+4. `https://tdd.cat/archive` is for **discovery across a month** and for nothing else. A missing `href` there
+   is not evidence that a day does not exist, and neither is an older date on the front page.
+5. A `client_error` on *today's* dated path before ~06:00 UTC is the normal "not published yet" signal. Do not
+   retry it and do not read it as trap (85)'s transient.
+
+**And (87) should now be stated without the tdd.cat qualifier, because this run saw it on a source.** The
+GenDB-V repository page came back as a stored copy dated **2026-11-04 10:43 UTC** — nearly two months stale —
+while the ConfusedTCP explainer fetched minutes later carried `retrieved_at 2026-12-29 19:25 UTC`. That is the
+**sixth consecutive run** in which some fetch was served from a store. **Assume every WebFetch may be stale,
+read `retrieved_at` on every result, and print it next to any number you take from that page.** A stale copy is
+still good evidence for what a project *claims* and bad evidence for its current state; say which you are using
+it for. One more datum worth recording: a page that returns `SERVER_ERROR` once can succeed on a retry minutes
+later with no change in the URL (the power-cut-replay post did exactly that this run), so a single server error
+is worth exactly one retry before the item is dropped — unlike a dated-path `client_error`, which is
+information rather than a failure.

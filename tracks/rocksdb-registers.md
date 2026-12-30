@@ -1,6 +1,8 @@
 # RocksDB Track — Contribution Candidate Register
 
-**Opened 2026-12-28 by the lesson 05 run**, under the policy this track has carried since lesson 01:
+**Opened 2026-12-28 by the lesson 05 run. Four candidates and one open question as of 2026-12-30
+(C4 added by the lesson 07 run — the first addition since the register opened).** Under the policy
+this track has carried since lesson 01:
 a register starts once there are **three** candidates, and **no entry is made without first searching
 for an existing upstream assertion, comment or issue.** The search is recorded beside each entry, and
 "the search returned nothing" is recorded as weak evidence, not as proof of novelty.
@@ -75,6 +77,39 @@ overread release build` → **0 results**.
 
 ---
 
+## C4 — `BLOCK_CHECKSUM_COMPUTE_COUNT` undercounts every table open by exactly one
+
+**From lesson 07 (2026-12-30).** `RecordTick(ioptions_.stats, BLOCK_CHECKSUM_COMPUTE_COUNT)` exists
+in exactly one place in the codebase: `BlockFetcher::CheckBlockChecksum` (`block_fetcher.cc`
+L65-L72). The properties block is the one block whose checksum verification does **not** go through
+`BlockFetcher` — `ReadTablePropertiesHelper` fetches it with `verify_checksums = false`, parses it,
+and then calls the bare `VerifyBlockChecksum` directly (`meta_blocks.cc` L612-L630). That call ticks
+nothing.
+
+**Why it matters.** The ticker is documented as counting block checksum computations and is used
+exactly that way — this log used it as a coverage oracle in lessons 04, 05 and 07, and the RocksDB
+wiki presents it as the way to tell what an operation touched. It is wrong by one per table open,
+always in the same direction, and the one it misses is the block every other subsystem reads first.
+Any inference of the form "the counter did not move, so nothing was verified" is false by one.
+
+**Measured.** `SstFileReader::Open` on three fv6 fixtures, 400 keys each, `kCRC32c`,
+`Options::statistics = CreateDBStatistics()`: **2** on a no-filter flat-index file (metaindex +
+index), **3** with a Bloom filter, **5** with one index partition and one filter partition
+(metaindex + top-level index + 1 index partition + top-level filter + 1 filter partition). In all
+three the properties block is verified — corrupting one bit of `rocksdb.num.entries` fails the open
+with `block checksum mismatch … offset 16633 size 898` — and contributes zero.
+
+**Status: measured, reproducible in 30 seconds, and the smallest fix in the register.** It is one
+`RecordTick` (and a matching `BLOCK_CHECKSUM_MISMATCH_COUNT` on the corruption branch) next to the
+`VerifyBlockChecksum` calls in `meta_blocks.cc`, or a documented exclusion if the omission is
+intentional — but nothing in the code says it is. The one judgement call for whoever files it: the
+properties path verifies *twice* on the global-seqno retry branch (L622-L630), so the patch has to
+decide whether that counts as one computation or two. Say which in the issue.
+**Search 2026-12-30:** `repo:meta/rocksdb is:issue BLOCK_CHECKSUM_COMPUTE_COUNT properties block
+checksum not counted statistics ticker` → **0 results**.
+
+---
+
 ## Q1 — Can an index partition be empty? Two iterators spin because nobody knows
 
 **From lesson 05 (2026-12-28).** `PartitionedIndexIterator::FindBlockForward`
@@ -118,3 +153,18 @@ Recorded so that no future run re-opens them:
   playbook as (R12), not a finding.
 - **"A clean scan plus a clean `VerifyChecksum()` is not a soundness check."** True, demonstrated
   twice, and not a defect — it is what those two operations are specified to do.
+- **The forged SST unique-ID collision (lesson 07).** Two external SSTs with different data were
+  made to report the same 128-bit unique ID by overwriting one 20-byte
+  `rocksdb.creating.session.identity` value and re-stamping the properties block's CRC. The CRC
+  *does* cover that value; the collision required defeating it on purpose. Same reasoning as the
+  `num_probes` forgery above. **What is worth carrying is the fact, not the forgery:** the ID is a
+  pure function of three property strings and is reproducible in ~30 lines of Python.
+- **The eight-byte global-seqno checksum exemption (lesson 07).** Any in-range sequence number can
+  be written into `rocksdb.external_sst_file.global_seqno` with the block CRC untouched and the
+  tools accept it, because `ReadTablePropertiesHelper` re-verifies against a zeroed copy of those
+  eight bytes on failure. **This is not a candidate**, and it is the clearest case in the register
+  of why: the code comment states the reason (*"Older ingestion could rewrite this value without
+  updating the block checksum"*), the field is only honoured on files that also carry
+  `rocksdb.external_sst_file.version == 2`, and a live DB with a known `largest_seqno` rejects a
+  mismatch. It is a documented compatibility trade, not an oversight. Filing it would be noise.
+
