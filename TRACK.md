@@ -7,13 +7,17 @@ pinned-commit: 3f56cbf410d680da46af16e6f19ab10da52be2f5
 pinned-tag: v11.14.0 (released 2026-12-02; annotated tag 209b37dcd30812ca315e1b8f64f343dd5bc7108e)
 upstream: facebook/rocksdb
 lessons-total: 35
-lessons-done: 7
-resume-at: lesson 08, "block_based_table_reader.cc's Open()"
+lessons-done: 8
+resume-at: lesson 09, "WriteBatch's record format" (Part II begins)
 paused-tracks: none
-rocksdb-playbook: tracks/rocksdb-run-playbook.md, STARTED 2026-12-24 by the lesson 01 run; traps R1-R17
+rocksdb-playbook: TWO VOLUMES. tracks/rocksdb-run-playbook.md, STARTED 2026-12-24 by the lesson 01 run,
+  CLOSED 2026-12-31 at 53,791 bytes, traps R1-R17, UNCHANGED AND STILL READ EVERY RUN.
+  tracks/rocksdb-run-playbook-2.md, STARTED 2026-12-31 by the lesson 08 run, traps R18 on. The split happened
+  because volume 1 plus this run's notes came to 63,268 bytes, 2.2 KB inside trap (83)'s cap. R-numbering is
+  continuous across both volumes and is never renumbered.
   after the lesson 07 run, subject-specific. Container-level traps still go to
   tracks/postgresql-run-playbook-3.md and keep the global numbering; (86) was added there by lesson 01,
-  (87) by lesson 02, (88) AND (89) by lesson 03, (90) AND (91) by lesson 04, (92) by lesson 05, (93) by lesson 06, and (94) by lesson 07.
+  (87) by lesson 02, (88) AND (89) by lesson 03, (90) AND (91) by lesson 04, (92) by lesson 05, (93) by lesson 06, (94) by lesson 07, and (95) by lesson 08.
 registers: tracks/rocksdb-registers.md, OPENED 2026-12-28 by the lesson 05 run at three candidates
   (from lessons 01, 02 and 04) plus one open question (Q1). Policy, unchanged: a candidate is entered
   only after a search for an existing upstream assertion or issue, and the search is recorded beside
@@ -27,6 +31,14 @@ registers: tracks/rocksdb-registers.md, OPENED 2026-12-28 by the lesson 05 run a
   checksum exemption is documented in the code with the reason beside it. Do not confuse 'the CRC is
   the only thing protecting this' with 'this is unprotected' -- and do not confuse 'this is
   deliberately unprotected and says so' with a bug.
+  AT FIVE after lesson 08. C5: on 8.9.1 a DB opened with DB::OpenForReadOnly reports NO block-cache or
+  DB-layer statistics for single-key Get -- 459,432 bytes of data blocks entered the cache and
+  BLOCK_CACHE_BYTES_WRITE reported 7,616, while the batched MultiGet on the SAME handle reported all of it.
+  Mechanism unresolved; two searches returned zero. READ C5 BEFORE TRUSTING ANY CACHE COUNTER: the split is
+  that tickers recorded inside the table reader (rep_->ioptions.stats: BLOOM_FILTER_*,
+  BLOCK_CHECKSUM_COMPUTE_COUNT, the open-time BLOCK_CACHE_* ticks) survive, and everything routed through
+  GetContext::get_context_stats_ or the DB layer does not. Lesson 06's FP numbers are unaffected because they
+  are filter tickers.
 run-playbook: THE THREE EXISTING VOLUMES ARE NOT RETIRED AND MUST STILL BE READ.
   tracks/postgresql-run-playbook.md (traps 1-53), -2.md (54-78, CLOSED 2026-12-22) and
   -3.md (79 on) were written for PostgreSQL but roughly a third of their content is about
@@ -76,52 +88,6 @@ source-pin: A FRESH SUBJECT MEANS THE PROVENANCE QUESTION IS OPEN AGAIN AND MUST
 at **~6 KB, an index into the entry and not a restatement of it.** Measurements go in the entry,
 tooling in the playbook; this section is about the TRACK. **Never write a literal comment terminator
 inside a note** — that mistake published a whole note block as page text on 2026-12-18.
-
-### AS TAUGHT - lesson 06, 2026-12-29, "Filters - Bloom, Ribbon, and the five bytes"
-
-[`2026/12/2026-12-29-rocksdb-bloom-ribbon-filters/README.md`](2026/12/2026-12-29-rocksdb-bloom-ribbon-filters/README.md),
-55,639 bytes - **5.6 KB over the 50 KB plan but 1.5 KB BELOW lesson 05, so the creep is slowed, not stopped.**
-Six numbered sections (0-5) as instructed, and two whole subsections were cut after drafting to get there.
-Delivered everything item 06 asked for - `filter_policy.cc`'s Bloom and Ribbon, `full_filter_block.cc`'s builder
-contract, `partitioned_filter_block.cc`, and `decouple_partitioned_filters` as an explicit code-read-only - plus
-four measured results the syllabus did not ask for. **Do not re-teach any of it.** Four things the next runs need:
-
-1. **THE BLOOM FILTER SIZE IS A CLOSED FORMULA AND IT NEVER MISSED.** `((ceil(n*millibits/8000) + 63) & ~63) + 5`
-   predicted **every** Bloom filter block measured this run, including individual partitions whose key counts
-   appear nowhere in the file and had to be recovered from the partition keys (581 keys -> 727 -> 768 -> **773 B**;
-   519 -> 649 -> 704 -> **709 B**). **Items 07 and 08 should reuse it as an oracle**: a filter block that is not
-   the size the formula says means something other than key count changed. The 64-byte rounding is load-bearing,
-   not cosmetic - `FastRange32(h1, len_bytes >> 6)` can never select a trailing partial cache line.
-2. **THE DEFAULT `bloom_before_level = 0` IS THE MOST IMPORTANT PRACTICAL FACT IN PART I AND IT COST THIS RUN A
-   WASTED MEASUREMENT.** `NewRibbonFilterPolicy(10)` on a DB that is written-then-flushed produces a **Bloom**
-   filter in the L0 file - same marker `-1`, same `num_probes` 6, same byte length as a Bloom policy, and nothing
-   in the file records that Ribbon was asked for. The first FP-rate run returned *identical* counters for both
-   policies (`USEFUL=990241`, `FULL_POSITIVE=9759`, to the digit) and that identity was the diagnosis.
-   `SstFileWriter` has no level context, so external SSTs **do** get Ribbon - which is why the fixtures showed
-   `-2` and the DB fixtures did not. **Any future run comparing filter policies on a DB must pass
-   `bloom_before_level = -1` and say so.** Forced: **-29.5 % bytes at a slightly BETTER FP rate** (176,176 vs
-   250,048 B for 200k keys; 0.9567 % vs 0.9759 %), landing 0.4 % off the target `filter_policy.cc` L1455-L1462
-   computes for it from a model of the very Bloom filter it replaces - a model that Bloom itself then misses by
-   2.3 %.
-3. **THE FORGERY TECHNIQUE HAS ITS SHARPEST RESULT YET AND A RE-DERIVED CHECKSUM IDENTITY.** The modifier was
-   **re-derived from scratch** against three independent blocks and is exactly `stored =
-   mask(crc32c(payload || compression_byte)) + (base_context_checksum ^ block_offset)` - now trap (R14). Four
-   single-byte forgeries of the filter's 5-byte trailer, each re-stamped: marker, sub-impl and the reserved u16
-   all fail **open** (`AlwaysTrueFilter`, 100 % FP, zero correctness impact, no error anywhere), while
-   **`num_probes` 6 -> 12 fails silent** - 197,936 of 200,000 present keys return `NotFound` while
-   `OpenForReadOnly`, `VerifyChecksum()`, `sst_dump --command=verify` ("The file is ok") and a 200,004-line full
-   scan all pass. **Always run the re-stamped-but-unmodified control first**; this run did, and it is what makes
-   the other four rows mean anything.
-4. **THE RIBBON FALLBACK BOUNDARY IS NOT WHERE THE CODE READS LIKE IT IS, AND THREE DEBTS ARE NAMED.**
-   `if (*num_slots < 1024)` only makes Ribbon *eligible* to lose; it loses while Bloom is actually smaller, so the
-   measured crossover is **between 256 and 400 keys**, not near 1,000. Of four Bloom-fallback paths, that one is
-   the only one that **logs nothing**. Carried: (a) Ribbon's bits/key is **non-monotonic** in key count near the
-   128-slot quantum (8.960 at 400 keys, 7.467 at 600) - no capacity claim from one point; (b) the
-   20-bits-per-key FP row is **inside Poisson noise** at 179/158 positives per million and needs 10x the queries
-   before anyone quotes it; (c) `AlwaysFalseFilter` - reachable from `len_with_meta <= 5` alone, so "no filter"
-   and "filter says no" share one encoding - was argued from the code and **not built**, because it needs the
-   metaindex handle's size varint rewritten and that block re-stamped too. It is Next Step 1 of that entry, and
-   it is also the cleanest probe for lesson 05's open question Q1.
 
 ### AS TAUGHT - lesson 07, 2026-12-30, "Meta blocks, table properties and identity"
 
@@ -179,43 +145,104 @@ five measured results the syllabus did not ask for. **Do not re-teach any of it.
    (`block_based_table_builder.cc` L2027) - **the first property this track has found whose *value*, not
    merely its presence, is version-dependent.** Next Step 3 of the entry is to settle it at the pin.
 
+### AS TAUGHT - lesson 08, 2026-12-31, "block_based_table_reader.cc's Open()"
+
+[`2026/12/2026-12-31-rocksdb-table-reader-open/README.md`](2026/12/2026-12-31-rocksdb-table-reader-open/README.md),
+57,301 bytes - **7.3 KB over the 50 KB plan and 4.8 KB ABOVE lesson 07, so the two-run reversal is broken.**
+Honest cause: five measured results and a 2x2 control instead of four results, and a 13-file code read.
+Six numbered sections (0-5) again; three subsections were deleted outright after drafting (the tail-prefetch
+subsection folded into one table row, the filter-key subsection into Where This Breaks Down) and it still
+landed here. **INSTRUCTION FOR LESSON 09: plan FIVE numbered sections, not six, and cap the code-read half
+(sections 1-3) at 25 KB measured, before writing the measured half.** Rewording to shorten saved almost
+nothing this run, exactly as trap (83) warns; only whole-passage deletion moved the number.
+Delivered everything item 08 asked for - the read order, what is eager, what is pinned, and
+`cachable_entry.h`'s ownership protocol - plus five measured results. **Do not re-teach any of it.** Four
+things the next runs need:
+
+1. **THE FILE'S LEVEL, NOT ANY OPTION, DECIDES WHAT `Open()` READS, AND LESSON 05's DEBT IS PAID.**
+   `prefetch_all = prefetch_index_and_filter_in_cache || level == 0` (`block_based_table_reader.cc`
+   L759-L761). Measured `BLOCK_CHECKSUM_COMPUTE_COUNT` at open, +1 for the properties block (R16):
+   **flat L0 = 4 real reads, flat L6 = 2, partitioned (11+11) L0 = 26, partitioned L6 = 4.** The lazy path is
+   *top-level blocks yes, partitions no*. The asymmetry that produces the L6 = 4 is the practical headline:
+   `pin_top_level_index_and_filter` **defaults to true** and falls back to `PinningTier::kAll`, so it pins at
+   every level, while `pin_l0_filter_and_index_blocks_in_cache` falls back to `kFlushedAndSimilar` and
+   **pins nothing below L0 even when set** (L1774-L1791). Only `GetPinnedUsage()` shows the difference.
+   `MaxFileSizeForL0MetaPin` is `write_buffer_size / 2 * 3` (`options/cf_options.cc` L1213-L1222), so **any
+   future pinning fixture must set `write_buffer_size` large or the measurement silently returns zero.**
+2. **THE THREE OWNERSHIP STATES ARE THREE DIFFERENT COUNTERS AND THEY RECONCILE TO THE BYTE.** Owned
+   (`cache_index_and_filter_blocks = false`): `estimate-table-readers-mem` 9,569, cache usage at its floor.
+   Cached: `trm` 1,953, cache usage 7,880. Cached+pinned: identical cache contents, `GetPinnedUsage()` equal
+   to `GetUsage()`. **9,569 - 1,953 = 7,616 = index 2,496 + filter 5,120**, and it closes for the partitioned
+   fixture too against its own baseline (2,769 - 2,049 = 720 = 368 + 352). The predicate is
+   `index_block_.GetOwnValue() ? ... : 0` (`index_reader_common.h` L89-L94). Also derived and verified four
+   ways: **`Cache::GetUsage() = sum of charges + 88 x occupancy`**, with one zero-charge `Misc` entry resident
+   from the moment the DB opens; `rocksdb.block-cache-entry-stats` gives both occupancy and the role
+   breakdown, and **the presence or absence of the `FilterMetaBlock` role is the cheapest test of whether the
+   top-level filter is cached or owned.**
+3. **PINNING IS WORTH EXACTLY ONE BLOCK READ PER LOOKUP, AND COSTS 94 % OF A SMALL CACHE.** Flat L0 fixture,
+   block cache cut to 8 KB, 572 point lookups: **2.00 block reads per `Get` unpinned, 1.00 pinned**, exactly,
+   with `GetPinnedUsage()` 7,880 of an 8,388-byte capacity. The mechanism is `GetOrReadIndexBlock`'s
+   `SetUnownedValue` fast path (`index_reader_common.cc` L37-L48) - a pinned index block costs a pointer copy,
+   an unpinned one costs a sharded-LRU `LookupFull`. **A pin is a block-cache reservation, un-evictable and
+   charged to the cache**, and with `strict_capacity_limit = true` the same options give a cache that can
+   serve nothing. Also measured: a live iterator pins exactly **two** entries, the index block and the current
+   data block (6,832 bytes = (2,496+88) + (4,160+88)), and releases both on `delete` - `TransferTo(Cleanable*)`
+   in one number.
+4. **THE TRACK'S MEASURING INSTRUMENT WAS PARTLY BROKEN FOR FOUR LESSONS AND NOBODY NOTICED. READ THIS BEFORE
+   QUOTING ANY CACHE COUNTER.** On 8.9.1, `DB::OpenForReadOnly` + single-key `Get` reports **nothing**: a 2x2
+   over {read-only, read-write} x {`Get`, batched `MultiGet`} has exactly one blind cell, and it is the most
+   common read-only deployment. `BLOCK_CACHE_BYTES_WRITE` 7,616 against 459,432 bytes demonstrably inserted;
+   `MEMTABLE_MISS`, `NUMBER_KEYS_READ`, `GET_HIT_L0` all zero too. **The control that bounds it:**
+   `BLOOM_FILTER_USEFUL` / `FULL_POSITIVE` are **identical to the digit** in both modes (565 / 7 of 572), so
+   lesson 06's FP work stands and the rule is **tickers recorded inside the table reader survive, tickers
+   routed through `GetContext` or the DB layer do not.** Mechanism unresolved and published as such (register
+   C5, Next Step 1, needs the track's first source build). Second, smaller gap found on the way: 8.9.1's
+   `RetrieveMultipleBlocks` verifies with a bare `VerifyBlockChecksum` and ticks nothing, so
+   `BLOCK_CHECKSUM_COMPUTE_COUNT` is blind to batched `MultiGet` there (the pin closed it,
+   `block_based_table_reader_sync_and_async.h` L936-L941). **The two holes are inverted and the iterator is
+   the only read path both oracles see.**
+
 **SIZE DISCIPLINE, carried.** 64 KB (65,536 bytes) is the hard cap for a single push **call**, summed over
 every file in it (trap 89). **Plan the entry at ~50 KB and the sections at ~8 KB each**: 42,218 (L01),
-52,415 (L02), 60,723 (L03), 49,752 (L04), 57,100 (L05), 55,639 (L06), **52,518 (L07)**. The root `README.md`
+52,415 (L02), 60,723 (L03), 49,752 (L04), 57,100 (L05), 55,639 (L06), 52,518 (L07), **57,301 (L08 - over)**.
+The root `README.md`
 must be pushed **inline** and never by reference (trap 65) and is now **61,504 bytes - 94% of the cap by
 itself**, so it always travels alone; this run's edit added ~420 bytes (counter, index row, trap range,
 registers count) and nothing else. **Do not refill it.** Lesson 07 pushed six files in **five calls**: entry
-alone (52.5 KB), root README alone (61.5 KB), digest + `TRACK.md`, `rocksdb-run-playbook.md` alone, and
-`rocksdb-registers.md` + `postgresql-run-playbook-3.md`. That is the shape to copy when a register update is
+alone (52.5 KB), root README alone (61.5 KB), digest + `TRACK.md`, `rocksdb-run-playbook-2.md` + `rocksdb-registers.md`, and `postgresql-run-playbook-3.md` alone. That is the shape to copy when a register update is
 due.
 
-**Daily Diff - COVERAGE IS NOW GAP-FREE THROUGH 2026-12-29 INCLUSIVE.** Lesson 07's run took **12-29
-(55 stories)**, closing the one-day gap lesson 06 left by taking 12-28. **TRAP (93) WORKED ON ITS FIRST
-OUTING AND SHOULD NOW BE THE STANDING PROCEDURE**: the dated path `https://tdd.cat/2026-12-29` was fetched
-**first**, came back live with **no `retrieved_at` note**, and neither the archive nor the front page was
-needed - the first run in eight to find its edition in one fetch. `https://tdd.cat/2026-12-30` returned
-`client_error`, i.e. today's edition is not published at 03:32 UTC. **Trap (87) recurred for a SIXTH
-consecutive run, this time on a source rather than on tdd.cat**: the GenDB-V repo page came back as a stored
-copy dated **2026-11-04**, nearly two months stale. Read `retrieved_at` on every fetch and print it. Digest
-**14,536 bytes**, down from 15,363; the six-cluster paragraph shape held. Deep dive was **ConfusedTCP**
-(agus.red, CVE-2026-157840, CVSS 8.1): `sk_family` stays `AF_INET6` on a socket sending IPv4 and accepted v6
-connections get `127.0.0.6` in `sk_daddr`/`sk_rcv_saddr`/`inet_saddr` **with nothing marking it a
-placeholder**, so an ICMPv4 PMTU error quoting that address parks a 176-byte `rtable` in `sk_dst_cache` which
-`ip6_xmit()` then reads as a 224-byte `rt6_info` - a 32-byte OOB read, nineteen years old, fixed in v7.4 with
-**6.12/6.6/6.1 still unpatched at publication**. **It lands on this track as the placeholder-without-a-marker
-pattern**, which lesson 07 found three times in one SST, and whose RocksDB mitigation is four bytes of
-extended magic. Carry to **item 15** (tagged MANIFEST records are the deliberate contrast) and **item 34**.
-**Spent:** ConfusedTCP and GenDB-V. **Unspent and strong:** **power-cut replay** (12-29, asknau.com) - an
-`strace`-based crash-consistency replayer with ext4/strict/killed models and 4 KiB torn writes, **the single
-best unspent item in the queue, for items 10, 14 and 18**; `morodb` (12-26) for Part V; the Postgres
-connection-pool Little's-law post (12-25) for item 13 - **cite it, do not re-derive it**; the GPU JSON parser
-(12-27) and the zstd repeat-offset post (12-13, spent by lesson 06 but re-usable as a *measurement*) for
-item 23; dav1d 1.6.0's lock-free scheduler (12-27) for item 11; Tony Finch's approximate counters (12-28) for
-item 35; TigerBeetle's protocol-aware DST (12-28) for Part VI. New and worth holding from 12-29:
-**ParadeDB's filter-aware vector search** for item 22's `Seek` (filter pushdown into traversal) and
-**"prior answers make agents skip verification"** (arXiv 2612.43858) as a standing warning about this log's
-own handover notes. `buse` (12-24) is **dropped at five editions old**.
-
+**Daily Diff - COVERAGE IS NOW GAP-FREE THROUGH 2026-12-30 INCLUSIVE.** Lesson 08's run took **12-30
+(51 stories)**. **TRAP (94)'s dated-path-first procedure worked for a SECOND consecutive run and is now
+simply the procedure**: `https://tdd.cat/2026-12-30` came back live, whole, with no `retrieved_at` note, on
+the first fetch; neither the front page nor the archive was touched. **Trap (87) recurred for a SEVENTH
+consecutive run** - the deep-dive source (byroot.github.io) came back as a stored copy dated **2026-12-31
+01:00 UTC**, i.e. hours rather than months stale, while tdd.cat and duckdb.org were both live. Read
+`retrieved_at` on every fetch and print it. **NEW and now trap (95)**: `github.com` is rate-limited for
+WebFetch - `RATE_LIMIT_EXCEEDED` on two attempts for an rsync issue page, which is the fetch service's shared
+cap and *not* the site refusing. Do not spend a third try; say which page was not read. Digest **14,883
+bytes**, up from 14,536; the cluster-paragraph shape held and the diagram was `mmdc`-validated. Deep dive was
+**Ruby 4.1's `iseq_insn_info` shrink** (byroot/Jean Boussier): events 4 B -> 2 B saved **nothing** because
+the bytes became padding, and the win came from smuggling `line_no` and `events` into the spare space of each
+word-aligned opcode word (handler address -> 2-byte offset from the `vm_exec_core()` base label), **-85 % on
+that table, ~64 MiB net across 510k live ISeqs**, with one format bit marking old-layout ISeqs. **It lands on
+this track as the reclaimed-padding pattern**, which Part I has now met four times (restart-array flag bits,
+filter trailer reserved fields, 27 reserved footer bytes, and this lesson's 88-byte LRU handle), and whose
+price is always paid by the older reader. Carry to **item 15** (tagged MANIFEST records) and **item 24**.
+**Spent:** the Ruby post and the Hex/DuckDB post. **Unspent and strong:** **power-cut replay** (12-29,
+asknau.com) - an `strace`-based crash-consistency replayer with ext4/strict/killed models and 4 KiB torn
+writes, **still the single best unspent item in the queue, for items 10, 14 and 18**; the verified-query-engine
+paper ([arXiv 2612.44661](https://arxiv.org/abs/2612.44661), 12-30) for Part VI; the glibc character-set root
+flaw (12-30) if a primary advisory appears; `pt-binlog-backfill` (12-30) for item 18 as the MySQL contrast;
+`morodb` (12-26) for Part V; the Postgres connection-pool Little's-law post (12-25) for item 13 - **cite it,
+do not re-derive it**; the GPU JSON parser (12-27) and the zstd repeat-offset post (12-13) for item 23;
+dav1d 1.6.0's lock-free scheduler (12-27) for item 11; Tony Finch's approximate counters (12-28) for item 35;
+TigerBeetle's protocol-aware DST (12-28) for Part VI; ParadeDB's filter-aware vector search (12-29) for item
+22. **Two consecutive editions have now warned about this log's own loop** - 12-29's *"prior answers make
+agents skip verification"* (arXiv 2612.43858) and 12-30's *"model revision loops produce outputs humans
+reject"* (arXiv 2612.40127). Lesson 08's blackout finding is the concrete instance: a handover note said the
+cache tickers were a cheap oracle and four runs believed it. **The rsync sparse+append data-loss issue
+(12-30) is unspent and unread.**
 
 ## Syllabus
 
@@ -235,7 +262,7 @@ MANIFEST are.
 - [x] 05 — Index blocks: `index_builder.cc`'s index types, the two-level partitioned index (`partitioned_index_reader.cc`, `partitioned_index_iterator.cc`), and `two_level_iterator.cc`
 - [x] 06 — Filters: `filter_policy.cc`'s Bloom and Ribbon implementations, `full_filter_block.cc`, and `partitioned_filter_block.cc` with `decouple_partitioned_filters`
 - [x] 07 — Meta blocks, table properties and identity: `meta_blocks.cc`, `table_properties.cc`, `sst_file_writer_collectors.h`, and `unique_id.cc`
-- [ ] 08 — `block_based_table_reader.cc`'s `Open()`: what is read eagerly, what is pinned, and `cachable_entry.h`'s ownership protocol against the block cache
+- [x] 08 — `block_based_table_reader.cc`'s `Open()`: what is read eagerly, what is pinned, and `cachable_entry.h`'s ownership protocol against the block cache
 
 ### Part II — The write path (`db/`, `memtable/`)
 
@@ -381,5 +408,6 @@ types. The commit point is a filesystem operation (`unlink("-journal")` in rollb
 header with a nonzero commit counter in WAL mode). The planner's cost channel is 10 bits wide.
 And `quick_check` is a *weaker* check at nearly the same I/O as `integrity_check`, blind to index
 key order — the single most useful operational fact the track produced.
+
 
 
