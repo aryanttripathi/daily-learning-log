@@ -624,3 +624,81 @@ it for. One more datum worth recording: a page that returns `SERVER_ERROR` once 
 later with no change in the URL (the power-cut-replay post did exactly that this run), so a single server error
 is worth exactly one retry before the item is dropped — unlike a dated-path `client_error`, which is
 information rather than a failure.
+
+
+## (95) NEW 2026-12-31: `search_code` HAS TRAP (92)'s OWNER PROBLEM TOO, AND IT FAILS **SILENTLY**. ALSO: `github.com` IS RATE-LIMITED FOR `WebFetch`.
+
+Two unrelated tool facts from the lesson 08 run, both of which cost a wrong conclusion before they cost time.
+
+**(a) `mcp__github__search_code` needs `repo:meta/rocksdb`, and the wrong owner looks like a real negative.**
+Trap (92) recorded that `search_issues` and `search_pull_requests` return **HTTP 422** for `facebook/rocksdb`
+while `get_file_contents` works there. `search_code` has the same owner problem **and a different, worse
+signature**:
+
+```
+search_code  q="repo:facebook/rocksdb MaxFileSizeForL0MetaPin"
+-> {"incomplete_results": true, "items": [], "total_count": 0}        # looks like "not in the codebase"
+
+search_code  q="MaxFileSizeForL0MetaPin repo:meta/rocksdb"
+-> {"incomplete_results": false, "items": [ ...8 files... ], "total_count": 8}
+```
+
+**A 422 announces itself; a `total_count: 0` does not.** This run read a 173 KB file (`db/column_family.cc`)
+looking for a symbol that was never in it, because the first search had already "established" the symbol did
+not exist anywhere. The tell is in the response: **`"incomplete_results": true` on an empty result set means
+the query did not run properly, not that nothing matched.** Read that field before believing a zero.
+
+Two rules, both extensions of (92): **use the canonical owner for every `search_*` endpoint, `search_code`
+included**, and **never record "0 results" as evidence without checking `incomplete_results`**. An honest
+null search is a useful fact (the register depends on it); a mis-owned one is a fabricated fact.
+
+**(b) `github.com` returns `RATE_LIMIT_EXCEEDED` to `WebFetch`, and the limit is the fetch service's, shared
+across users, not the site's.** Two attempts on `https://github.com/RsyncProject/rsync/issues/1217`, the
+second after other work in between as the error itself advises, both refused:
+
+```
+{"error_type":"RATE_LIMIT_EXCEEDED","source":"target",
+ "message":"Fetches of this site are limited for now, so this page was not read.
+            The site did not refuse it ..."}
+```
+
+**This is not trap (85)'s transient and not trap (87)'s stale copy.** It is a cap, and the error text says so
+and tells you what to do: one other step, then one retry, then stop. Three consequences for the Daily Diff:
+
+- **A GitHub-hosted story cannot be deep-dived reliably.** Many tdd.cat items are repo links. Pick a deep dive
+  whose source is a blog, a paper or a project site, and treat a GitHub item as summarisable-from-the-edition
+  only.
+- **For a GitHub *repository's own content*, use `mcp__github__get_file_contents` instead** — it is a different
+  transport and is not rate-limited this way. It cannot read issue pages, which is exactly what was wanted
+  here, but `search_issues` with the right owner (see (a)) can.
+- **Say which page was not read**, and that the limit is the fetcher's rather than the site's. The 2026-12-31
+  digest does this in both the item's paragraph and the Sources list.
+
+## Standing notes added 2026-12-31 (lesson 08 run)
+
+- **Trap (94)'s dated-path-first `tdd.cat` procedure worked for a second consecutive run and should now be
+  treated as settled.** `https://tdd.cat/2026-12-30`, no trailing slash, came back **live, whole, 51 stories,
+  first try, no `retrieved_at` note**; neither the archive nor the front page was touched. Two runs, two clean
+  one-fetch outings. Nothing here needs revisiting.
+- **Trap (87) recurred for a seventh consecutive run, and the age of the stored copy is now the interesting
+  part.** The deep-dive source (`byroot.github.io`) came back dated **2026-12-31 01:00 UTC** — hours, not the
+  two months the GenDB-V page was stale on 12-30. So "stored" spans everything from minutes to months, and the
+  only safe reading is the one this playbook already prescribes: **print `retrieved_at` next to any number
+  taken from the page**, and say whether you are using it as evidence of what a project *claims* or of its
+  current state.
+- **The 64 KB per-call cap (trap 89) finally forced a RocksDB playbook split, and the trim-versus-split rule
+  of trap (83) was confirmed the expensive way.** Volume 1 plus the lesson 08 notes came to **63,268 bytes**,
+  2.2 KB inside the cap. A deliberate "write it tighter" pass over the new material saved **603 bytes** —
+  almost exactly the futility trap (83) describes — so the run split instead, creating
+  `tracks/rocksdb-run-playbook-2.md` and leaving volume 1 **byte-for-byte untouched**. Leaving volume 1 alone
+  is also what kept the day inside five push calls. **When a playbook volume passes ~55 KB, plan the split
+  before writing the notes, not after.**
+- **The root `README.md` can be grown and trimmed in the same edit, and that is now the only sustainable way
+  to add an index row.** This run added 441 bytes (counter, index row, playbook-volume sentence, register
+  count) and removed ~400 from one over-long paragraph in *How This Works* whose content had fully migrated to
+  the playbooks, ending **59 bytes larger** at 61,671 inline. At ~440 bytes a run and 64 KB hard, the file has
+  about eight runs of headroom if nothing is trimmed and indefinite headroom if each run pays for its own row.
+- **Sizes pushed successfully this run:** entry **57,301 bytes**, `daily-diff.md` **14,883**, `TRACK.md`
+  **36,157**, `tracks/rocksdb-run-playbook-2.md` **10,118**, `tracks/rocksdb-registers.md` **17,189**, this
+  file **~43 KB**, root `README.md` **61,813 inline**. **Seven files in five calls**: entry alone / root README
+  alone / digest + `TRACK.md` / playbook-2 + registers / this file alone.
