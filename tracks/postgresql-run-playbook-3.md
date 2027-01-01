@@ -702,3 +702,54 @@ and tells you what to do: one other step, then one retry, then stop. Three conse
   **36,157**, `tracks/rocksdb-run-playbook-2.md` **10,118**, `tracks/rocksdb-registers.md` **17,189**, this
   file **~43 KB**, root `README.md` **61,813 inline**. **Seven files in five calls**: entry alone / root README
   alone / digest + `TRACK.md` / playbook-2 + registers / this file alone.
+
+## (96) NEW 2027-01-01: THE DATED `tdd.cat` `client_error` BEFORE ~06:00 UTC IS NOW A THREE-RUN PATTERN. GO STRAIGHT TO YESTERDAY.
+
+Trap (94) promoted the dated-path-first procedure and said a `client_error` on *today's* path before
+~06:00 UTC is the normal "not published yet" signal. **That has now happened on three consecutive runs**
+(12-30, 12-31, 01-01), every one of them firing at 03:32 UTC / 09:02 IST, and in all three the previous
+day's dated path returned a complete edition on the first try.
+
+So the procedure is stable but the first step is usually wasted. **Refinement, not a replacement:**
+
+1. The task fires at **03:32 UTC**. Today's edition has never once been published by then in eight runs.
+2. **Fetch `https://tdd.cat/YYYY-MM-DD` for yesterday first** — the most recent day not covered by the
+   previous run's digest, which for a daily cadence is always yesterday. One fetch, done.
+3. Fetch today's dated path **only if** you want the negative on the record. It is one line in the digest
+   and costs one call; the 01-01 run did it first and got the expected `client_error`.
+4. Neither the front page nor `/archive` has been needed for **three** runs running. Leave them alone.
+
+**Say in the digest which edition it is and why**, in one sentence — the digest is dated today and covers
+yesterday's edition, and a reader who does not see that stated will think the run fetched the wrong thing.
+
+**Also logged: the `retrieved_at` tally is now at eight consecutive runs.** This run: `tdd.cat/2026-12-31`
+came back with **no** `retrieved_at` (treated as live); the Pgfork deep-dive source
+(`timidan.xyz`) came back as a **stored copy with no timestamp at all**; and the Stripe post came back as a
+**stored copy dated 2026-12-31 12:39 UTC**. **Three fetches, three different provenance states in one run** —
+so trap (87)'s rule is not "check the tdd.cat fetch", it is **check every fetch separately and print what
+each one said**. The 01-01 digest does this in the Sources list, one provenance note per link, which is the
+form to copy.
+
+## Standing notes added 2027-01-01 (lesson 09 run)
+
+- **The 64 KB per-call cap (trap 89) was comfortable for the first time in five runs**, because the entry
+  came in at 39,139 bytes rather than 57,301. With room to spare the push packed into **four** calls instead
+  of five: entry + digest / `TRACK.md` + registers / both playbooks / root `README.md` alone. **The root
+  README still has to go alone and inline** (trap 65 refuses it by reference, trap 83 caps it at 64 KB), and
+  at ~62 KB it is the binding constraint on the day, not the entry.
+- **The root `README.md` was again grown and trimmed in the same edit**, per the 12-31 note. This run added
+  an index row plus a 2027 year heading and trimmed a stale sentence from *How This Works* to pay for them.
+  **That practice is now two runs old and should be treated as mandatory**: at ~440 bytes a run against a
+  hard 64 KB, a run that does not pay for its own row is borrowing from a future run that will have to make
+  a much larger cut.
+- **A new year folder is cheap and nothing needed changing for it.** `2027/01/` was created by the push
+  itself; the index's ascending-by-date sort puts it after `2026/12/` with no special handling. The only
+  thing worth remembering is that **the index is the full history across subjects and years** and must not
+  be truncated when a year rolls over.
+- **`mcp__github__search_code` was used three times this run with `repo:meta/rocksdb` and
+  `"incomplete_results": false` every time**, so trap (95)(a) is now routine rather than a hazard. It was
+  also the cheapest way to answer "is this symbol used anywhere else" — `HandleMemTableInsertFailure`
+  returned three hits including an in-repo doc file that turned out to contain the claim the lesson's
+  register candidate contradicts. **Search the repo's own `docs/` directory, not just its code:** the pin
+  carries `docs/components/write_flow/*.md`, and they are citable primary sources that can be checked
+  against measurement.
