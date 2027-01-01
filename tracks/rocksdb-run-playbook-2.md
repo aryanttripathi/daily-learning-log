@@ -127,3 +127,94 @@ Two more, both needed by this lesson:
   which is the only way to add an index row without creeping. **Six files in FIVE calls**, the lesson 07 shape:
   entry alone / root README alone / digest + `TRACK.md` / this file alone / registers +
   `postgresql-run-playbook-3.md`.
+
+## (R20) THE 8.9.1 WRITE-PATH HARNESS: THREE HEADER GAPS THAT COST A COMPILE EACH, AND THE FORGED-COUNT FIXTURE TO REUSE.
+
+Added 2027-01-01 by the lesson 09 run. Everything here is reusable for items 10–14, which all live in the
+write path.
+
+**1. `MergeOperators::CreateStringAppendOperator()` does not exist in the distro package.** R4 prescribes
+`#include <rocksdb/utilities/options_util.h>` and that helper, but `utilities/merge_operators.h` is **not
+installed** by `librocksdb-dev` 8.9.1-2 — `ls /usr/include/rocksdb/utilities/` confirms it, and the compile
+fails with `'MergeOperators' has not been declared`. **R4's snippet cannot be used as written.** The working
+route is the object registry:
+
+```cpp
+#include <rocksdb/convenience.h>
+std::shared_ptr<MergeOperator> mo;
+ConfigOptions co;
+Status ms = MergeOperator::CreateFromString(co, "stringappend", &mo);   // returns OK
+o.merge_operator = mo;
+```
+
+Measured: `Merge("k4","m1")` then landed in the SST as `'k4' seq:5, type:2 => m1`. **Use this form in any
+fixture that needs a merge operator**; the same registry takes `"stringappend2"`, `"put"`, `"uint64add"`.
+
+**2. `WriteBatch::Data()` returns `const std::string&`, not a `Slice`** — at 8.9.1 **and at the pin**
+(`include/rocksdb/write_batch.h` L380, `const std::string& Data() const { return rep_; }`). So
+`b.Data().ToString()` does not compile; write `std::string r = b.Data();` and take a `Slice` of that if you
+need one. A `Slice` taken directly from `Data()` is borrowed from a buffer the next `Put` may reallocate.
+
+**3. `GetProperty("rocksdb.background-errors")` returns `0` while the DB is refusing every write.** Measured
+through the whole of the forged-count experiment below. **Do not use it as a health oracle in this track.**
+The write's own returned `Status` is the only reliable signal, which also means **a fixture that ignores the
+`Status` of `Put` will silently measure nothing** — the same shape as R4's rejected-`Merge` trap, one layer
+up. Print every `Status`.
+
+**4. THE FORGED-COUNT FIXTURE. It bricks the database directory permanently; give it a throwaway path.**
+
+```cpp
+static void setcount(std::string& r, unsigned n) {          // rep_[8..11] is fixed32 LE
+  r[8]=(char)(n&0xff); r[9]=(char)((n>>8)&0xff);
+  r[10]=(char)((n>>16)&0xff); r[11]=(char)((n>>24)&0xff);
+}
+WriteBatch g; g.Put("k0","A"); g.Put("k1","B"); g.Put("k2","C");
+std::string r = g.Data(); setcount(r, 1);                   // claims 1, supplies 3
+WriteBatch b(r);                                            // PUBLIC string constructor
+db->Write(WriteOptions(), &b);                              // Corruption: WriteBatch has wrong count
+```
+
+**After this the directory cannot be opened again by any `wal_recovery_mode`, with `paranoid_checks` either
+way — eight configurations measured, eight identical failures.** `RepairDB(dir, Options())` recovers it
+completely. **One DB directory per scenario, always**, because the first Corruption poisons the handle and
+every later probe in the same process then returns that same error — the lesson 09 run initially concluded
+that an empty `WriteBatch` cannot be written, which was an artefact of probing a DB two corruptions deep. On
+a clean handle, an empty batch, a 12-byte string batch and a LogData-only batch **all write OK**.
+
+**5. The C++ gotcha that nearly produced a false finding, and is not RocksDB's fault.**
+
+```cpp
+printf("base=%s k0=%s", db->Get(ro,"base",&v).ok()?v.c_str():"-",      // WRONG
+                        db->Get(ro,"k0",&v).ok()?v.c_str():"-");
+```
+
+**Argument evaluation order is unspecified and all four `Get`s share one `v`**, so every `%s` prints
+whatever the last-evaluated call left behind. This printed `base=v` for a key whose value was `"0"` and
+briefly looked like `RepairDB` corrupting data. **Dump contents with an `Iterator`, or one `Get` per
+`printf`.** Re-run with an iterator gave the correct `base=ZERO k0=AAA k1=BBB k2=CCC keep=KEEP`.
+
+**6. Oracles that did work, for reuse.** `GetLatestSequenceNumber()` before and after a write is the
+cheapest write-path instrument in the track so far and is **not** subject to R18's read-only blackout (it is
+a `VersionSet` value, not a ticker). The identity to assert is **`Δ GetLatestSequenceNumber() == Count()`**,
+not the number of API calls made. Pair it with a flush and `sst_dump --command=scan`, which prints
+`seq:` and `type:` per entry and is the only view that shows the per-record fan-out.
+
+## Standing notes added 2027-01-01 (lesson 09 run)
+
+- **Planning five sections instead of six worked, and it worked by planning rather than by cutting.** The
+  entry landed at **39,139 bytes** — 10.9 KB under the 50 KB plan, **18.2 KB below lesson 08**, the largest
+  single-run drop this track has had — and **nothing was deleted after drafting**. The code-read half
+  (sections 1–2) measured **13 KB against lesson 08's 25 KB cap**. This is the direct confirmation of trap
+  (83)'s thesis from the other side: rewording to shorten saves nothing, but *deciding the section count
+  before writing* saves kilobytes for free. **Keep five sections for item 10.**
+- **No source build was needed again, nine lessons in**, but item 09 is the second lesson (after 08) whose
+  headline result is explicitly fenced as *measured on 8.9.1, read at the pin*. **Two register entries (C5,
+  C6) are now blocked on the same missing source build.** When a run does build from source, it should plan
+  to clear both in one go rather than treating either as its own job.
+- **A whole lesson was carried on the distro package with zero version hedging needed on the format itself**,
+  because `WriteBatch`'s grammar has no `format_version`, no magic and no negotiation — the first structure
+  in this track of which that is true. Part I needed an fv hedge in every experiment (R5); Part II so far
+  needs none. Expect that to end at item 10, where the WAL's record framing may well be version-sensitive.
+- **Sizes pushed successfully this run:** entry **39,139 bytes**, `daily-diff.md` **12,756**, `TRACK.md`
+  **37,953**, this file **~16 KB**, `tracks/rocksdb-registers.md` **23,231**,
+  `postgresql-run-playbook-3.md` **~48 KB**, root `README.md` **~62 KB inline**.

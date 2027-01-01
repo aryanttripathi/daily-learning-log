@@ -7,17 +7,18 @@ pinned-commit: 3f56cbf410d680da46af16e6f19ab10da52be2f5
 pinned-tag: v11.14.0 (released 2026-12-02; annotated tag 209b37dcd30812ca315e1b8f64f343dd5bc7108e)
 upstream: facebook/rocksdb
 lessons-total: 35
-lessons-done: 8
-resume-at: lesson 09, "WriteBatch's record format" (Part II begins)
+lessons-done: 9
+resume-at: lesson 10, "The WAL: log_format.h's 32 KB blocks and four fragment types"
 paused-tracks: none
 rocksdb-playbook: TWO VOLUMES. tracks/rocksdb-run-playbook.md, STARTED 2026-12-24 by the lesson 01 run,
   CLOSED 2026-12-31 at 53,791 bytes, traps R1-R17, UNCHANGED AND STILL READ EVERY RUN.
-  tracks/rocksdb-run-playbook-2.md, STARTED 2026-12-31 by the lesson 08 run, traps R18 on. The split happened
+  tracks/rocksdb-run-playbook-2.md, STARTED 2026-12-31 by the lesson 08 run, traps R18 on; R20 added
+  2027-01-01 by lesson 09 (the 8.9.1 header/API gaps and the forged-count harness). The split happened
   because volume 1 plus this run's notes came to 63,268 bytes, 2.2 KB inside trap (83)'s cap. R-numbering is
   continuous across both volumes and is never renumbered.
   after the lesson 07 run, subject-specific. Container-level traps still go to
   tracks/postgresql-run-playbook-3.md and keep the global numbering; (86) was added there by lesson 01,
-  (87) by lesson 02, (88) AND (89) by lesson 03, (90) AND (91) by lesson 04, (92) by lesson 05, (93) by lesson 06, (94) by lesson 07, and (95) by lesson 08.
+  (87) by lesson 02, (88) AND (89) by lesson 03, (90) AND (91) by lesson 04, (92) by lesson 05, (93) by lesson 06, (94) by lesson 07, (95) by lesson 08, and (96) by lesson 09.
 registers: tracks/rocksdb-registers.md, OPENED 2026-12-28 by the lesson 05 run at three candidates
   (from lessons 01, 02 and 04) plus one open question (Q1). Policy, unchanged: a candidate is entered
   only after a search for an existing upstream assertion or issue, and the search is recorded beside
@@ -39,6 +40,15 @@ registers: tracks/rocksdb-registers.md, OPENED 2026-12-28 by the lesson 05 run a
   BLOCK_CHECKSUM_COMPUTE_COUNT, the open-time BLOCK_CACHE_* ticks) survive, and everything routed through
   GetContext::get_context_stats_ or the DB layer does not. Lesson 06's FP numbers are unaffected because they
   are filter tickers.
+  AT SIX after lesson 09. C6: a `WriteBatch` whose 4-byte count field disagrees with its records is accepted
+  by `DB::Write` far enough to reach the WAL, and the database is then unopenable by EVERY `wal_recovery_mode`
+  including `kSkipAnyCorruptedRecords`, with `paranoid_checks` irrelevant (8 configurations measured);
+  `RepairDB` recovers everything. SCOPE CAREFULLY BEFORE CITING C6: the partial-batch invisibility and the
+  whole-DB stop are both DOCUMENTED, INTENDED behaviour (`docs/components/write_flow/05_sequence_numbers.md`
+  L65; `HandleMemTableInsertFailure`'s own comment). The candidate is ONLY the two documentation gaps - that
+  doc line promises WAL truncation that does not happen, and the public `WriteBatch(const std::string&)`
+  constructor has one line of comment and no warning. Two searches, both `incomplete_results: false`, zero
+  results. This is the register's first candidate that is a DOC defect rather than a code one.
 run-playbook: THE THREE EXISTING VOLUMES ARE NOT RETIRED AND MUST STILL BE READ.
   tracks/postgresql-run-playbook.md (traps 1-53), -2.md (54-78, CLOSED 2026-12-22) and
   -3.md (79 on) were written for PostgreSQL but roughly a third of their content is about
@@ -88,62 +98,6 @@ source-pin: A FRESH SUBJECT MEANS THE PROVENANCE QUESTION IS OPEN AGAIN AND MUST
 at **~6 KB, an index into the entry and not a restatement of it.** Measurements go in the entry,
 tooling in the playbook; this section is about the TRACK. **Never write a literal comment terminator
 inside a note** — that mistake published a whole note block as page text on 2026-12-18.
-
-### AS TAUGHT - lesson 07, 2026-12-30, "Meta blocks, table properties and identity"
-
-[`2026/12/2026-12-30-rocksdb-meta-blocks-properties-identity/README.md`](2026/12/2026-12-30-rocksdb-meta-blocks-properties-identity/README.md),
-52,518 bytes - **2.5 KB over the 50 KB plan but 3.1 KB BELOW lesson 06, so the creep has now reversed for
-two runs running.** Six numbered sections (0-5) again, and this run did what lesson 06's note asked: the
-sections were planned at ~8 KB each and three passages were cut after drafting. Delivered everything item 07
-asked for - `meta_blocks.cc`, `table_properties.cc`, `sst_file_writer_collectors.h` and `unique_id.cc` - plus
-five measured results the syllabus did not ask for. **Do not re-teach any of it.** Four things the next runs need:
-
-1. **AT fv >= 6 THE INDEX HANDLE IS NOT IN THE FOOTER; IT IS A METAINDEX ENTRY NAMED `rocksdb.index`, AND
-   ITEM 08 CANNOT BE WRITTEN WITHOUT THIS.** The predicate is named in the source:
-   `FormatVersionUsesIndexHandleInFooter(version) { return version < 6; }` (`format.h` L248-L251), used once,
-   at `block_based_table_builder.cc` L3558-L3562. Measured on two fixtures identical but for
-   `t.format_version`: fv5 uses **8 of 40** part-2 bytes for two handles, metaindex **82 B with 2 entries**;
-   fv6 uses all 40 for extended magic + footer checksum + `base_context_checksum` + metaindex **size** + 27
-   reserved bytes, metaindex **106 B with 3 entries**. The delta is **24 bytes three ways over** - file size
-   17,700 - 17,676, metaindex 106 - 82, and the entry cost `varint(0)+varint(13)+varint(4)+13+4 = 20` plus one
-   4-byte restart. **So the footer answers exactly one question and the metaindex answers all the rest.**
-   Consequence for item 08: the metaindex read is unconditional and is the first block read of every open; and
-   `FindOptionalMetaBlock` (null is OK) versus `FindMetaBlock` (null is `Corruption`) is the whole
-   optional-feature mechanism.
-2. **THE UNIQUE ID IS A PURE FUNCTION OF THREE PROPERTY STRINGS AND IT IS NOW REPRODUCED IN ~30 LINES OF
-   PYTHON.** `db_id` + `db_session_id` + `orig_file_number` -> base-36 session decode -> `XXH3_128` of `db_id`
-   seeded with `session_upper` -> `^ file_number` -> `BijectiveHash2x64` -> 16 bytes LE. **Five of five IDs
-   reproduced exactly** against `sst_dump --show_properties`, first try. Two facts no option names:
-   **every `SstFileWriter` file has `db_id = "SST Writer"` literally and `orig_file_number = 1`**, so all the
-   entropy is in `db_session_id`; and `db_session_id` is **per-writer, not per-process** (four writers in one
-   process got four consecutive base-36 values). The same-process guarantee rests on one unhashed assignment,
-   `out.ptr[0] = session_lower`, carried through a bijection. **Item 17 owns the sequel**: this ID is the
-   block-cache key prefix, so a forged-equal ID is a cache-aliasing question, not just a bookkeeping one.
-   Forged by construction this run: two files, different data, **identical 128-bit IDs**, both "The file is
-   ok" - but it needed a properties-block re-stamp, so like lesson 06's `num_probes` it is **NOT a register
-   candidate.**
-3. **EIGHT BYTES OF EVERY EXTERNAL SST ARE GENUINELY OUTSIDE CHECKSUM PROTECTION, AND THIS ONE IS NOT A
-   FORGERY-WITH-RE-STAMP.** `ReadTablePropertiesHelper` (`meta_blocks.cc` L549-L645) reads the properties
-   block with `verify_checksums = false`, **parses it first** (because the parse is what finds
-   `global_seqno_value_offset`), then verifies - and on failure re-verifies a copy with those 8 bytes zeroed,
-   because old ingestion patched the value without touching the CRC. Measured: global_seqno <- 7777 with the
-   **CRC untouched** gives `verify` = "The file is ok" and `seq:7777` on all 400 keys; `(1<<56)-1`, `1` and
-   `0x00AABBCCDDEEFF01` likewise. One bit of `rocksdb.num.entries` is caught; **one bit of the byte
-   immediately after the eight is caught with the same `stored(context removed) = 433228562`** - the window is
-   exactly 8 bytes and positional. `2^56` is caught by a **range test**, not integrity. **State the scope the
-   way the entry does: accepted by the tools, because `SstFileReader`/`sst_dump` pass `kMaxSequenceNumber` for
-   `largest_seqno`; a live DB with a known `largest_seqno` still rejects a mismatch.** Carry to item 33
-   (ingestion) which owns the other end of this.
-4. **THE REGISTER IS AT FOUR AND `BLOCK_CHECKSUM_COMPUTE_COUNT` IS NO LONGER A COMPLETE ORACLE.**
-   `RecordTick(BLOCK_CHECKSUM_COMPUTE_COUNT)` exists in exactly one place, `block_fetcher.cc` L65-L72, and the
-   properties block's verification does not go through `BlockFetcher` - so **every table open undercounts by
-   exactly one.** Measured with `SstFileReader`: **2** at open on a no-filter flat file (metaindex + index,
-   which corrects lesson 05's "expect 2" by naming which two), **3** with Bloom, **5** with one index + one
-   filter partition. Upstream search (`repo:meta/rocksdb`, trap 92) returned **zero**, so it is candidate 4 in
-   [`tracks/rocksdb-registers.md`](tracks/rocksdb-registers.md). Also new and smaller:
-   **`rocksdb.format.version` is `00` on an 8.9.1 file** although the pin assigns it from the table options
-   (`block_based_table_builder.cc` L2027) - **the first property this track has found whose *value*, not
-   merely its presence, is version-dependent.** Next Step 3 of the entry is to settle it at the pin.
 
 ### AS TAUGHT - lesson 08, 2026-12-31, "block_based_table_reader.cc's Open()"
 
@@ -244,6 +198,68 @@ reject"* (arXiv 2612.40127). Lesson 08's blackout finding is the concrete instan
 cache tickers were a cheap oracle and four runs believed it. **The rsync sparse+append data-loss issue
 (12-30) is unspent and unread.**
 
+### AS TAUGHT - lesson 09, 2027-01-01, "WriteBatch's record format"
+
+[`2027/01/2027-01-01-rocksdb-write-batch-record-format/README.md`](2027/01/2027-01-01-rocksdb-write-batch-record-format/README.md),
+39,139 bytes - **10.9 KB UNDER the 50 KB plan and 18.2 KB below lesson 08, the largest single-run drop this
+track has had.** Lesson 08's instruction was followed literally: **five numbered sections (0-4), not six**,
+and the code-read half (sections 1-2) measured **13 KB against the 25 KB cap**. The saving came from planning
+five sections before drafting, not from cutting afterwards - nothing was deleted post-draft this run. **Keep
+the five-section plan for item 10.** Delivered everything item 09 asked for - `write_batch.cc`,
+`write_batch_internal.h`, the count/sequence header, and the one-batch-to-N-keys arithmetic - plus six
+measured results. **Do not re-teach any of it.** Four things the next runs need:
+
+1. **THE FORMAT IS 12 BYTES OF HEADER AND THEN SELF-DELIMITING RECORDS, AND THERE IS NO VERSION FIELD, NO
+   MAGIC AND NO CHECKSUM.** 8-byte fixed64 sequence, 4-byte fixed32 count, `kHeader = 12`
+   (`write_batch_internal.h` L82), grammar stated as a comment at `write_batch.cc` L10-L36. `Count()` and
+   `Sequence()` are raw `DecodeFixed32(data+8)` / `DecodeFixed64(data)` (L800-L814), not parses. **Item 10
+   inherits this as its payload**: the WAL frames exactly these bytes, and all integrity for a batch comes
+   from the WAL record's CRC - state that explicitly when item 10 reaches the checksum, because this entry
+   asserts it and item 10 is where it gets proved. Tags measured out of an 8.9.1 `rep_`: Deletion `0x00`,
+   Value `0x01`, LogData `0x03`, SingleDeletion `0x07`, RangeDeletion `0x0f`. **No random access is
+   possible** - no offsets, no per-record length - which is *why* the count check can only live at the end
+   of a full walk, and that is the same design decision as the format's economy, not a separate oversight.
+2. **`count` MEANS "RECORDS THAT WILL BECOME INTERNAL KEYS", NOT "RECORDS IN `rep_`", AND THE IDENTITY TO
+   REMEMBER IS `delta GetLatestSequenceNumber() == Count()`.** `WriteBatch::PutLogData` (L1878-L1883) has no
+   `SetCount` call and `Iterate`'s `kTypeLogData` case (L655-L659) has no `found++`, so a 19-byte batch can
+   legitimately report `Count() == 0`. Measured: **seven calls on one batch, `Count() == 6`, sequence delta
+   exactly 6**; record *i* lands at `header_seq + i`, confirmed against an `sst_dump` scan showing 3,4,5,6,7
+   in append order. Two more facts item 11 needs: **`DB::Write` stamps the header sequence into the caller's
+   own `std::string` in place** (0 -> 2 measured, then 8 for the next batch), so a `WriteBatch` is not
+   casually reusable and `Data()` differs before and after; and **a batch is a log, not a map** - two `Put`s
+   of one key in one batch are two internal keys, and R2 collapses the older one at flush exactly as it does
+   across batches. `MaybeAdvanceSeq` (L2230-L2234) is a four-line `if (batch_boundry == seq_per_batch_)`, and
+   the entry has the 2x2 truth table; **items 31-32 should start from that table.**
+3. **THE COUNT FIELD SIZES THE SEQUENCE RESERVATION BEFORE ANYTHING PARSES THE RECORDS, AND THE RECORDS REACH
+   THE WAL BEFORE ANYTHING PARSES THEM EITHER. THIS IS REGISTER CANDIDATE 6 AND THE SCOPE MATTERS.**
+   Order read at the pin: `total_count += Count(batch)` (`db_impl_write.cc` L1306) -> `seq_inc = total_count`
+   (L1344) -> `WriteGroupToWAL` (L1396-L1399) -> `InsertInto` (L1484-L1488) -> the `found != Count()` check
+   at the *end* of `Iterate` (L783-L788). Measured on 8.9.1 with a forged count (claim 1, supply 3):
+   `Write` fails, **`low1` visible and `low2`/`low3` invisible-but-present** (above the published sequence),
+   every later `Put` and `Flush` returns the same Corruption, `Resume()` too, **`rocksdb.background-errors`
+   reports `0` throughout**, and **`DB::Open` then fails forever under all four `wal_recovery_mode`s
+   including `kSkipAnyCorruptedRecords`, with `paranoid_checks` both true and false (8 configurations)**.
+   `RepairDB` recovers everything, all three records, correct values. **DO NOT RESTATE THIS AS "RocksDB
+   bricks on a corrupt batch" - two thirds of it is documented, intended behaviour** and the entry says so:
+   the invisibility is the partial-batch guardrail the pin's own
+   `docs/components/write_flow/05_sequence_numbers.md` L65 describes, and the DB stop is
+   `HandleMemTableInsertFailure` (L2160-L2170) whose comment says *"a corrupt write_batch (very bad)"* and
+   which is **ungated by `paranoid_checks`** - unlike `WriteStatusCheck` (L2092-L2103), and the control
+   proving that was run. The candidate is only the two documentation gaps: that same doc line promises the
+   WAL "may be truncated" and it demonstrably is not, and the **public** `WriteBatch(const std::string&)`
+   (`write_batch.h` L476-L478) carries one line of comment and no warning. Two searches, both genuine nulls.
+4. **SMALLER THINGS THAT WILL SAVE A RUN.** `protection_bytes_per_key = 8` produces a **byte-identical**
+   `rep_` - the 8 bytes live in `prot_info_`, in memory only, and **do not cross the serialization
+   boundary**, so anything shipping batches between processes has no per-key protection at all (carry to
+   item 10 and item 33). `Append` is concatenation minus the 12-byte header and `AppendedByteSize` is
+   `l + r - 12` (L3543-L3549) - **verified by hand through public API only**, 26 + 23 -> 37, counts 2+2=4,
+   parsed and written OK, which is a reusable way to test composition without `WriteBatchInternal`. The
+   string constructors set `ContentFlags::DEFERRED` (L200-L206), so a deserialized batch pays a full extra
+   `Iterate` on its first `HasMerge()`/`HasPut()` **and its `assert(content_flags_ & ...)` cross-checks are
+   disabled** - the debug guard is off exactly for the batches that did not build their own flags.
+   `kMaxWriteBatchKeySize = UINT32_MAX - kNumInternalBytes` (L99-L101) is Part I reaching into Part II.
+   `WriteBatch::Data()` returns `const std::string&`, not a `Slice`, at 8.9.1 **and at the pin** (L380).
+
 ## Syllabus
 
 35 items, ordered so that each depends only on earlier ones. Every file named below was seen in a
@@ -266,7 +282,7 @@ MANIFEST are.
 
 ### Part II — The write path (`db/`, `memtable/`)
 
-- [ ] 09 — `WriteBatch`'s record format: `write_batch.cc`, `write_batch_internal.h`, the count/sequence header, and how one batch becomes N internal keys
+- [x] 09 — `WriteBatch`'s record format: `write_batch.cc`, `write_batch_internal.h`, the count/sequence header, and how one batch becomes N internal keys
 - [ ] 10 — The WAL: `log_format.h`'s 32 KB blocks and four fragment types, `log_writer.cc`, and `log_reader.cc`'s distinct corruption outcomes
 - [ ] 11 — `write_thread.cc`: `JoinBatchGroup`, the leader/follower state machine, the write group, and what `enable_pipelined_write` changes
 - [ ] 12 — The memtable: `inlineskiplist.h`'s lock-free insert and its height distribution, `skiplistrep.cc`, and arena allocation (`alloc_tracker.cc`)
@@ -408,6 +424,7 @@ types. The commit point is a filesystem operation (`unlink("-journal")` in rollb
 header with a nonzero commit counter in WAL mode). The planner's cost channel is 10 bits wide.
 And `quick_check` is a *weaker* check at nearly the same I/O as `integrity_check`, blind to index
 key order — the single most useful operational fact the track produced.
+
 
 
 
