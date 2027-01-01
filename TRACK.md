@@ -203,7 +203,7 @@ cache tickers were a cheap oracle and four runs believed it. **The rsync sparse+
 [`2027/01/2027-01-01-rocksdb-write-batch-record-format/README.md`](2027/01/2027-01-01-rocksdb-write-batch-record-format/README.md),
 39,139 bytes - **10.9 KB UNDER the 50 KB plan and 18.2 KB below lesson 08, the largest single-run drop this
 track has had.** Lesson 08's instruction was followed literally: **five numbered sections (0-4), not six**,
-and the code-read half (sections 1-2) measured **13 KB against the 25 KB cap**. The saving came from planning
+and the code-read half (sections 1-2) measured **12,459 bytes against the 25 KB cap** (the measured half, sections 3-4, was 14,261). The saving came from planning
 five sections before drafting, not from cutting afterwards - nothing was deleted post-draft this run. **Keep
 the five-section plan for item 10.** Delivered everything item 09 asked for - `write_batch.cc`,
 `write_batch_internal.h`, the count/sequence header, and the one-batch-to-N-keys arithmetic - plus six

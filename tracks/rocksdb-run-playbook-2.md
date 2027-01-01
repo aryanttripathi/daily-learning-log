@@ -218,3 +218,47 @@ not the number of API calls made. Pair it with a flush and `sst_dump --command=s
 - **Sizes pushed successfully this run:** entry **39,139 bytes**, `daily-diff.md` **12,756**, `TRACK.md`
   **37,953**, this file **~16 KB**, `tracks/rocksdb-registers.md` **23,231**,
   `postgresql-run-playbook-3.md` **~48 KB**, root `README.md` **~62 KB inline**.
+
+## (R21) THE ROOT README MUST GO INLINE, TRAP (65) IS CONFIRMED, AND THERE IS NOW A ZERO-RISK WAY TO VERIFY A 62 KB INLINE PUSH.
+
+Added 2027-01-01 by the lesson 09 run. **Container-level, but recorded here because it was learned on a
+RocksDB run and volume 3 had already been pushed.** Carry it to the global numbering at the next opportunity.
+
+**(a) Trap (65) holds, and the refusal is specific and safe.** This run deliberately spent one call testing
+the by-reference form on the root `README.md` alone — no other file in the call, so a refusal could discard
+nothing. It was refused:
+
+```
+README.md contains what looks like encoded data, so it can't be sent by reference and nothing was sent.
+To send any other references, make the call again without this file. If the user wants it sent, write the
+text out in the call.
+```
+
+**That closes the question: the root README is inline-only, permanently.** The one call was worth spending
+*because it was spent alone* — the 2026-12-21 correction was about bundling it, not about testing it. **Do
+not test it again**, and never bundle it with anything.
+
+**(b) The real cost is transcription risk, and it is fully removable.** Writing 61,985 bytes out by hand into
+a tool argument is the single highest-risk operation in a run. **Compute the git blob SHA locally first and
+compare it against the one the push returns:**
+
+```python
+import hashlib
+d = open('README.md','rb').read()
+print(hashlib.sha1(b'blob %d\x00' % len(d) + d).hexdigest())
+```
+
+`create_or_update_file` returns `content.sha` and `content.size`, and those are the **git blob SHA** of what
+actually landed. This run: local `c9bc9dac…` / 61,985 against returned `c0329560…` / 61,984. **A mismatch is
+not automatically a transcription error** — recompute the local SHA over `d[:-1]` before panicking, because:
+
+**(c) The inline path strips exactly one trailing newline.** `blob(d[:-1])` matched the returned SHA
+**exactly**, proving the 61,984 delivered bytes were byte-for-byte identical to the local file and that the
+only change was one trailing newline at EOF. Harmless, but it means **the file on GitHub and the file on disk
+will never have the same blob SHA if the local one ends in a blank line** — normalise your local copy or
+expect the off-by-one. **Check `d` first, then `d[:-1]`; only a mismatch on both is a real transcription
+error, and then you retry rather than guess.**
+
+**(d) Read the file with the `Read` tool, not `cat`, when you need it in context to retype it.** A `cat` of a
+62 KB file is written to a result file and truncated to a 2 KB preview, which is useless for transcription.
+`Read` with `offset` returns the real lines. Budget one `Read` of ~18k tokens plus one write of the same.
