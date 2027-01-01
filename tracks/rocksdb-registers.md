@@ -1,7 +1,7 @@
 # RocksDB Track — Contribution Candidate Register
 
-**Opened 2026-12-28 by the lesson 05 run. Five candidates and one open question as of 2026-12-31
-(C4 by the lesson 07 run, C5 by the lesson 08 run).** Under the policy
+**Opened 2026-12-28 by the lesson 05 run. Six candidates and one open question as of 2027-01-01
+(C4 by the lesson 07 run, C5 by the lesson 08 run, C6 by the lesson 09 run).** Under the policy
 this track has carried since lesson 01:
 a register starts once there are **three** candidates, and **no entry is made without first searching
 for an existing upstream assertion, comment or issue.** The search is recorded beside each entry, and
@@ -199,6 +199,85 @@ files this should open with it.
 
 ---
 
+## C6 — A `WriteBatch` whose count field lies leaves a database that no recovery mode will open, and the project's own write-flow doc says otherwise
+
+Entered 2027-01-01 by the lesson 09 run. **This is the register's first candidate that is a
+documentation defect rather than a code one, and the scope is narrow on purpose — read the "what this
+is NOT" paragraph before citing it.**
+
+**The measurement (8.9.1).** A valid three-`Put` batch, its 4-byte count field overwritten with `1`,
+reconstructed through the **public** `WriteBatch(const std::string& rep)` constructor and handed to
+`DB::Write`:
+
+| probe | result |
+|---|---|
+| `db->Write(...)` | `Corruption: WriteBatch has wrong count` |
+| sequence advance | **1** — the forged count, not the record count |
+| `Get("low1")` / `("low2")` / `("low3")` | `a` / `NotFound` / `NotFound` |
+| `rocksdb.background-errors` | **`0`** |
+| every later `Put`, `Flush`, `Resume` | same `Corruption` |
+| `DB::Open` after `delete db` | **`Corruption: WriteBatch has wrong count`, permanently** |
+
+The reopen failure was reproduced across **all four `wal_recovery_mode`s — `kAbsoluteConsistency`,
+`kTolerateCorruptedTailRecords`, `kPointInTimeRecovery` and `kSkipAnyCorruptedRecords` — with
+`paranoid_checks` both `true` and `false`. Eight configurations, eight identical failures.**
+`RepairDB` recovered the directory completely, including **all three** records of the batch that
+claimed to hold one, with correct values (`base=ZERO k0=AAA k1=BBB k2=CCC keep=KEEP`). The
+count-too-high case (claim 5, supply 2) bricks the database identically while landing nothing.
+
+**The mechanism, read at the pin.** `total_count += WriteBatchInternal::Count(writer->batch)`
+(`db_impl_write.cc` L1306) → `seq_inc = total_count` (L1344) → `WriteGroupToWAL` (L1396-L1399) →
+`InsertInto` (L1484-L1488) → the `found != Count()` check at the **end** of `Iterate`
+(`write_batch.cc` L783-L788). The count is read to size the sequence reservation and the bytes are made
+durable, both before anything parses the records.
+
+**WHAT THIS IS NOT, and this is two thirds of the behaviour.** Do not file, and do not let a later run
+restate this as "RocksDB bricks on a corrupt batch":
+
+- **The partial visibility is a guardrail working.** All three records were inserted, at sequence 2, 3
+  and 4; only 2 fell inside the reservation, so `SetLastSequence` was never reached. The pin's own
+  `docs/components/write_flow/05_sequence_numbers.md` L65 states the intent: *"If memtable insertion
+  fails (partial batch write), the sequence is not published to prevent readers from seeing incomplete
+  data."* That is the design preventing a torn write, and it worked.
+- **The whole-DB stop is deliberate and commented.** `DBImpl::HandleMemTableInsertFailure`
+  (`db_impl_write.cc` L2160-L2170): *"A non-OK status on memtable insert indicates that the state
+  implied by the WAL has diverged from the in-memory state. This could be because of a corrupt
+  write_batch (very bad)…"*, followed by an unconditional `SetBGError(..., kMemTable)`. **Control run:**
+  the identical experiment with `paranoid_checks = false` produced a row-for-row identical table, which
+  is what distinguishes this path from `WriteStatusCheck` (L2092-L2103), the one that *is* gated.
+
+**THE CANDIDATE IS THE TWO DOCUMENTATION GAPS, AND NOTHING ELSE:**
+
+1. **The same doc line (L65) promises WAL truncation that does not happen** — *"the WAL may be truncated
+   to remove the failed write"*. It was not truncated in any of the eight configurations. Either the doc
+   is wrong or the truncation is conditional on something the doc does not name. **This is the stronger
+   half: it is a factual claim in the repository, checkable, and measured false on 8.9.1.**
+2. **The public string constructor is documented in one line.**
+   `// Constructor with a serialized string object` (`include/rocksdb/write_batch.h` L476-L478) — no
+   warning that an internally inconsistent `rep_` is durably fatal, that the count field is trusted
+   before it is validated, or that no `wal_recovery_mode` will recover from it. This is the constructor
+   a replication shipper or WAL-tailing consumer reaches for.
+
+**Searches, both run 2027-01-01, both `repo:meta/rocksdb` per trap 92/95, both with
+`"incomplete_results": false` so both are genuine nulls:**
+
+- `is:issue` on the unopenable-database outcome after a corrupt `WriteBatch` → **0 results**.
+- `is:issue` on `kSkipAnyCorruptedRecords` failing to skip a corrupt `WriteBatch` payload → **0 results**.
+- `search_code` for `"WriteBatch has wrong count"` → **3 hits**, all the check itself
+  (`db/write_batch.cc` twice, `utilities/write_batch_with_index/write_batch_with_index.cc` once). No
+  test, no doc, no comment anywhere explains the recovery consequence.
+- The only open `WriteBatch` issue either search surfaced is
+  [#15204](https://github.com/meta/rocksdb/issues/15204), a 3.8 % construction-speed regression with
+  explicit CF handles — unrelated.
+
+**Before filing, two things this run could not do.** (a) **The measurement is 8.9.1 and the pin was read,
+not run.** The ordering is visibly unchanged and the `Status` strings match, but the recovery rows in
+particular must be re-run at the pin — the same source build register C5 is blocked on. (b) **Settle the
+`repair.cc` divergence first.** `RepairDB` tolerates exactly the mismatch `DB::Open` refuses, over the
+same WAL bytes. Naming which reader each uses would turn a bug report into a patch, and item 18 owns it.
+
+---
+
 ## Explicitly NOT candidates
 
 Recorded so that no future run re-opens them:
@@ -227,6 +306,11 @@ Recorded so that no future run re-opens them:
   updating the block checksum"*), the field is only honoured on files that also carry
   `rocksdb.external_sst_file.version == 2`, and a live DB with a known `largest_seqno` rejects a
   mismatch. It is a documented compatibility trade, not an oversight. Filing it would be noise.
+- **The partial-batch invisibility and the whole-DB stop after a corrupt `WriteBatch` (lesson 09).**
+  Both are intended and both say so in the repository — `docs/components/write_flow/05_sequence_numbers.md`
+  L65 for the unpublished sequence, and `HandleMemTableInsertFailure`'s own comment for the stop. Recorded
+  here so that no run re-opens the loud part of C6 and mistakes it for the narrow part. **C6 is about two
+  sentences of documentation, not about the engine's behaviour.**
 - **8.9.1's batched `MultiGet` not ticking `BLOCK_CHECKSUM_COMPUTE_COUNT` (lesson 08).**
   `RetrieveMultipleBlocks` verifies every block with a bare `VerifyBlockChecksum` and records nothing
   (v8.9.1 `block_based_table_reader_sync_and_async.h` L225) — measured as `cksum` **3** after a batched
