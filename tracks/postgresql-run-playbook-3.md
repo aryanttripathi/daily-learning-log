@@ -753,3 +753,61 @@ form to copy.
   register candidate contradicts. **Search the repo's own `docs/` directory, not just its code:** the pin
   carries `docs/components/write_flow/*.md`, and they are citable primary sources that can be checked
   against measurement.
+
+## (97) NEW 2027-01-02: RECONSTRUCT A `_save_result_to_file` FILE EXACTLY WITH THREE STEPS, AND PROVE IT WITH THE BLOB SHA *BEFORE* YOU EDIT IT.
+
+Trap (90) says to trim the JSON duplicate before any `sed`/`tail`. That is necessary and not sufficient. To get
+a file back **byte-for-byte** — which is what you need before editing the root `README.md` or `TRACK.md` locally
+and pushing the result — there are **three** transformations, and the third is the one that bites:
+
+1. Strip the `[Resource from github …]` **prefix on line 1** (it is tool framing, not file content).
+2. Cut at the `{"content":[{"text":` JSON duplicate (trap 90).
+3. **Drop exactly one trailing newline.** The tool output appends one. `d[:-1]` is the file.
+
+Then prove it instead of hoping, using R21(b)'s recipe *in reverse* — you are verifying the **download**, not the
+upload:
+
+```python
+import hashlib
+def blob(b): return hashlib.sha1(b'blob %d\x00' % len(b) + b).hexdigest()
+# compare against the sha that get_file_contents reported for that path
+```
+
+Measured this run on five files. The two playbooks reconstructed correctly with steps 1-2 alone and their blob
+SHAs matched the `successfully downloaded text file (SHA: …)` note **exactly** — that note **is** the git blob
+SHA, which is worth knowing on its own. `README.md` and `TRACK.md` needed step 3 as well: a `rstrip('\n')+'\n'`
+normalisation left them 1 and 4 bytes short respectively and produced two confident non-matches. With `d[:-1]`
+both matched to the digit (61,984 and 38,006 bytes).
+
+**Why this is worth a trap number: it removes the single most expensive operation in a run.** R21(d) budgets
+"one `Read` of ~18k tokens plus one write of the same" to retype the 62 KB root README. That is only needed to get
+the text **into context**. If the goal is to *edit* the file, you do not need it in context at all: reconstruct it
+on disk, verify the blob SHA against what the repo reported, apply the edit with a Python `str.replace`, and only
+then read it out for the inline push. **The edit itself becomes exact and reviewable instead of a transcription.**
+R21(b)'s post-push SHA check still applies to the push; this is the pre-edit half nobody had written down.
+
+**One caution.** `len()` in Python counts characters, `wc -c` counts bytes, and these files are full of em dashes
+and `→`. Size claims in the AS TAUGHT notes are **byte** counts — use `wc -c` or `len(s.encode())`, never `len(s)`,
+or your reported sizes drift low by a few hundred bytes on a 60 KB file.
+
+## (98) NEW 2027-01-02: THE `tdd.cat` PROCEDURE IS NOW FOUR-FOR-FOUR AND THE PROVENANCE TALLY IS AT NINE RUNS.
+
+Trap (96) refined (94) to "fetch yesterday's dated path first, skip today's". **This run did exactly that and it
+worked on the first call**: `https://tdd.cat/2027-01-01` returned live and whole, 52 stories, **no `retrieved_at`
+note**. Today's path was not tried at all, neither the front page nor `/archive` was touched, and nothing was lost
+by skipping them. **Four consecutive runs, four clean first-try fetches. Treat (96) as settled procedure and stop
+spending a call on today's negative** — it has never once been published by 03:32 UTC in nine runs.
+
+**Trap (87) recurs for a NINTH consecutive run, and this time the staleness is extreme.** The deep-dive source
+(`github.com/facebookincubator/nimble`) came back as a **stored copy dated 2026-10-27 18:04 UTC — over two months
+old**, against `tdd.cat`'s live fetch in the same run. Previous runs saw hours-to-days; this is the widest gap yet
+recorded. **Print `retrieved_at` per fetch, and say in the digest which claims rest on which fetch** — the 01-02
+digest used the stored README only for quoted project goals and took every mechanism claim from source files read
+through the GitHub API instead.
+
+**The move that saved the deep dive, and it generalises.** The stored README was also *thin* — it named features
+and deferred internals to a video. Rather than write a shallow item, the run read the project's actual format
+definitions (`Postscript.h`, `Footer.fbs`) with `mcp__github__get_file_contents` and wrote the dive from those.
+**When a Daily Diff deep-dive target is a GitHub project, the repository is a better primary source than its
+README, it is not subject to trap (87) at all, and it is not rate-limited the way `WebFetch` on `github.com` is
+(trap 95).** This is now the default for any code-project deep dive.
