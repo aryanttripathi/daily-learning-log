@@ -1,7 +1,8 @@
 # RocksDB Track — Contribution Candidate Register
 
-**Opened 2026-12-28 by the lesson 05 run. Six candidates and one open question as of 2027-01-01
-(C4 by the lesson 07 run, C5 by the lesson 08 run, C6 by the lesson 09 run).** Under the policy
+**Opened 2026-12-28 by the lesson 05 run. Seven candidates and one open question as of 2027-01-02
+(C4 by the lesson 07 run, C5 by the lesson 08 run, C6 by the lesson 09 run, C7 by the lesson 10
+run).** Under the policy
 this track has carried since lesson 01:
 a register starts once there are **three** candidates, and **no entry is made without first searching
 for an existing upstream assertion, comment or issue.** The search is recorded beside each entry, and
@@ -277,6 +278,55 @@ particular must be re-run at the pin — the same source build register C5 is bl
 same WAL bytes. Naming which reader each uses would turn a bug report into a patch, and item 18 owns it.
 
 ---
+
+## C7 — The WAL's "safely skipped by older readers" promise has an undocumented version floor, and 8.9.1 is below it
+
+Added 2027-01-02 by the lesson 10 run. **A documentation defect, not a code one** — the second in a
+row after C6, and scoped narrowly on purpose.
+
+**The claim in the repository.** `docs/components/write_flow/03_wal.md` L53 at the pin:
+
+> Types with bit 7 set (`kRecordTypeSafeIgnoreMask = 0x80`) **may be safely skipped by older readers
+> that do not understand them**. `kMaxRecordType` is `kRecyclePredecessorWALInfoType` (131).
+
+**What was measured.** 8.9.1 *is* an older reader that does not understand type 130. Forging a
+`kPredecessorWALInfoType` (130) record into an 8.9.1-written WAL with the CRC correctly re-stamped
+over the 7-byte-header span does **not** get it skipped. It produces
+`Corruption: unknown record type 130`, and `DB::Open` **fails** under
+`kTolerateCorruptedTailRecords` and `kAbsoluteConsistency`. The DB's own LOG records
+`dropping 25 bytes; Corruption: unknown record type 130`.
+
+**Mechanism, read at both commits and unambiguous.** The pin's `ReadRecord` `default:` branch tests
+the mask before reporting (`db/log_reader.cc` L339-L346,
+`if ((record_type & kRecordTypeSafeIgnoreMask) == 0) { ... ReportCorruption ... }`). v8.9.1's
+`default:` branch is an unconditional `ReportCorruption` with no mask test
+(`db/log_reader.cc` L308-L317 at `49ce8a10`), because neither the constant nor the two type values
+existed. Tag bisection: **absent at v9.0.0** (`98a14783`), **present at v10.2.1** (`4b212257`).
+
+**The candidate is the missing condition, and only that.** The mechanism works exactly as designed
+for any reader at or after the version that introduced the mask. The sentence as written says
+"older readers" without a floor, and for readers older than the mask itself the outcome is not a
+safe skip but a failed open. One clause would fix it.
+
+**Exposure, stated so the candidate is not oversold.** `track_and_verify_wals` defaults to `false`
+(`include/rocksdb/options.h` L725 at the pin), so no type-130 record is written unless an operator
+turns it on. Triggering this needs a deliberate downgrade across roughly five major versions with a
+non-default option enabled. **This is a doc clarity issue, not a data-loss bug**, and must be filed
+as one.
+
+**Searches, both `incomplete_results: false`, both zero results.**
+`repo:meta/rocksdb WAL record type older reader safely skipped kRecordTypeSafeIgnoreMask backward
+compatibility unknown record type` and `repo:meta/rocksdb PredecessorWALInfo record breaks older
+version reading WAL corruption unknown record type 130`. The second returned eight open WAL issues
+(#15249, #13333, #15857, #15854, #11613, #15930, #15914, #15826) and **none** concerns unknown
+record types or forward compatibility.
+
+**Blocked on the same thing as C5 and C6, for a different reason.** A related anomaly turned up in
+the instrument and is *not* part of this candidate: on the distro build, forged types **12-16 are
+consumed silently** and type **17** reports `checksum mismatch`, where upstream v8.9.1's source says
+all of them should report `unknown record type`. Types >= 18 match the source exactly, and C7 rests
+only on that band. Until a source build explains the 12-17 band, **do not claim C7 covers the whole
+type space** — claim it for the band that was verified against source.
 
 ## Explicitly NOT candidates
 

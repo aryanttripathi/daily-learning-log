@@ -262,3 +262,97 @@ error, and then you retry rather than guess.**
 **(d) Read the file with the `Read` tool, not `cat`, when you need it in context to retype it.** A `cat` of a
 62 KB file is written to a result file and truncated to a 2 KB preview, which is useless for transcription.
 `Read` with `offset` returns the real lines. Budget one `Read` of ~18k tokens plus one write of the same.
+
+## (R22) THE WAL HARNESS, AND THE FACT THAT CHANGES HOW THIS TRACK TALKS ABOUT 8.9.1
+
+Added 2027-01-02 by the lesson 10 run. Reusable for items 11-14 and, above all, item 18.
+
+**1. THREE OPTIONS OR YOU MEASURE AN EMPTY FILE.** A WAL normally does not survive the close, and two
+different mechanisms delete it. Set all three in every WAL fixture:
+
+```cpp
+o.avoid_flush_during_shutdown = true;   // else delete db flushes, the WAL goes obsolete, file is GONE
+o.write_buffer_size = 256 << 20;        // else a mid-run flush retires it (R19.4's option, other reason)
+o.compression = kNoCompression;         // R3, or the payload is unreadable to od
+WriteOptions wo; wo.sync = true;        // get the bytes on disk at a known point
+```
+
+Without the first one the directory after `delete db` contains an SST and **no** `.log` file at all, and
+the failure looks like "the WAL was never written". Checked: with it, `000004.log` is exactly
+`7 + WriteBatch::GetDataSize()` bytes for a single batch.
+
+**2. THE FIXTURE ARITHMETIC THAT MAKES BLOCK-BOUNDARY WORK EASY.** A single-`Put` batch with a 5-byte key
+and a 4-byte value is `rep_` = **24 bytes**, so a WAL record is **31** bytes. `1057 x 31 = 32767`, one byte
+short of `kBlockSize`. So **1057 records fill block 0 exactly to within one byte**, and record 1058 is the
+one that writes the trailer. Use that fixture for anything about block boundaries; it removes all the
+arithmetic from the experiment. `n` records of 31 bytes spanning two blocks is `n*31 + 1` bytes total
+(the single trailer byte).
+
+**3. THE CRC IS REPRODUCIBLE AND HAS NO OFFSET MODIFIER.** Unlike the SST block trailer (R7, R14), the WAL
+stores plain `mask(crc32c(type_byte || payload))`. One line, and it matched at four different offsets:
+
+```python
+assert mask(crc32c(d[off+6 : off+7+ln])) == struct.unpack_from('<I', d, off)[0]
+```
+
+**Do not apply `modifier(base, offset)` here** — it is an SST-only construction and adding it breaks every
+record. The practical value is that a WAL record is position-independent, so you can relocate one byte-for-byte
+in a test fixture without re-stamping.
+
+**4. ONE DB DIRECTORY PER SCENARIO, AND THE REASON IS NOW DOUBLE.** R20.4 said it because a Corruption poisons
+the handle. A second reason: **opening a DB recovers and consumes the WAL**, writing an SST and a fresh log, so
+the second open of the same directory measures a different file. `cp -r` a pristine fixture per (scenario, mode)
+cell. A 7x4 matrix is 28 copies and costs under a second.
+
+**5. THE CORRUPTION MENU, ALL OF IT CHEAP.** Target a record at a known offset; re-stamp the CRC only where
+you want the corruption to reach structural code rather than fail at the CRC gate (the R8 pattern, one layer up):
+
+| Want | Do | Reader says |
+|---|---|---|
+| checksum failure | flip any payload byte | `checksum mismatch` |
+| same, via framing | forge `length` **down** (bytes 4-5) | `checksum mismatch` (indistinguishable) |
+| length overrun | forge `length` **up** past EOF | `truncated record body` |
+| torn write | truncate file mid-payload | `truncated record body` (indistinguishable) |
+| torn header | truncate file mid-header | `truncated header` |
+| unknown type | set byte 6, **re-stamp over `d[off+6 : off+7+ln]`** | `unknown record type N` |
+
+**6. `ldb dump_wal --walfile=<path>` IS THE FREE SECOND ORACLE AND IT KEEPS GOING PAST A CORRUPTION.** It prints
+`Sequence,Count,ByteSize,Physical Offset,Key(s)` per record, then `Corruption detected in log file ...`, then
+**resumes at the next 32 KB boundary**. That makes it an independent confirmation of the block-scoped blast
+radius without writing any C++. Use it before reaching for a harness.
+
+**7. `wal_recovery_mode` DEFAULTS TO `kPointInTimeRecovery`, NOT TO MODE 0.** `include/rocksdb/options.h` L1531
+at the pin and identically at 8.9.1. Mode 0 is the enum's *first* value and is labelled "Original levelDB
+recovery", which invites the wrong assumption; it is also the **stricter** of the two for a mid-file checksum
+error. Any sentence in an entry of the form "by default RocksDB tolerates X" must name the mode.
+
+**8. THE ONE THAT MATTERS MOST: `8.9.1-2` IS NOT BEHAVIOURALLY IDENTICAL TO UPSTREAM `v8.9.1`.** This track has
+used the distro package as "the old reader the pin describes" five times (R12, and lessons 05, 06, 07, 10).
+This run found a band where it does **not** match the upstream source read at `49ce8a10`: forged WAL record
+types **12-16 are consumed silently** (no corruption, nothing in LOG) and type **17** reports
+`checksum mismatch` with `dropping 0 bytes`, where upstream's `default:` branch should report
+`unknown record type` for all of them. Types **>= 18 match upstream exactly**. Re-stamping for an 11-byte
+header makes every type mismatch, so the header size is 7 throughout and that is not the explanation.
+**Cause not established; published as unexplained (R7's standard).**
+
+> **The standing instruction this produces.** "8.9.1 is the old reader" is still the right instrument and five
+> lessons of results stand. But it is a *Debian/Ubuntu build of* 8.9.1, and from now on a claim of the form
+> "the old reader does X" must say whether X was (a) verified against upstream v8.9.1 source as well as measured,
+> or (b) only measured. Lesson 10 did (a) and scoped its register candidate to the band where both agree.
+
+## Standing notes added 2027-01-02 (lesson 10 run)
+
+- **Five planned sections for the second run running, and it held again.** Entry **41,856 bytes** against the
+  50 KB plan - 8.1 KB under, and 2.7 KB above lesson 09's 39,139. Sections 0-4, with the code-read half
+  (§1-§3) at **~15 KB against lesson 08's 25 KB cap**. Nothing was deleted after drafting for the second run
+  running. **Keep five sections for item 11.** Two consecutive runs now confirm: deciding the section count
+  before drafting is what saves the kilobytes, not rewording afterwards.
+- **The measured half did the work this run, and the ratio is worth copying:** §4 is seven results in ~17 KB,
+  and the one that carries the entry (one bit flip costs `1057 - r` records, block 1 always intact) took
+  three `cp -r`s and one XOR. **Cheap experiments with an exactly predicted number beat elaborate ones.**
+- **No source build for the tenth consecutive lesson**, but the debt is now three-deep and the entries block
+  each other: C5 (read-only ticker blackout), C6 (WriteBatch count doc gaps) and the R22.8 band above all
+  need the same build. **The next run that builds should plan to clear all three in one pass.**
+- **Sizes pushed successfully this run:** entry **41,856 bytes**, `daily-diff.md` **15,306**, `TRACK.md`
+  **~40 KB**, this file **~26 KB**, `tracks/rocksdb-registers.md` **26,630**,
+  `postgresql-run-playbook-3.md` **~52 KB**, root `README.md` **~62 KB inline and alone**.
